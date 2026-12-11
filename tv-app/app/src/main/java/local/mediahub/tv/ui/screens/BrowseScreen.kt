@@ -6,10 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,7 +20,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,27 +50,43 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import local.mediahub.tv.core.MediaItemDto
 import local.mediahub.tv.ui.AppViewModel
+import local.mediahub.tv.ui.components.CinemaPanel
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.CoverPage
 import local.mediahub.tv.ui.components.CatalogGrid
+import local.mediahub.tv.ui.components.DetailPreviewPanel
+import local.mediahub.tv.ui.components.GridKeyAction
+import local.mediahub.tv.ui.components.GridMoveResult
 import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.PosterCard
 import local.mediahub.tv.ui.components.ScreenAtmosphere
+import local.mediahub.tv.ui.components.StillTargetHeight
+import local.mediahub.tv.ui.components.StillTargetWidth
+import local.mediahub.tv.ui.components.TvMaturityTag
 import local.mediahub.tv.ui.components.cinemaPanel
+import local.mediahub.tv.ui.components.currentDesignMetrics
+import local.mediahub.tv.ui.components.gridMetrics
+import local.mediahub.tv.ui.components.rememberArtworkRequest
 import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
 import local.mediahub.tv.ui.components.rememberRowItem
@@ -75,12 +99,16 @@ import local.mediahub.tv.ui.components.TvDialogShell
 import local.mediahub.tv.ui.components.TvMultiPickerDialog
 import local.mediahub.tv.ui.components.TvPickerDialog
 import local.mediahub.tv.ui.components.blockDpadEdges
-import local.mediahub.tv.ui.components.keepFullyVisibleOnFocus
+import local.mediahub.tv.ui.components.rememberTvLazyColumnController
+import local.mediahub.tv.ui.components.rememberTvLazyGridController
 import local.mediahub.tv.ui.components.rememberTvLazyRowController
+import local.mediahub.tv.ui.components.resolveStrictGridMove
 import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvClickable
 import local.mediahub.tv.ui.components.tvLazyRowItem
 import local.mediahub.tv.ui.components.upToNavBar
+import local.mediahub.tv.ui.homeGenreNames
+import local.mediahub.tv.ui.hoverLength
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
 
@@ -201,6 +229,7 @@ private fun runtimeBounds(value: String): Pair<Int, Int> = when (value) {
  * of which the catalogue endpoint has always supported. A "Surprise me" button
  * rolls a random title through whatever filters you choose.
  */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun BrowseScreen(
     vm: AppViewModel,
@@ -262,21 +291,40 @@ fun BrowseScreen(
 
     val totalFilterChips = if (isDefault()) 10 else 11
 
-    LaunchedEffect(focusTick) {
+    val browseLayout = LocalTvDesignConfig.current.browseLayout
+    val metrics = currentDesignMetrics("browseLayout")
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val isLeftFilters = browseLayout == "browse-left-filters"
+    val isTopSpotlight = browseLayout == "browse-top-spotlight"
+    val sidebarListState = rememberLazyListState()
+    val sidebarController = rememberTvLazyColumnController(sidebarListState)
+
+    LaunchedEffect(focusTick, browseLayout) {
         if (focusTick > 0) {
-            filtersController.focusRemembered(scope, totalFilterChips)
+            if (isLeftFilters) {
+                sidebarController.focusRemembered(scope)
+            } else {
+                filtersController.focusRemembered(scope, totalFilterChips)
+            }
         }
     }
 
     // Moving up from the top of the grid returns to the bench (remembered chip,
     // never failing if Genre scrolled off-screen).
     fun focusBench() {
-        filtersController.focusRemembered(scope, totalFilterChips)
+        if (isLeftFilters) {
+            sidebarController.focusRemembered(scope)
+        } else {
+            filtersController.focusRemembered(scope, totalFilterChips)
+        }
     }
 
     // The page opens on the filter bench rather than the grid: choosing what to
     // browse is the job of this screen, and the grid is one Down away.
-    RequestFocusOnAppear(filtersController.requesterFor(0))
+    RequestFocusOnAppear(
+        if (isLeftFilters) sidebarController.requesterFor(0) else filtersController.requesterFor(0),
+        key = browseLayout
+    )
 
     // Back from the grid returns the remote to the settings bar, not the nav
     // bar; from the bar this handler is off and the shell takes Back to the
@@ -370,9 +418,668 @@ fun BrowseScreen(
         }
     }
 
+    val activeCount = listOf(
+        genre.isNotEmpty(),
+        type.isNotEmpty(),
+        decade.isNotEmpty(),
+        votes != "100",
+        rating.isNotEmpty(),
+        runtime.isNotEmpty(),
+        language.isNotEmpty(),
+        listMode != "both"
+    ).count { it }
+
     androidx.compose.runtime.CompositionLocalProvider(LocalRowFocusMemory provides rowMemory) {
     ScreenAtmosphere {
-    Column(modifier = Modifier.fillMaxSize()) {
+    when {
+        isLeftFilters -> {
+            val leftGridState = rememberLazyGridState()
+            val leftGridController = rememberTvLazyGridController(leftGridState)
+            var focusedTitle by remember(items.firstOrNull()?.id) { mutableStateOf(items.firstOrNull()) }
+            val panelRatio = metrics.safePreviewPanelRatio.coerceIn(0.24f, 0.56f)
+            val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(6.dp)
+            val sidebarEntries = buildList {
+                add(Triple("Genre", genreChipLabel(genre), genre.isNotEmpty()) to { openPicker = FilterKind.Genre })
+                add(Triple("Type", label(BROWSE_TYPES, type, "All"), type != "") to { openPicker = FilterKind.Type })
+                add(Triple("Year", label(BROWSE_DECADES, decade, "Any"), decade.isNotEmpty()) to { openPicker = FilterKind.Decade })
+                add(Triple("Votes", label(BROWSE_VOTES, votes, "100+"), votes != "100") to { openPicker = FilterKind.Votes })
+                add(Triple("Rating", label(BROWSE_RATINGS, rating, "Any"), rating.isNotEmpty()) to { openPicker = FilterKind.Rating })
+                add(Triple("Length", label(BROWSE_RUNTIMES, runtime, "Any"), runtime.isNotEmpty()) to { openPicker = FilterKind.Runtime })
+                add(Triple("Language", label(BROWSE_LANGS, language, "Any"), language.isNotEmpty()) to { openPicker = FilterKind.Language })
+                add(Triple("My List", label(BROWSE_LISTS, listMode, "All"), listMode != "both") to { openPicker = FilterKind.List_ })
+                if (!isDefault()) {
+                    add(Triple("Reset", "All", true) to { resetFilters() })
+                }
+                add(Triple("SURPRISE", if (rolling) "Rolling…" else "Surprise me", false) to { showSurprise = true })
+                add(Triple("Sort", label(BROWSE_SORTS, sort, "Popular"), sort != "popularity.desc") to { openPicker = FilterKind.Sort })
+            }
+
+            LaunchedEffect(gridRestoreTick) {
+                if (gridRestoreTick > 0 && items.isNotEmpty()) {
+                    leftGridController.focusRemembered(scope)
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(start = screenPadH, end = screenPadH, top = 72.dp, bottom = 18.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Left vertical Filter & Sort Sidebar (cleanly scrollable via TvLazyColumnController)
+                CinemaPanel(
+                    cornerRadius = cornerRadius,
+                    modifier = Modifier.width(248.dp).fillMaxHeight()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Browse",
+                                color = MediaHubColors.TextPrimary,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            CountPill(
+                                text = when {
+                                    firstLoad -> "…"
+                                    items.isEmpty() -> "0"
+                                    else -> "${items.size}${if (hasMore) "+" else ""}"
+                                }
+                            )
+                            if (activeCount > 0) {
+                                CountPill(text = "$activeCount active", accent = true)
+                            }
+                        }
+
+                        LazyColumn(
+                            state = sidebarListState,
+                            modifier = Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            itemsIndexed(sidebarEntries) { idx, (triple, action) ->
+                                val (fName, fVal, fActive) = triple
+                                val navMod = Modifier
+                                    .fillMaxWidth()
+                                    .blockDpadEdges(left = true, down = idx == sidebarEntries.lastIndex)
+                                    .onFocusChanged { focus ->
+                                        if (focus.isFocused) {
+                                            gridWasLast = false
+                                            sidebarController.noteFocused(
+                                                layoutIndex = idx,
+                                                isTopItem = idx == 0,
+                                                isBottomItem = idx == sidebarEntries.lastIndex,
+                                                scope = scope
+                                            )
+                                        }
+                                    }
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when (event.key) {
+                                            Key.DirectionUp -> if (idx == 0) {
+                                                onNavigateUp()
+                                                true
+                                            } else false
+                                            Key.DirectionRight -> {
+                                                if (items.isNotEmpty()) {
+                                                    leftGridController.focusRemembered(scope)
+                                                }
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    }
+                                if (fName == "SURPRISE") {
+                                    SurpriseChip(
+                                        rolling = rolling,
+                                        focusRequester = sidebarController.requesterFor(idx),
+                                        modifier = navMod,
+                                        onClick = action
+                                    )
+                                } else {
+                                    FilterChip(
+                                        name = fName,
+                                        value = fVal,
+                                        active = fActive,
+                                        menu = fName == "Sort",
+                                        focusRequester = sidebarController.requesterFor(idx),
+                                        modifier = navMod,
+                                        onClick = action
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Right FULL-HEIGHT grid + spacious Details Panel
+                Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
+                    when {
+                        error != null && items.isEmpty() -> ErrorState(error.orEmpty()) {
+                            firstLoad = true
+                            loading = false
+                            scope.launch { fetch(1, reset = true) }
+                        }
+                        firstLoad -> LoadingState("Loading catalog…")
+                        items.isEmpty() -> EmptyState(
+                            "No titles match these filters",
+                            "Try a different genre, decade or vote count — or press Reset."
+                        )
+                        else -> Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.spacedBy(16.dp)
+                        ) {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .weight((1f - panelRatio).coerceAtLeast(0.35f))
+                                    .fillMaxHeight()
+                            ) {
+                                val gm = gridMetrics(
+                                    availableWidth = maxWidth,
+                                    availableHeight = maxHeight,
+                                    horizontalPadding = 0.dp,
+                                    minColumns = metrics.safeGridColumns.takeIf { it > 0 } ?: 3
+                                )
+                                val cols = gm.columns
+                                val gap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
+                                val cardWidth = (gm.cardWidth * metrics.safeCardScale).coerceIn(72.dp, 200.dp)
+                                val lastRow = ((items.size - 1).coerceAtLeast(0)) / cols
+
+                                LazyVerticalGrid(
+                                    columns = GridCells.Fixed(cols),
+                                    state = leftGridState,
+                                    contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(gap),
+                                    verticalArrangement = Arrangement.spacedBy(gap),
+                                    modifier = Modifier.fillMaxSize()
+                                ) {
+                                    gridItemsIndexed(
+                                        items,
+                                        key = { idx, item -> "blf-${item.mediaType}-${item.id}-$idx" }
+                                    ) { index, item ->
+                                        val row = index / cols
+                                        val col = index % cols
+                                        PosterCard(
+                                            item = item,
+                                            imageUrl = vm.api.imageUrl(item.posterPath, "w500"),
+                                            width = cardWidth,
+                                            downloaded = "${item.mediaType}:${item.tmdbId.takeIf { it > 0 } ?: item.id}" in downloadedIds,
+                                            page = CoverPage.Browse,
+                                            focusRequester = leftGridController.requesterFor(index),
+                                            modifier = Modifier
+                                                .blockDpadEdges(
+                                                    right = col == cols - 1 || index >= items.lastIndex,
+                                                    down = row >= lastRow
+                                                )
+                                                .focusProperties { up = FocusRequester.Cancel }
+                                                .onPreviewKeyEvent { event ->
+                                                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                                    when (val move = resolveStrictGridMove(index, items.size, cols, event.key)) {
+                                                        is GridMoveResult.Action -> when (move.action) {
+                                                            GridKeyAction.EdgeUp -> { onNavigateUp(); true }
+                                                            GridKeyAction.EdgeLeft -> {
+                                                                sidebarController.focusRemembered(scope)
+                                                                true
+                                                            }
+                                                            GridKeyAction.Stay -> true
+                                                        }
+                                                        is GridMoveResult.MoveTo -> {
+                                                            val targetRow = move.index / cols
+                                                            leftGridController.focusTarget(
+                                                                scope = scope,
+                                                                targetLayoutIndex = move.index,
+                                                                isTopRow = targetRow == 0,
+                                                                isBottomRow = targetRow >= lastRow
+                                                            )
+                                                            true
+                                                        }
+                                                        null -> false
+                                                    }
+                                                }
+                                                .onFocusChanged { focus ->
+                                                    if (focus.isFocused) {
+                                                        gridWasLast = true
+                                                        focusedTitle = item
+                                                        vm.prefetchHoverDetails(item)
+                                                        leftGridController.noteFocused(index, row == 0, row >= lastRow, scope)
+                                                        if (hasMore && !loading && index >= items.size - 10) {
+                                                            scope.launch { fetch(page + 1, reset = false) }
+                                                        }
+                                                    }
+                                                },
+                                            onClick = { onOpenItem(item, "browse") },
+                                            onLongClick = { onItemMenu(item) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            val resolved = (focusedTitle ?: items.firstOrNull())?.let { vm.hoverDetailsFor(it) }
+                            DetailPreviewPanel(
+                                item = resolved,
+                                backdropUrl = resolved?.let {
+                                    vm.api.imageUrl(it.backdropPath ?: it.posterPath, ArtworkSize.backdrop(500.dp, artDensity))
+                                },
+                                panelRatio = panelRatio,
+                                cornerRadius = cornerRadius,
+                                topPadding = 0.dp,
+                                bottomPadding = 0.dp,
+                                modifier = Modifier.weight(panelRatio).fillMaxHeight()
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        isTopSpotlight -> {
+            val topGridState = rememberLazyGridState()
+            val topGridController = rememberTvLazyGridController(topGridState)
+            var focusedTitle by remember(items.firstOrNull()?.id) { mutableStateOf(items.firstOrNull()) }
+            val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(6.dp)
+            val heroHeight = (158f * metrics.safeHeaderHeightScale).dp.coerceIn(112.dp, 230.dp)
+
+            LaunchedEffect(gridRestoreTick) {
+                if (gridRestoreTick > 0 && items.isNotEmpty()) {
+                    topGridController.focusRemembered(scope)
+                }
+            }
+
+            Column(modifier = Modifier.fillMaxSize().padding(top = 72.dp, bottom = 14.dp)) {
+                // Compact single-line filter trigger strip
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = screenPadH),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Browse",
+                        color = MediaHubColors.TextPrimary,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    CountPill(
+                        text = when {
+                            firstLoad -> "…"
+                            items.isEmpty() -> "0"
+                            else -> "${items.size}${if (hasMore) "+" else ""}"
+                        }
+                    )
+                    LazyRow(
+                        state = filtersListState,
+                        modifier = Modifier
+                            .weight(1f)
+                            .upToNavBar(onNavigateUp)
+                            .onPreviewKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                    if (items.isNotEmpty()) gridRestoreTick++
+                                    true
+                                } else false
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        var chipIdx = 0
+                        val genreIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "Genre",
+                                value = genreChipLabel(genre),
+                                active = genre.isNotEmpty(),
+                                focusRequester = filtersController.requesterFor(genreIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, genreIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Genre }
+                        }
+                        val typeIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "Type",
+                                value = label(BROWSE_TYPES, type, "All"),
+                                active = type != "",
+                                focusRequester = filtersController.requesterFor(typeIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, typeIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Type }
+                        }
+                        val yearIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "Year",
+                                value = label(BROWSE_DECADES, decade, "Any"),
+                                active = decade.isNotEmpty(),
+                                focusRequester = filtersController.requesterFor(yearIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, yearIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Decade }
+                        }
+                        val votesIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "Votes",
+                                value = label(BROWSE_VOTES, votes, "100+"),
+                                active = votes != "100",
+                                focusRequester = filtersController.requesterFor(votesIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, votesIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Votes }
+                        }
+                        val ratingIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "Rating",
+                                value = label(BROWSE_RATINGS, rating, "Any"),
+                                active = rating.isNotEmpty(),
+                                focusRequester = filtersController.requesterFor(ratingIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, ratingIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Rating }
+                        }
+                        val lengthIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "Length",
+                                value = label(BROWSE_RUNTIMES, runtime, "Any"),
+                                active = runtime.isNotEmpty(),
+                                focusRequester = filtersController.requesterFor(lengthIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, lengthIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Runtime }
+                        }
+                        val langIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "Language",
+                                value = label(BROWSE_LANGS, language, "Any"),
+                                active = language.isNotEmpty(),
+                                focusRequester = filtersController.requesterFor(langIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, langIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Language }
+                        }
+                        val listIdx = chipIdx++
+                        item {
+                            FilterChip(
+                                name = "My List",
+                                value = label(BROWSE_LISTS, listMode, "All"),
+                                active = listMode != "both",
+                                focusRequester = filtersController.requesterFor(listIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, listIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.List_ }
+                        }
+                        if (!isDefault()) {
+                            val resetIdx = chipIdx++
+                            item {
+                                FilterChip(
+                                    name = "Reset",
+                                    value = "All",
+                                    active = true,
+                                    focusRequester = filtersController.requesterFor(resetIdx),
+                                    modifier = Modifier.tvLazyRowItem(filtersController, resetIdx, totalFilterChips) { gridWasLast = false }
+                                ) { resetFilters() }
+                            }
+                        }
+                        val surpriseIdx = chipIdx++
+                        item {
+                            SurpriseChip(
+                                rolling = rolling,
+                                focusRequester = filtersController.requesterFor(surpriseIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, surpriseIdx, totalFilterChips) { gridWasLast = false }
+                            ) { showSurprise = true }
+                        }
+                        val sortIdx = chipIdx
+                        item {
+                            FilterChip(
+                                name = "Sort",
+                                value = label(BROWSE_SORTS, sort, "Popular"),
+                                active = sort != "popularity.desc",
+                                menu = true,
+                                focusRequester = filtersController.requesterFor(sortIdx),
+                                modifier = Modifier.tvLazyRowItem(filtersController, sortIdx, totalFilterChips) { gridWasLast = false }
+                            ) { openPicker = FilterKind.Sort }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Full-width Focused Title Spotlight Hero
+                val shownHero = (focusedTitle ?: items.firstOrNull())?.let { vm.hoverDetailsFor(it) }
+                CinemaPanel(
+                    cornerRadius = cornerRadius,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(heroHeight)
+                        .padding(horizontal = screenPadH)
+                ) {
+                    if (shownHero != null) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(0.42f)
+                                    .fillMaxHeight()
+                                    .background(MediaHubColors.Elevated)
+                            ) {
+                                val backdropUrl = vm.api.imageUrl(
+                                    shownHero.backdropPath ?: shownHero.posterPath,
+                                    ArtworkSize.backdrop(420.dp, artDensity)
+                                )
+                                if (backdropUrl != null) {
+                                    AsyncImage(
+                                        model = rememberArtworkRequest(backdropUrl, StillTargetWidth, StillTargetHeight),
+                                        contentDescription = shownHero.resolvedTitle,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                0.62f to Color.Transparent,
+                                                1f to MediaHubColors.Surface
+                                            )
+                                        )
+                                )
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .weight(0.58f)
+                                    .fillMaxHeight()
+                                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = shownHero.resolvedTitle,
+                                    color = MediaHubColors.TextPrimary,
+                                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (shownHero.voteAverage > 0.0) {
+                                        Text(
+                                            text = "★ ${String.format("%.1f", shownHero.voteAverage)}",
+                                            color = MediaHubColors.Success,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (shownHero.year.isNotBlank()) {
+                                        Text(
+                                            text = shownHero.year,
+                                            color = MediaHubColors.TextMuted,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    hoverLength(shownHero)?.let { len ->
+                                        Text(
+                                            text = len,
+                                            color = MediaHubColors.TextMuted,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    if (shownHero.contentRating.isNotBlank()) TvMaturityTag(shownHero.contentRating)
+                                    val genres = shownHero.genres.map { it.name }.ifEmpty { shownHero.homeGenreNames() }
+                                    genres.take(3).forEach { g ->
+                                        Text(
+                                            text = g,
+                                            color = MediaHubColors.TextMuted,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(5.dp))
+                                                .background(MediaHubColors.ElevatedHigh)
+                                                .border(1.dp, MediaHubColors.Border, RoundedCornerShape(5.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                                if (shownHero.overview.isNotBlank()) {
+                                    Text(
+                                        text = shownHero.overview,
+                                        color = MediaHubColors.TextMuted,
+                                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 16.sp),
+                                        maxLines = 4,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (firstLoad) "Loading catalog…" else "Browse Library",
+                                color = MediaHubColors.TextMuted,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Wide 6-column full-width poster grid below
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .padding(horizontal = screenPadH)
+                ) {
+                    when {
+                        error != null && items.isEmpty() -> ErrorState(error.orEmpty()) {
+                            firstLoad = true
+                            loading = false
+                            scope.launch { fetch(1, reset = true) }
+                        }
+                        firstLoad -> LoadingState("Loading catalog…")
+                        items.isEmpty() -> EmptyState(
+                            "No titles match these filters",
+                            "Try a different genre, decade or vote count — or press Reset."
+                        )
+                        else -> {
+                            val gm = gridMetrics(
+                                availableWidth = maxWidth,
+                                availableHeight = maxHeight,
+                                horizontalPadding = 0.dp,
+                                minColumns = metrics.safeGridColumns.takeIf { it > 0 } ?: 6
+                            )
+                            val cols = gm.columns
+                            val gap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
+                            val cardWidth = (gm.cardWidth * metrics.safeCardScale).coerceIn(72.dp, 180.dp)
+                            val lastRow = ((items.size - 1).coerceAtLeast(0)) / cols
+
+                            LazyVerticalGrid(
+                                columns = GridCells.Fixed(cols),
+                                state = topGridState,
+                                contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
+                                horizontalArrangement = Arrangement.spacedBy(gap),
+                                verticalArrangement = Arrangement.spacedBy(gap),
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                gridItemsIndexed(
+                                    items,
+                                    key = { idx, item -> "bts-${item.mediaType}-${item.id}-$idx" }
+                                ) { index, item ->
+                                    val row = index / cols
+                                    val col = index % cols
+                                    PosterCard(
+                                        item = item,
+                                        imageUrl = vm.api.imageUrl(item.posterPath, "w500"),
+                                        width = cardWidth,
+                                        downloaded = "${item.mediaType}:${item.tmdbId.takeIf { it > 0 } ?: item.id}" in downloadedIds,
+                                        page = CoverPage.Browse,
+                                        focusRequester = topGridController.requesterFor(index),
+                                        modifier = Modifier
+                                            .blockDpadEdges(
+                                                left = col == 0,
+                                                right = col == cols - 1 || index >= items.lastIndex,
+                                                down = row >= lastRow
+                                            )
+                                            .focusProperties { up = FocusRequester.Cancel }
+                                            .onPreviewKeyEvent { event ->
+                                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                                when (val move = resolveStrictGridMove(index, items.size, cols, event.key)) {
+                                                    is GridMoveResult.Action -> when (move.action) {
+                                                        GridKeyAction.EdgeUp -> { focusBench(); true }
+                                                        GridKeyAction.EdgeLeft, GridKeyAction.Stay -> true
+                                                    }
+                                                    is GridMoveResult.MoveTo -> {
+                                                        val targetRow = move.index / cols
+                                                        topGridController.focusTarget(
+                                                            scope = scope,
+                                                            targetLayoutIndex = move.index,
+                                                            isTopRow = targetRow == 0,
+                                                            isBottomRow = targetRow >= lastRow
+                                                        )
+                                                        true
+                                                    }
+                                                    null -> false
+                                                }
+                                            }
+                                            .onFocusChanged { focus ->
+                                                if (focus.isFocused) {
+                                                    gridWasLast = true
+                                                    focusedTitle = item
+                                                    vm.prefetchHoverDetails(item)
+                                                    topGridController.noteFocused(index, row == 0, row >= lastRow, scope)
+                                                    if (hasMore && !loading && index >= items.size - 10) {
+                                                        scope.launch { fetch(page + 1, reset = false) }
+                                                    }
+                                                }
+                                            },
+                                        onClick = { onOpenItem(item, "browse") },
+                                        onLongClick = { onItemMenu(item) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        else -> Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -381,14 +1088,17 @@ fun BrowseScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TvDimens.ScreenPaddingH),
+                    .padding(horizontal = screenPadH),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
                     text = "Browse",
                     color = MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.headlineLarge
+                    style = MaterialTheme.typography.headlineLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 CountPill(
                     text = when {
@@ -397,16 +1107,6 @@ fun BrowseScreen(
                         else -> "${items.size}${if (hasMore) "+" else ""} titles"
                     }
                 )
-                val activeCount = listOf(
-                    genre.isNotEmpty(),
-                    type.isNotEmpty(),
-                    decade.isNotEmpty(),
-                    votes != "100",
-                    rating.isNotEmpty(),
-                    runtime.isNotEmpty(),
-                    language.isNotEmpty(),
-                    listMode != "both"
-                ).count { it }
                 if (activeCount > 0) {
                     CountPill(
                         text = "$activeCount filter${if (activeCount == 1) "" else "s"} active",
@@ -422,7 +1122,7 @@ fun BrowseScreen(
             // or multi-select genre counts grow.
             LazyRow(
                 state = filtersListState,
-                contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
+                contentPadding = PaddingValues(horizontal = screenPadH),
                 modifier = Modifier
                     .fillMaxWidth()
                     .upToNavBar(onNavigateUp)
@@ -627,7 +1327,7 @@ fun BrowseScreen(
                     "Try a different genre, decade or vote count — or press Reset."
                 )
                 else -> AdaptiveCatalogContent(
-                    layoutId = LocalTvDesignConfig.current.browseLayout,
+                    layoutId = browseLayout,
                     items = items,
                     imageUrlFor = { vm.api.imageUrl(it.posterPath, "w500") },
                     backdropUrlFor = { vm.api.imageUrl(it.backdropPath ?: it.posterPath, ArtworkSize.backdrop(500.dp, artDensity)) },
@@ -650,6 +1350,8 @@ fun BrowseScreen(
                 )
             }
         }
+    }
+    }
     }
     }
 
@@ -741,7 +1443,6 @@ fun BrowseScreen(
             onDismiss = { showSurprise = false }
         )
     }
-    }
 }
 
 /**
@@ -806,24 +1507,29 @@ private fun FilterChip(
     ) {
         Text(
             text = name.uppercase(),
-            color = if (focused) Color(0xFF475569) else MediaHubColors.TextDim,
+            color = if (focused) MediaHubColors.TextDim else MediaHubColors.TextDim,
             style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp, letterSpacing = 0.6.sp),
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = value,
             color = when {
-                focused -> Color(0xFF07080C)
+                focused -> MediaHubColors.Background
                 else -> MediaHubColors.TextPrimary
             },
             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
         )
         if (menu) {
             Icon(
                 imageVector = Icons.Rounded.KeyboardArrowDown,
                 contentDescription = null,
-                tint = if (focused) Color(0xFF07080C) else MediaHubColors.TextDim,
+                tint = if (focused) MediaHubColors.Background else MediaHubColors.TextDim,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -875,14 +1581,16 @@ private fun SurpriseChip(
         Icon(
             imageVector = Icons.Rounded.Casino,
             contentDescription = null,
-            tint = if (focused) Color(0xFF07080C) else Color.White,
+            tint = if (focused) MediaHubColors.Background else MediaHubColors.TextPrimary,
             modifier = Modifier.size(14.dp)
         )
         Text(
             text = if (rolling) "Rolling…" else "Surprise me",
-            color = if (focused) Color(0xFF07080C) else Color.White,
+            color = if (focused) MediaHubColors.Background else MediaHubColors.TextPrimary,
             style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

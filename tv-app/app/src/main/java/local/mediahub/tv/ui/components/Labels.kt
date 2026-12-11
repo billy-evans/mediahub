@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.mediahub.tv.core.LabelConfigDto
@@ -67,20 +68,26 @@ fun MediaLabel(
     // so a technical fact never competes with the title it belongs to.
     scale: Float = 1f
 ) {
-    val clean = scale.coerceIn(0.5f, 1.6f)
+    val metrics = currentDesignMetrics()
+    val clean = (scale * metrics.safeChipScale).coerceAtLeast(0.1f)
+    val textFactor = (clean * metrics.safeTextScale).coerceAtLeast(0.1f)
     Text(
         text = text,
         color = Color.White,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall.copy(
             fontWeight = FontWeight.Bold,
             letterSpacing = (0.6f * clean).sp,
-            fontSize = (11f * clean).sp
+            fontSize = (11f * textFactor).sp,
+            lineHeight = (14f * textFactor).sp
         ),
         modifier = modifier
-            .clip(RoundedCornerShape((4 * clean).dp))
+            .clip(RoundedCornerShape((4f * clean).dp))
             // 0.84 rather than solid: the artwork still reads through the label.
             .background(color.copy(alpha = 0.84f))
-            .padding(horizontal = (6 * clean).dp, vertical = (2 * clean).dp)
+            .padding(horizontal = (6f * clean).dp, vertical = (2f * clean).dp)
     )
 }
 
@@ -138,6 +145,9 @@ fun MediaLabel(
     Text(
         text = label.text,
         color = Color.White,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelSmall.copy(
             fontWeight = FontWeight.Bold,
             fontSize = label.sizeSp.sp,

@@ -18,6 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -61,13 +65,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import local.mediahub.tv.core.QbitTorrentDto
 import local.mediahub.tv.core.StreamDto
+import local.mediahub.tv.core.TvDesignMetricsDto
 import local.mediahub.tv.ui.components.CinemaPanel
 import local.mediahub.tv.ui.components.CountPill
+import local.mediahub.tv.ui.components.GridKeyAction
+import local.mediahub.tv.ui.components.GridMoveResult
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
 import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.currentDesignMetrics
 import local.mediahub.tv.ui.components.rememberTvLazyColumnController
+import local.mediahub.tv.ui.components.rememberTvLazyGridController
+import local.mediahub.tv.ui.components.resolveStrictGridMove
 import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvClickable
 import local.mediahub.tv.ui.isReady
@@ -224,11 +234,13 @@ internal fun AdaptiveSourcesContent(
     callbacks: SourcesLayoutCallbacks,
     modifier: Modifier = Modifier
 ) {
+    val metrics = currentDesignMetrics("sourcesLayout")
     when (state.layoutId) {
-        "split-inspector" -> SplitInspectorSourcesLayout(state, callbacks, modifier)
-        "compact-table" -> CompactTableSourcesLayout(state, callbacks, modifier)
-        "quality-grouped" -> QualityGroupedSourcesLayout(state, callbacks, modifier)
-        else -> EnhancedListSourcesLayout(state, callbacks, modifier)
+        "split-inspector" -> SplitInspectorSourcesLayout(state, callbacks, metrics, modifier)
+        "compact-table" -> CompactTableSourcesLayout(state, callbacks, metrics, modifier)
+        "quality-grouped" -> QualityGroupedSourcesLayout(state, callbacks, metrics, modifier)
+        "sources-cards-grid" -> CardsGridSourcesLayout(state, callbacks, metrics, modifier)
+        else -> EnhancedListSourcesLayout(state, callbacks, metrics, modifier)
     }
 }
 
@@ -238,6 +250,7 @@ internal fun AdaptiveSourcesContent(
 private fun EnhancedListSourcesLayout(
     state: SourcesLayoutState,
     callbacks: SourcesLayoutCallbacks,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -246,6 +259,10 @@ private fun EnhancedListSourcesLayout(
     val rowBtnRequesters = remember { mutableMapOf<Pair<Int, Int>, FocusRequester>() }
     fun btnReq(row: Int, col: Int): FocusRequester =
         rowBtnRequesters.getOrPut(row to col) { FocusRequester() }
+
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cardGap = (metrics.safeCardGap * 0.65f).dp.coerceAtLeast(4.dp)
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
 
     var activeRow by remember { mutableIntStateOf(0) }
     var activeCol by remember { mutableIntStateOf(0) }
@@ -297,12 +314,12 @@ private fun EnhancedListSourcesLayout(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = TvDimens.ScreenPaddingH,
-            end = TvDimens.ScreenPaddingH,
+            start = screenPadH,
+            end = screenPadH,
             top = 6.dp,
             bottom = 48.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(cardGap)
     ) {
         itemsIndexed(
             state.visible,
@@ -320,6 +337,7 @@ private fun EnhancedListSourcesLayout(
                 isBest = stream.infoHash == state.bestInfoHash,
                 preparing = state.preparingHash == hash,
                 isLastRow = index == state.visible.lastIndex,
+                cornerRadiusDp = cornerRadius.value,
                 playFocus = btnReq(index, 0),
                 actionFocus = btnReq(index, 1),
                 menuFocus = btnReq(index, 2),
@@ -366,6 +384,7 @@ private fun EnhancedSourceCard(
     isBest: Boolean,
     preparing: Boolean,
     isLastRow: Boolean,
+    cornerRadiusDp: Float = TvDimens.Radius.value,
     playFocus: FocusRequester,
     actionFocus: FocusRequester,
     menuFocus: FocusRequester,
@@ -380,7 +399,7 @@ private fun EnhancedSourceCard(
     val ready = torrent?.isReady() == true
     val progress = torrent?.progress ?: 0.0
     val downloading = !ready && (pending || preparing || (torrent != null && progress > 0.0))
-    val shape = RoundedCornerShape(TvDimens.Radius)
+    val shape = RoundedCornerShape(cornerRadiusDp.dp)
 
     var rowFocused by remember { mutableStateOf(false) }
 
@@ -458,14 +477,18 @@ private fun EnhancedSourceCard(
                     fontWeight = FontWeight.Black,
                     fontSize = 11.sp
                 ),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
             if (tags.sourceType.isNotBlank()) {
                 Text(
                     text = tags.sourceType,
                     color = if (tags.onDrive) MediaHubColors.LocalBlue else MediaHubColors.TextMuted,
                     style = MaterialTheme.typography.labelMedium.copy(fontSize = 9.sp),
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -696,11 +719,17 @@ private fun EnhancedSourceCard(
 private fun SplitInspectorSourcesLayout(
     state: SourcesLayoutState,
     callbacks: SourcesLayoutCallbacks,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     val controller = rememberTvLazyColumnController(listState)
     val scope = rememberCoroutineScope()
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
+    val inspectorWeight = metrics.safePreviewPanelRatio.coerceIn(0.30f, 0.65f)
+    val listWeight = (1f - inspectorWeight).coerceAtLeast(0.32f)
+    val itemGap = (metrics.safeCardGap * 0.55f).dp.coerceAtLeast(4.dp)
 
     var selectedIndex by remember(state.visible.size) { mutableIntStateOf(0) }
     val clampedIndex = selectedIndex.coerceIn(0, (state.visible.size - 1).coerceAtLeast(0))
@@ -725,21 +754,21 @@ private fun SplitInspectorSourcesLayout(
         modifier = modifier
             .fillMaxSize()
             .padding(
-                start = TvDimens.ScreenPaddingH,
-                end = TvDimens.ScreenPaddingH,
+                start = screenPadH,
+                end = screenPadH,
                 top = 4.dp,
                 bottom = 24.dp
             ),
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Left 50%: Compact selectable release list
+        // Left: Compact selectable release list
         LazyColumn(
             state = listState,
             modifier = Modifier
-                .weight(0.50f)
+                .weight(listWeight)
                 .fillMaxHeight(),
             contentPadding = PaddingValues(vertical = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(itemGap)
         ) {
             itemsIndexed(
                 state.visible,
@@ -750,7 +779,7 @@ private fun SplitInspectorSourcesLayout(
                 val tags = remember(stream, torrent) { parseReleaseTags(stream, torrent) }
                 val isSelected = index == clampedIndex
                 var focused by remember { mutableStateOf(false) }
-                val shape = RoundedCornerShape(TvDimens.Radius)
+                val shape = RoundedCornerShape(cornerRadius)
 
                 Row(
                     modifier = Modifier
@@ -881,13 +910,13 @@ private fun SplitInspectorSourcesLayout(
             }
         }
 
-        // Right 50%: Always-live detailed technical breakdown inspector
+        // Right: Always-live detailed technical breakdown inspector
         CinemaPanel(
-            cornerRadius = TvDimens.RadiusLarge,
+            cornerRadius = cornerRadius,
             highlighted = selectedStream != null && (state.torrents[selectedStream.infoHash.lowercase()]?.isReady() == true),
             accentBorder = MediaHubColors.LocalBlue,
             modifier = Modifier
-                .weight(0.50f)
+                .weight(inspectorWeight)
                 .fillMaxHeight()
         ) {
             if (selectedStream != null) {
@@ -1100,11 +1129,15 @@ private fun SplitInspectorSourcesLayout(
 private fun CompactTableSourcesLayout(
     state: SourcesLayoutState,
     callbacks: SourcesLayoutCallbacks,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     val controller = rememberTvLazyColumnController(listState)
     val scope = rememberCoroutineScope()
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val rowGap = (metrics.safeCardGap * 0.4f).dp.coerceAtLeast(3.dp)
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
     val rowBtnRequesters = remember { mutableMapOf<Pair<Int, Int>, FocusRequester>() }
     fun btnReq(row: Int, col: Int): FocusRequester =
         rowBtnRequesters.getOrPut(row to col) { FocusRequester() }
@@ -1158,32 +1191,32 @@ private fun CompactTableSourcesLayout(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = TvDimens.ScreenPaddingH)
+            .padding(horizontal = screenPadH)
     ) {
         // Table Header Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                .clip(RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius))
                 .background(MediaHubColors.Elevated)
-                .border(1.dp, MediaHubColors.Border, RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                .border(1.dp, MediaHubColors.Border, RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius))
                 .padding(horizontal = 12.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("QUALITY", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(104.dp))
-            Text("CODEC / AUDIO", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(128.dp))
-            Text("SIZE", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(62.dp))
-            Text("SEEDS", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(54.dp))
-            Text("RELEASE NAME", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
-            Text("STATUS", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(92.dp))
-            Text("ACTIONS", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(184.dp))
+            Text("QUALITY", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(104.dp))
+            Text("CODEC / AUDIO", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(128.dp))
+            Text("SIZE", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(62.dp))
+            Text("SEEDS", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(54.dp))
+            Text("RELEASE NAME", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text("STATUS", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(92.dp))
+            Text("ACTIONS", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(184.dp))
         }
 
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = 4.dp, bottom = 44.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(rowGap)
         ) {
             itemsIndexed(
                 state.visible,
@@ -1371,11 +1404,15 @@ private sealed class QualityGroupedRow {
 private fun QualityGroupedSourcesLayout(
     state: SourcesLayoutState,
     callbacks: SourcesLayoutCallbacks,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     val controller = rememberTvLazyColumnController(listState)
     val scope = rememberCoroutineScope()
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cardGap = (metrics.safeCardGap * 0.55f).dp.coerceAtLeast(4.dp)
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
 
     val rows = remember(state.visible, state.torrents) {
         val tierOrder = listOf("On Drive (Instant Play)", "4K UHD", "1080p Full HD", "720p & Other")
@@ -1463,12 +1500,12 @@ private fun QualityGroupedSourcesLayout(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = TvDimens.ScreenPaddingH,
-            end = TvDimens.ScreenPaddingH,
+            start = screenPadH,
+            end = screenPadH,
             top = 6.dp,
             bottom = 48.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(7.dp)
+        verticalArrangement = Arrangement.spacedBy(cardGap)
     ) {
         itemsIndexed(
             rows,
@@ -1506,7 +1543,10 @@ private fun QualityGroupedSourcesLayout(
                         Text(
                             text = item.title,
                             color = MediaHubColors.TextPrimary,
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         CountPill(text = "${item.count}")
                     }
@@ -1525,6 +1565,7 @@ private fun QualityGroupedSourcesLayout(
                         isBest = stream.infoHash == state.bestInfoHash,
                         preparing = state.preparingHash == hash,
                         isLastRow = item.flatIndex == entryItems.lastIndex,
+                        cornerRadiusDp = cornerRadius.value,
                         playFocus = btnReq(item.flatIndex, 0),
                         actionFocus = btnReq(item.flatIndex, 1),
                         menuFocus = btnReq(item.flatIndex, 2),
@@ -1562,6 +1603,399 @@ private fun QualityGroupedSourcesLayout(
     }
 }
 
+/* ----------------------------------------------------------- 5. Cards Grid (2-column Technical Release Cards) */
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CardsGridSourcesLayout(
+    state: SourcesLayoutState,
+    callbacks: SourcesLayoutCallbacks,
+    metrics: TvDesignMetricsDto,
+    modifier: Modifier = Modifier
+) {
+    val gridState = rememberLazyGridState()
+    val controller = rememberTvLazyGridController(gridState)
+    val scope = rememberCoroutineScope()
+    val cols = metrics.safeGridColumns.takeIf { it > 0 } ?: 2
+    val lastRow = ((state.visible.size - 1).coerceAtLeast(0)) / cols
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cardGap = metrics.safeCardGap.dp.coerceAtLeast(8.dp)
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(6.dp)
+
+    val cardBtnRequesters = remember { mutableMapOf<Pair<Int, Int>, FocusRequester>() }
+    fun btnReq(cardIdx: Int, btnCol: Int): FocusRequester =
+        cardBtnRequesters.getOrPut(cardIdx to btnCol) { FocusRequester() }
+
+    var activeCard by remember { mutableIntStateOf(0) }
+    var activeBtnCol by remember { mutableIntStateOf(0) }
+
+    fun focusGridButton(cardIdx: Int, btnCol: Int) {
+        if (state.visible.isEmpty()) return
+        val clampedCard = cardIdx.coerceIn(0, state.visible.lastIndex)
+        val clampedBtn = btnCol.coerceIn(0, 2)
+        val row = clampedCard / cols
+        activeCard = clampedCard
+        activeBtnCol = clampedBtn
+
+        val immediate = runCatching { btnReq(clampedCard, clampedBtn).requestFocus() }.isSuccess
+        if (immediate) {
+            controller.centerItem(
+                layoutIndex = clampedCard,
+                isTopRow = row == 0,
+                isBottomRow = row >= lastRow,
+                scope = scope
+            )
+            return
+        }
+        scope.launch {
+            runCatching { gridState.animateScrollToItem(clampedCard, 0) }
+            repeat(15) {
+                if (runCatching { btnReq(clampedCard, clampedBtn).requestFocus() }.isSuccess) {
+                    controller.centerItem(
+                        layoutIndex = clampedCard,
+                        isTopRow = row == 0,
+                        isBottomRow = row >= lastRow,
+                        scope = scope
+                    )
+                    return@launch
+                }
+                delay(16)
+            }
+        }
+    }
+
+    LaunchedEffect(state.focusEntryTick) {
+        if (state.focusEntryTick > 0 && state.visible.isNotEmpty()) {
+            focusGridButton(activeCard, activeBtnCol)
+        }
+    }
+
+    if (state.visible.isNotEmpty()) {
+        RequestFocusOnAppear(btnReq(0, 0), key = "cgrid-${state.visible.size}")
+    }
+
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(cols),
+        state = gridState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = screenPadH,
+            end = screenPadH,
+            top = 6.dp,
+            bottom = 48.dp
+        ),
+        horizontalArrangement = Arrangement.spacedBy(cardGap),
+        verticalArrangement = Arrangement.spacedBy(cardGap)
+    ) {
+        gridItemsIndexed(
+            state.visible,
+            key = { index, s -> "scg-${s.infoHash}:$index" }
+        ) { index, stream ->
+            val row = index / cols
+            val col = index % cols
+            val hash = stream.infoHash.lowercase()
+            val torrent = state.torrents[hash]
+            val tags = remember(stream, torrent) { parseReleaseTags(stream, torrent) }
+            val ready = torrent?.isReady() == true
+            val progress = torrent?.progress ?: 0.0
+            val saving = hash in state.savingHashes
+            val pending = hash in state.pendingHashes
+            val preparing = state.preparingHash == hash
+            val downloading = !ready && (pending || preparing || (torrent != null && progress > 0.0))
+            val isBest = stream.infoHash == state.bestInfoHash
+            val shape = RoundedCornerShape(cornerRadius)
+            var cardFocused by remember { mutableStateOf(false) }
+
+            val containerBg = when {
+                tags.onDrive -> MediaHubColors.LocalBlue.copy(alpha = 0.09f)
+                isBest -> MediaHubColors.Success.copy(alpha = 0.06f)
+                else -> MediaHubColors.Surface
+            }
+            val containerBorder = when {
+                cardFocused -> MediaHubColors.BorderStrong
+                tags.onDrive -> MediaHubColors.LocalBlue.copy(alpha = 0.55f)
+                isBest -> MediaHubColors.Success.copy(alpha = 0.50f)
+                else -> MediaHubColors.Border
+            }
+
+            fun gridBtnMod(btnCol: Int): Modifier = Modifier
+                .blockDpadEdges(
+                    left = col == 0 && btnCol == 0,
+                    right = (col == cols - 1 || index >= state.visible.lastIndex) && btnCol == 2,
+                    down = row >= lastRow
+                )
+                .onFocusChanged {
+                    cardFocused = it.hasFocus
+                    if (it.hasFocus) {
+                        callbacks.onEnteredList()
+                        activeCard = index
+                        activeBtnCol = btnCol
+                        controller.noteFocused(
+                            layoutIndex = index,
+                            isTopRow = row == 0,
+                            isBottomRow = row >= lastRow,
+                            scope = scope
+                        )
+                    }
+                }
+                .onPreviewKeyEvent { event ->
+                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            if (btnCol > 0) {
+                                focusGridButton(index, btnCol - 1)
+                            } else if (col > 0) {
+                                focusGridButton(index - 1, 2)
+                            }
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            if (btnCol < 2) {
+                                focusGridButton(index, btnCol + 1)
+                            } else if (col < cols - 1 && index < state.visible.lastIndex) {
+                                focusGridButton(index + 1, 0)
+                            }
+                            true
+                        }
+                        Key.DirectionUp, Key.DirectionDown -> {
+                            when (val move = resolveStrictGridMove(index, state.visible.size, cols, event.key)) {
+                                is GridMoveResult.Action -> when (move.action) {
+                                    GridKeyAction.EdgeUp -> {
+                                        callbacks.onExitToFilterBar()
+                                        true
+                                    }
+                                    GridKeyAction.EdgeLeft, GridKeyAction.Stay -> true
+                                }
+                                is GridMoveResult.MoveTo -> {
+                                    focusGridButton(move.index, btnCol)
+                                    true
+                                }
+                                null -> false
+                            }
+                        }
+                        else -> false
+                    }
+                }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(containerBg)
+                    .border(if (tags.onDrive || isBest || cardFocused) 1.5.dp else 1.dp, containerBorder, shape)
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    SourcePill(
+                        text = tags.resolution.ifBlank { "—" },
+                        bg = if (tags.onDrive) MediaHubColors.LocalBlue.copy(alpha = 0.24f) else MediaHubColors.ElevatedHigh,
+                        border = if (tags.onDrive) MediaHubColors.LocalBlue.copy(alpha = 0.70f) else MediaHubColors.BorderStrong,
+                        fg = MediaHubColors.TextPrimary
+                    )
+                    if (tags.sourceType.isNotBlank()) {
+                        SourcePill(
+                            text = tags.sourceType,
+                            bg = MediaHubColors.Elevated,
+                            border = MediaHubColors.Border,
+                            fg = MediaHubColors.TextMuted
+                        )
+                    }
+                    if (tags.onDrive) {
+                        SourcePill(
+                            text = "ON DRIVE",
+                            bg = MediaHubColors.LocalBlue.copy(alpha = 0.24f),
+                            border = MediaHubColors.LocalBlue.copy(alpha = 0.70f),
+                            fg = MediaHubColors.TextPrimary
+                        )
+                    }
+                    if (tags.remuxed) {
+                        SourcePill(
+                            text = "REMUXED",
+                            bg = MediaHubColors.Success.copy(alpha = 0.20f),
+                            border = MediaHubColors.Success.copy(alpha = 0.60f),
+                            fg = MediaHubColors.Success
+                        )
+                    }
+                    if (isBest) {
+                        SourcePill(
+                            text = "BEST PICK",
+                            bg = MediaHubColors.Success.copy(alpha = 0.18f),
+                            border = MediaHubColors.Success.copy(alpha = 0.55f),
+                            fg = MediaHubColors.Success
+                        )
+                    }
+                }
+
+                Text(
+                    text = stream.releaseTitle.ifBlank { stream.infoHash },
+                    color = MediaHubColors.TextPrimary,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (tags.hdr.isNotBlank()) {
+                        SourcePill(
+                            text = tags.hdr,
+                            bg = MediaHubColors.ElevatedHigh,
+                            border = MediaHubColors.BorderStrong,
+                            fg = MediaHubColors.TextPrimary
+                        )
+                    }
+                    if (tags.videoCodec.isNotBlank()) {
+                        SourcePill(
+                            text = tags.videoCodec,
+                            bg = MediaHubColors.Elevated,
+                            border = MediaHubColors.Border,
+                            fg = MediaHubColors.TextMuted
+                        )
+                    }
+                    if (tags.audio.isNotBlank()) {
+                        SourcePill(
+                            text = tags.audio,
+                            bg = MediaHubColors.Elevated,
+                            border = MediaHubColors.Border,
+                            fg = MediaHubColors.TextMuted
+                        )
+                    } else if (tags.audioChannels.isNotBlank()) {
+                        SourcePill(
+                            text = tags.audioChannels,
+                            bg = MediaHubColors.Elevated,
+                            border = MediaHubColors.Border,
+                            fg = MediaHubColors.TextMuted
+                        )
+                    }
+                    SourcePill(
+                        text = tags.sizeLabel,
+                        bg = MediaHubColors.Elevated,
+                        border = MediaHubColors.Border,
+                        fg = MediaHubColors.TextPrimary
+                    )
+                    SourcePill(
+                        text = "${tags.seeders} seeders",
+                        bg = MediaHubColors.Elevated,
+                        border = tags.seederColor.copy(alpha = 0.45f),
+                        fg = tags.seederColor
+                    )
+                    if (tags.isSeasonPack) {
+                        SourcePill(
+                            text = "SEASON PACK",
+                            bg = MediaHubColors.Elevated,
+                            border = MediaHubColors.Border,
+                            fg = MediaHubColors.TextMuted
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = tags.indexer,
+                        color = MediaHubColors.TextDim,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text("·", color = MediaHubColors.TextDim, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = when {
+                            ready -> "Instant play"
+                            preparing -> "Preparing ${(progress * 100).toInt()}%"
+                            saving -> "Sending…"
+                            downloading && progress > 0.0 -> "Downloading ${(progress * 100).toInt()}%"
+                            downloading -> "Starting…"
+                            else -> "Torrent"
+                        },
+                        color = when {
+                            ready -> MediaHubColors.LocalBlue
+                            downloading || saving -> MediaHubColors.Warning
+                            else -> MediaHubColors.TextDim
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                if (downloading) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(MediaHubColors.BorderStrong)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.toFloat().coerceIn(0f, 1f))
+                                .height(3.dp)
+                                .background(MediaHubColors.Warning)
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TvButton(
+                        text = if (preparing) "Preparing…" else "Play",
+                        icon = Icons.Rounded.PlayArrow,
+                        style = when {
+                            tags.onDrive -> TvButtonStyle.Blue
+                            isBest -> TvButtonStyle.Primary
+                            else -> TvButtonStyle.Secondary
+                        },
+                        enabled = !saving,
+                        focusRequester = btnReq(index, 0),
+                        modifier = gridBtnMod(0),
+                        onClick = { callbacks.onPlay(stream) }
+                    )
+                    TvButton(
+                        text = when {
+                            ready -> if (torrent?.isPermanent == true) "Pinned" else "Pin"
+                            saving -> "Saving…"
+                            downloading && progress > 0.0 -> "${(progress * 100).toInt()}%"
+                            downloading -> "Starting…"
+                            else -> "Save"
+                        },
+                        icon = if (ready) Icons.Rounded.PushPin else Icons.Rounded.CloudDownload,
+                        style = when {
+                            ready && torrent?.isPermanent == true -> TvButtonStyle.Primary
+                            ready -> TvButtonStyle.Ghost
+                            else -> TvButtonStyle.Secondary
+                        },
+                        focusRequester = btnReq(index, 1),
+                        modifier = gridBtnMod(1),
+                        onClick = { if (ready) callbacks.onPin(stream) else callbacks.onSave(stream) }
+                    )
+                    TvButton(
+                        text = "…",
+                        style = TvButtonStyle.Ghost,
+                        focusRequester = btnReq(index, 2),
+                        modifier = Modifier.width(50.dp).then(gridBtnMod(2)),
+                        onClick = { callbacks.onMenu(stream) }
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SourcePill(
     text: String,
@@ -1579,6 +2013,8 @@ private fun SourcePill(
             letterSpacing = 0.4.sp
         ),
         maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(shape)
             .background(bg)

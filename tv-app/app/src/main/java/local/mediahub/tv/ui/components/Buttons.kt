@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.mediahub.tv.ui.theme.MediaHubColors
@@ -63,7 +64,10 @@ fun TvButton(
         label = "btnScale"
     )
 
-    val shape = RoundedCornerShape(TvDimens.Radius)
+    val metrics = currentDesignMetrics()
+    val bScale = metrics.safeButtonScale
+    val tScale = metrics.safeTextScale
+    val shape = RoundedCornerShape(metrics.safeCardCornerRadius.dp)
     val baseColor = when (style) {
         TvButtonStyle.Primary -> MediaHubColors.Accent
         TvButtonStyle.Blue -> MediaHubColors.LocalBlue
@@ -113,24 +117,31 @@ fun TvButton(
             )
             // A fixed minimum height so a button with an icon and one without
             // are the same size side by side (the Surprise dialog's two).
-            .heightIn(min = 42.dp)
-            .padding(horizontal = 18.dp, vertical = 10.dp),
+            .heightIn(min = (42f * bScale).dp)
+            .padding(
+                horizontal = (metrics.safeButtonPaddingH * bScale).dp,
+                vertical = (metrics.safeButtonPaddingV * bScale).dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy((8f * bScale).dp)
     ) {
         if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size((18f * bScale).dp)
             )
         }
         Text(
             text = text,
             color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontSize = 12.sp,
+                fontSize = (12f * bScale * tScale).sp,
+                lineHeight = (16f * bScale * tScale).sp,
                 fontWeight = FontWeight.Bold
             )
         )
@@ -147,7 +158,10 @@ fun TvChip(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics()
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
     val chipScale by animateFloatAsState(
         targetValue = if (focused) 1.05f else 1f,
         animationSpec = spring(dampingRatio = 0.7f, stiffness = 700f),
@@ -181,36 +195,53 @@ fun TvChip(
                 shape
             )
             .tvClickable(focusRequester = focusRequester, onFocusChanged = { focused = it }, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = (12f * cScale).dp, vertical = (6f * cScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy((6f * cScale).dp)
     ) {
         if (leading != null) {
             Icon(
                 imageVector = leading,
                 contentDescription = null,
                 tint = if (focused) Color(0xFF07080C) else MediaHubColors.TextMuted,
-                modifier = Modifier.scale(0.7f)
+                modifier = Modifier.size((17f * cScale).dp)
             )
         }
         Text(
             text = text,
             color = if (focused) Color(0xFF07080C) else if (selected) Color(0xFFFECACA) else MediaHubColors.TextPrimary,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontSize = (9f * cScale * tScale).sp,
+                lineHeight = (13f * cScale * tScale).sp,
+                fontWeight = FontWeight.SemiBold
+            )
         )
     }
 }
 
 @Composable
 fun TvTag(text: String, color: Color = Color(0x1AFFFFFF), textColor: Color = MediaHubColors.TextPrimary) {
+    val metrics = currentDesignMetrics()
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
     Text(
         text = text,
         color = textColor,
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = (9f * cScale * tScale).sp,
+            lineHeight = (13f * cScale * tScale).sp,
+            fontWeight = FontWeight.Bold
+        ),
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape((5f * cScale).dp))
             .background(color)
-            .padding(horizontal = 7.dp, vertical = 3.dp)
+            .padding(horizontal = (7f * cScale).dp, vertical = (3f * cScale).dp)
     )
 }
 
@@ -221,14 +252,25 @@ fun TvTag(text: String, color: Color = Color(0x1AFFFFFF), textColor: Color = Med
  */
 @Composable
 fun TvMaturityTag(text: String) {
+    val metrics = currentDesignMetrics()
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = RoundedCornerShape((5f * cScale).dp)
     Text(
         text = text,
         color = MediaHubColors.TextPrimary.copy(alpha = 0.82f),
-        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontSize = (9f * cScale * tScale).sp,
+            lineHeight = (13f * cScale * tScale).sp,
+            fontWeight = FontWeight.Bold
+        ),
         modifier = Modifier
-            .clip(RoundedCornerShape(5.dp))
-            .border(1.dp, Color(0x5CFFFFFF), RoundedCornerShape(5.dp))
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clip(shape)
+            .border(1.dp, Color(0x5CFFFFFF), shape)
+            .padding(horizontal = (6f * cScale).dp, vertical = (2f * cScale).dp)
     )
 }
 
@@ -247,6 +289,8 @@ fun AvatarBadge(name: String, colorHex: String, size: Int = 28, icon: String? = 
         Text(
             text = profileGlyph(icon) ?: name.take(1).uppercase(),
             color = Color.White,
+            maxLines = 1,
+            softWrap = false,
             fontSize = (size * 0.42f).sp,
             fontWeight = FontWeight.Black
         )

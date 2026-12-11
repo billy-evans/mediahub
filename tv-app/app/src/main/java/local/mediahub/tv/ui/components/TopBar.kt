@@ -49,6 +49,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.mediahub.tv.core.ProfileDto
@@ -102,11 +103,15 @@ fun TopBar(
     // before the profile, so leaving is a deliberate detour rather than a
     // neighbour of the tabs the viewer actually uses.
     val exitFocus = remember { FocusRequester() }
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val headerScale = metrics.safeHeaderHeightScale
+    val dockShape = pillOrCustomShape(metrics.safeCardCornerRadius)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(TvDimens.TopBarHeight)
+            .height((TvDimens.TopBarHeight.value * headerScale).dp)
             .background(
                 Brush.verticalGradient(
                     0f to Color(0xFF07080C),
@@ -119,25 +124,25 @@ fun TopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvDimens.ScreenPaddingH)
+                .padding(horizontal = metrics.safeScreenPaddingH.dp)
                 .align(Alignment.CenterStart),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy((8f * cScale).dp)
         ) {
             MediaHubBrandMark(
                 compact = true,
-                modifier = Modifier.padding(end = 10.dp)
+                modifier = Modifier.padding(end = (10f * cScale).dp)
             )
 
             // Navigation dock containing all main destinations.
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(TvDimens.RadiusPill))
+                    .clip(dockShape)
                     .background(MediaHubColors.Surface)
-                    .border(1.dp, MediaHubColors.Border, RoundedCornerShape(TvDimens.RadiusPill))
-                    .padding(horizontal = 5.dp, vertical = 4.dp),
+                    .border(1.dp, MediaHubColors.Border, dockShape)
+                    .padding(horizontal = (5f * cScale).dp, vertical = (4f * cScale).dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy((4f * cScale).dp)
             ) {
                 MainTabs.forEachIndexed { index, tab ->
                     TabPill(
@@ -217,7 +222,10 @@ private fun TabPill(
 ) {
     var focused by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
 
     // Colour and size move together, quickly, the way Netflix's tabs do: the
     // pill you are on feels physical without ever pulling the bar around.
@@ -267,20 +275,25 @@ private fun TabPill(
                 onPressChanged = { pressed = it },
                 onClick = onClick
             )
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .padding(horizontal = (13f * cScale).dp, vertical = (7f * cScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy((6f * cScale).dp)
     ) {
         Icon(
             imageVector = spec.icon,
             contentDescription = null,
             tint = fg,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size((14f * cScale).dp)
         )
         Text(
             text = spec.label,
             color = fg,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = (11f * cScale * tScale).sp,
+                lineHeight = (15f * cScale * tScale).sp,
                 fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium
             )
         )
@@ -300,7 +313,10 @@ private fun ExitPill(
 ) {
     var focused by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val bScale = metrics.safeButtonScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
     val fill by animateColorAsState(
         targetValue = if (focused) MediaHubColors.FocusFill else MediaHubColors.Surface,
         animationSpec = tween(Motion.FastMs),
@@ -344,20 +360,27 @@ private fun ExitPill(
                 onPressChanged = { pressed = it },
                 onClick = onClick
             )
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .padding(horizontal = (13f * bScale).dp, vertical = (7f * bScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy((6f * bScale).dp)
     ) {
         Icon(
             imageVector = Icons.Rounded.PowerSettingsNew,
             contentDescription = null,
             tint = fg,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size((14f * bScale).dp)
         )
         Text(
             text = "Exit",
             color = fg,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = (11f * bScale * tScale).sp,
+                lineHeight = (15f * bScale * tScale).sp,
+                fontWeight = FontWeight.Medium
+            )
         )
     }
 }
@@ -371,7 +394,10 @@ private fun ProfileChip(
 ) {
     var focused by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
     val fill by animateColorAsState(
         targetValue = if (focused) MediaHubColors.FocusFill else MediaHubColors.Surface,
         animationSpec = tween(Motion.FastMs),
@@ -415,9 +441,14 @@ private fun ProfileChip(
                 onPressChanged = { pressed = it },
                 onClick = onClick
             )
-            .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+            .padding(
+                start = (4f * cScale).dp,
+                end = (12f * cScale).dp,
+                top = (3f * cScale).dp,
+                bottom = (3f * cScale).dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy((7f * cScale).dp)
     ) {
         Box(
             modifier = Modifier
@@ -427,15 +458,21 @@ private fun ProfileChip(
             AvatarBadge(
                 name = profile?.name ?: "?",
                 colorHex = profile?.avatarColor ?: "#E50914",
-                size = 22,
+                size = (22f * cScale).toInt().coerceAtLeast(10),
                 icon = profile?.avatarIcon
             )
         }
         Text(
             text = profile?.name ?: "Sign in",
             color = fg,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            maxLines = 1
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = (11f * cScale * tScale).sp,
+                lineHeight = (15f * cScale * tScale).sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

@@ -29,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,8 +51,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import local.mediahub.tv.core.ProfileDto
 import local.mediahub.tv.core.TvDesignConfigDto
+import local.mediahub.tv.core.TvDesignMetricsDto
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.Motion
 import local.mediahub.tv.ui.theme.TvDimens
@@ -61,6 +64,30 @@ import local.mediahub.tv.ui.theme.TvDimens
  * and screen switches structural layouts immediately on Control Panel updates.
  */
 val LocalTvDesignConfig = compositionLocalOf { TvDesignConfigDto() }
+
+val LocalScreenDesignMetrics = compositionLocalOf<TvDesignMetricsDto?> { null }
+
+@Composable
+fun currentDesignMetrics(screenKey: String? = null): TvDesignMetricsDto {
+    val cfg = LocalTvDesignConfig.current
+    return when {
+        screenKey != null -> cfg.metricsFor(screenKey)
+        else -> LocalScreenDesignMetrics.current ?: cfg.metrics
+    }
+}
+
+@Composable
+fun ProvideScreenMetrics(screenKey: String, content: @Composable () -> Unit) {
+    val metrics = LocalTvDesignConfig.current.metricsFor(screenKey)
+    CompositionLocalProvider(LocalScreenDesignMetrics provides metrics, content = content)
+}
+
+internal fun pillOrCustomShape(cornerRadiusDp: Float): RoundedCornerShape =
+    if (kotlin.math.abs(cornerRadiusDp - 10f) < 0.01f) {
+        RoundedCornerShape(TvDimens.RadiusPill)
+    } else {
+        RoundedCornerShape(cornerRadiusDp.dp)
+    }
 
 @Composable
 fun AdaptiveNavigationShell(
@@ -78,19 +105,24 @@ fun AdaptiveNavigationShell(
     content: @Composable (Modifier) -> Unit
 ) {
     var railHasFocus by remember { mutableStateOf(false) }
+    val navMetrics = currentDesignMetrics("navShellLayout")
+    val navHeaderScale = navMetrics.safeHeaderHeightScale
+    val navRailScale = ((navMetrics.safeChipScale + navMetrics.safeButtonScale) * 0.5f).coerceAtLeast(0.1f)
+    val collapsedRailWidth = (72f * navRailScale).dp
+    val expandedRailWidth = (220f * ((navRailScale + navMetrics.safeTextScale) * 0.5f)).dp
 
     val contentStartPadding by animateDpAsState(
         targetValue = when {
             !showNav -> 0.dp
-            layoutId == "left-sidebar-rail" && railHasFocus -> 220.dp
-            layoutId == "left-sidebar-rail" -> 72.dp
+            layoutId == "left-sidebar-rail" && railHasFocus -> expandedRailWidth
+            layoutId == "left-sidebar-rail" -> collapsedRailWidth
             else -> 0.dp
         },
         animationSpec = tween(Motion.FastMs),
         label = "shellStartPad"
     )
-    val contentTopPadding = if (showNav && layoutId == "stacked-masthead") 34.dp else 0.dp
-    val contentBottomPadding = if (showNav && layoutId == "bottom-cinema-dock") 70.dp else 0.dp
+    val contentTopPadding = if (showNav && layoutId == "stacked-masthead") (34f * navHeaderScale).dp else 0.dp
+    val contentBottomPadding = if (showNav && layoutId == "bottom-cinema-dock") (70f * navHeaderScale).dp else 0.dp
 
     Box(modifier = modifier.fillMaxSize()) {
         content(
@@ -184,11 +216,15 @@ private fun CenteredPillDockBar(
     modifier: Modifier = Modifier
 ) {
     val exitFocus = remember { FocusRequester() }
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val headerScale = metrics.safeHeaderHeightScale
+    val dockShape = pillOrCustomShape(metrics.safeCardCornerRadius)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(TvDimens.TopBarHeight)
+            .height((TvDimens.TopBarHeight.value * headerScale).dp)
             .background(
                 Brush.verticalGradient(
                     0f to MediaHubColors.Background,
@@ -208,7 +244,7 @@ private fun CenteredPillDockBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvDimens.ScreenPaddingH)
+                .padding(horizontal = metrics.safeScreenPaddingH.dp)
                 .align(Alignment.Center),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -218,12 +254,12 @@ private fun CenteredPillDockBar(
 
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(TvDimens.RadiusPill))
+                    .clip(dockShape)
                     .background(MediaHubColors.Surface)
-                    .border(1.dp, MediaHubColors.BorderStrong, RoundedCornerShape(TvDimens.RadiusPill))
-                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                    .border(1.dp, MediaHubColors.BorderStrong, dockShape)
+                    .padding(horizontal = (6f * cScale).dp, vertical = (4f * cScale).dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy((4f * cScale).dp)
             ) {
                 MainTabs.forEachIndexed { index, tab ->
                     ShellTabPill(
@@ -255,7 +291,7 @@ private fun CenteredPillDockBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy((8f * cScale).dp)
             ) {
                 ShellExitPill(
                     onClick = onExit,
@@ -312,8 +348,12 @@ private fun LeftSidebarRail(
     modifier: Modifier = Modifier
 ) {
     val exitFocus = remember { FocusRequester() }
+    val metrics = currentDesignMetrics("navShellLayout")
+    val navRailScale = ((metrics.safeChipScale + metrics.safeButtonScale) * 0.5f).coerceAtLeast(0.1f)
+    val collapsedRailWidth = (72f * navRailScale).dp
+    val expandedRailWidth = (220f * ((navRailScale + metrics.safeTextScale) * 0.5f)).dp
     val railWidth by animateDpAsState(
-        targetValue = if (expanded) 220.dp else 72.dp,
+        targetValue = if (expanded) expandedRailWidth else collapsedRailWidth,
         animationSpec = tween(Motion.FastMs),
         label = "leftRailWidth"
     )
@@ -337,25 +377,25 @@ private fun LeftSidebarRail(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
-                .padding(horizontal = 12.dp, vertical = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(horizontal = (12f * navRailScale).dp, vertical = (22f * navRailScale).dp),
+            verticalArrangement = Arrangement.spacedBy((6f * navRailScale).dp)
         ) {
             if (expanded) {
                 MediaHubBrandMark(
                     compact = true,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = (8f * navRailScale).dp, vertical = (6f * navRailScale).dp)
                 )
             } else {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp),
+                        .padding(vertical = (4f * navRailScale).dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(7.dp))
+                            .size((28f * navRailScale).dp)
+                            .clip(RoundedCornerShape((metrics.safeCardCornerRadius * 0.7f).dp))
                             .background(MediaHubColors.Accent),
                         contentAlignment = Alignment.Center
                     ) {
@@ -363,13 +403,13 @@ private fun LeftSidebarRail(
                             imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
                             tint = Color.White,
-                            modifier = Modifier.size(17.dp)
+                            modifier = Modifier.size((17f * navRailScale).dp)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height((10f * navRailScale).dp))
 
             MainTabs.forEachIndexed { index, tab ->
                 RailTabItem(
@@ -462,6 +502,9 @@ private fun StackedMastheadBar(
 ) {
     val exitFocus = remember { FocusRequester() }
     val activeIdx = MainTabs.indexOfFirst { it.id == activeTab }.coerceAtLeast(0)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val headerScale = metrics.safeHeaderHeightScale
 
     Column(
         modifier = modifier
@@ -477,10 +520,10 @@ private fun StackedMastheadBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(44.dp)
-                .padding(horizontal = TvDimens.ScreenPaddingH),
+                .height((44f * headerScale).dp)
+                .padding(horizontal = metrics.safeScreenPaddingH.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy((8f * cScale).dp)
         ) {
             MediaHubBrandMark(compact = true)
             Spacer(modifier = Modifier.weight(1f))
@@ -537,8 +580,8 @@ private fun StackedMastheadBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(42.dp)
-                .padding(horizontal = TvDimens.ScreenPaddingH)
+                .height((42f * headerScale).dp)
+                .padding(horizontal = metrics.safeScreenPaddingH.dp)
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
                         onNavigateDown()
@@ -548,7 +591,7 @@ private fun StackedMastheadBar(
                     }
                 },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy((6f * cScale).dp)
         ) {
             MainTabs.forEachIndexed { index, tab ->
                 ShellTabPill(
@@ -593,11 +636,15 @@ private fun BottomCinemaDockBar(
     modifier: Modifier = Modifier
 ) {
     val exitFocus = remember { FocusRequester() }
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val headerScale = metrics.safeHeaderHeightScale
+    val dockShape = pillOrCustomShape(metrics.safeCardCornerRadius)
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(74.dp)
+            .height((74f * headerScale).dp)
             .background(
                 Brush.verticalGradient(
                     0f to Color.Transparent,
@@ -617,17 +664,17 @@ private fun BottomCinemaDockBar(
     ) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(TvDimens.RadiusPill))
+                .clip(dockShape)
                 .background(MediaHubColors.Surface)
-                .border(1.dp, MediaHubColors.BorderStrong, RoundedCornerShape(TvDimens.RadiusPill))
-                .padding(horizontal = 10.dp, vertical = 5.dp),
+                .border(1.dp, MediaHubColors.BorderStrong, dockShape)
+                .padding(horizontal = (10f * cScale).dp, vertical = (5f * cScale).dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy((5f * cScale).dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(22.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .size((22f * cScale).dp)
+                    .clip(RoundedCornerShape((metrics.safeCardCornerRadius * 0.6f).dp))
                     .background(MediaHubColors.Accent),
                 contentAlignment = Alignment.Center
             ) {
@@ -635,15 +682,15 @@ private fun BottomCinemaDockBar(
                     imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size((14f * cScale).dp)
                 )
             }
 
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 3.dp)
+                    .padding(horizontal = (3f * cScale).dp)
                     .width(1.dp)
-                    .height(18.dp)
+                    .height((18f * cScale).dp)
                     .background(MediaHubColors.Border)
             )
 
@@ -674,9 +721,9 @@ private fun BottomCinemaDockBar(
 
             Box(
                 modifier = Modifier
-                    .padding(horizontal = 3.dp)
+                    .padding(horizontal = (3f * cScale).dp)
                     .width(1.dp)
-                    .height(18.dp)
+                    .height((18f * cScale).dp)
                     .background(MediaHubColors.Border)
             )
 
@@ -731,7 +778,10 @@ private fun ShellTabPill(
 ) {
     var focused by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
 
     val fill by animateColorAsState(
         targetValue = when {
@@ -786,21 +836,25 @@ private fun ShellTabPill(
                 onPressChanged = { pressed = it },
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = (12f * cScale).dp, vertical = (7f * cScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy((6f * cScale).dp)
     ) {
         Icon(
             imageVector = spec.icon,
             contentDescription = null,
             tint = fg,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size((14f * cScale).dp)
         )
         Text(
             text = spec.label,
             color = fg,
             maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = (11f * cScale * tScale).sp,
+                lineHeight = (15f * cScale * tScale).sp,
                 fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium
             )
         )
@@ -815,7 +869,10 @@ private fun ShellExitPill(
 ) {
     var focused by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val bScale = metrics.safeButtonScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
     val fill by animateColorAsState(
         targetValue = if (focused) MediaHubColors.FocusFill else MediaHubColors.Surface,
         animationSpec = tween(Motion.FastMs),
@@ -859,21 +916,27 @@ private fun ShellExitPill(
                 onPressChanged = { pressed = it },
                 onClick = onClick
             )
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = (12f * bScale).dp, vertical = (7f * bScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy((5f * bScale).dp)
     ) {
         Icon(
             imageVector = Icons.Rounded.PowerSettingsNew,
             contentDescription = null,
             tint = fg,
-            modifier = Modifier.size(14.dp)
+            modifier = Modifier.size((14f * bScale).dp)
         )
         Text(
             text = "Exit",
             color = fg,
             maxLines = 1,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = (11f * bScale * tScale).sp,
+                lineHeight = (15f * bScale * tScale).sp,
+                fontWeight = FontWeight.Medium
+            )
         )
     }
 }
@@ -887,7 +950,10 @@ private fun ShellProfileChip(
 ) {
     var focused by remember { mutableStateOf(false) }
     var pressed by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
     val fill by animateColorAsState(
         targetValue = if (focused) MediaHubColors.FocusFill else MediaHubColors.Surface,
         animationSpec = tween(Motion.FastMs),
@@ -931,9 +997,14 @@ private fun ShellProfileChip(
                 onPressChanged = { pressed = it },
                 onClick = onClick
             )
-            .padding(start = 4.dp, end = 12.dp, top = 3.dp, bottom = 3.dp),
+            .padding(
+                start = (4f * cScale).dp,
+                end = (12f * cScale).dp,
+                top = (3f * cScale).dp,
+                bottom = (3f * cScale).dp
+            ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy((7f * cScale).dp)
     ) {
         Box(
             modifier = Modifier
@@ -947,15 +1018,20 @@ private fun ShellProfileChip(
             AvatarBadge(
                 name = profile?.name ?: "?",
                 colorHex = profile?.avatarColor ?: "#E50914",
-                size = 22,
+                size = (22f * cScale).toInt().coerceAtLeast(10),
                 icon = profile?.avatarIcon
             )
         }
         Text(
             text = profile?.name ?: "Sign in",
             color = fg,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = (11f * cScale * tScale).sp,
+                lineHeight = (15f * cScale * tScale).sp,
+                fontWeight = FontWeight.SemiBold
+            ),
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
@@ -971,7 +1047,10 @@ private fun RailTabItem(
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.Radius)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = RoundedCornerShape(metrics.safeCardCornerRadius.dp)
     val fill by animateColorAsState(
         targetValue = when {
             focused -> MediaHubColors.FocusFill
@@ -994,7 +1073,7 @@ private fun RailTabItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height((42f * cScale).dp)
             .clip(shape)
             .background(fill)
             .then(
@@ -1009,23 +1088,26 @@ private fun RailTabItem(
                 onFocusChanged = { focused = it },
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = (14f * cScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (expanded) Arrangement.spacedBy(12.dp) else Arrangement.Center
+        horizontalArrangement = if (expanded) Arrangement.spacedBy((12f * cScale).dp) else Arrangement.Center
     ) {
         Icon(
             imageVector = spec.icon,
             contentDescription = spec.label,
             tint = fg,
-            modifier = Modifier.size(18.dp)
+            modifier = Modifier.size((18f * cScale).dp)
         )
         AnimatedVisibility(visible = expanded) {
             Text(
                 text = spec.label,
                 color = fg,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = (11f * cScale * tScale).sp,
+                    lineHeight = (15f * cScale * tScale).sp,
                     fontWeight = if (active || focused) FontWeight.Bold else FontWeight.Medium
                 )
             )
@@ -1042,7 +1124,10 @@ private fun RailProfileItem(
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.Radius)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = RoundedCornerShape(metrics.safeCardCornerRadius.dp)
     val fill by animateColorAsState(
         targetValue = if (focused) MediaHubColors.FocusFill else MediaHubColors.Elevated,
         animationSpec = tween(Motion.FastMs),
@@ -1057,7 +1142,7 @@ private fun RailProfileItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .height((42f * cScale).dp)
             .clip(shape)
             .background(fill)
             .border(1.dp, if (focused) MediaHubColors.FocusFill else MediaHubColors.Border, shape)
@@ -1066,14 +1151,14 @@ private fun RailProfileItem(
                 onFocusChanged = { focused = it },
                 onClick = onClick
             )
-            .padding(horizontal = if (expanded) 12.dp else 0.dp),
+            .padding(horizontal = if (expanded) (12f * cScale).dp else 0.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (expanded) Arrangement.spacedBy(10.dp) else Arrangement.Center
+        horizontalArrangement = if (expanded) Arrangement.spacedBy((10f * cScale).dp) else Arrangement.Center
     ) {
         AvatarBadge(
             name = profile?.name ?: "?",
             colorHex = profile?.avatarColor ?: "#E50914",
-            size = 24,
+            size = (24f * cScale).toInt().coerceAtLeast(10),
             icon = profile?.avatarIcon
         )
         AnimatedVisibility(visible = expanded) {
@@ -1081,8 +1166,13 @@ private fun RailProfileItem(
                 text = profile?.name ?: "Sign in",
                 color = fg,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = (11f * cScale * tScale).sp,
+                    lineHeight = (15f * cScale * tScale).sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             )
         }
     }
@@ -1096,7 +1186,10 @@ private fun RailExitItem(
     modifier: Modifier = Modifier
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.Radius)
+    val metrics = currentDesignMetrics("navShellLayout")
+    val bScale = metrics.safeButtonScale
+    val tScale = metrics.safeTextScale
+    val shape = RoundedCornerShape(metrics.safeCardCornerRadius.dp)
     val fill by animateColorAsState(
         targetValue = if (focused) MediaHubColors.FocusFill else Color.Transparent,
         animationSpec = tween(Motion.FastMs),
@@ -1111,7 +1204,7 @@ private fun RailExitItem(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(40.dp)
+            .height((40f * bScale).dp)
             .clip(shape)
             .background(fill)
             .border(1.dp, if (focused) MediaHubColors.FocusFill else MediaHubColors.Border, shape)
@@ -1120,22 +1213,28 @@ private fun RailExitItem(
                 onFocusChanged = { focused = it },
                 onClick = onClick
             )
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = (14f * bScale).dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = if (expanded) Arrangement.spacedBy(12.dp) else Arrangement.Center
+        horizontalArrangement = if (expanded) Arrangement.spacedBy((12f * bScale).dp) else Arrangement.Center
     ) {
         Icon(
             imageVector = Icons.Rounded.PowerSettingsNew,
             contentDescription = "Exit",
             tint = fg,
-            modifier = Modifier.size(17.dp)
+            modifier = Modifier.size((17f * bScale).dp)
         )
         AnimatedVisibility(visible = expanded) {
             Text(
                 text = "Exit",
                 color = fg,
                 maxLines = 1,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = (11f * bScale * tScale).sp,
+                    lineHeight = (15f * bScale * tScale).sp,
+                    fontWeight = FontWeight.Medium
+                )
             )
         }
     }

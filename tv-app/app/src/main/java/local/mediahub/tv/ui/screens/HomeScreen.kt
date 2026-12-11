@@ -84,6 +84,7 @@ import local.mediahub.tv.ui.components.StillTargetHeight
 import local.mediahub.tv.ui.components.RowFocusCoordinator
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.currentDesignMetrics
 import local.mediahub.tv.ui.components.logoDrawSize
 import local.mediahub.tv.ui.components.prefetchArtwork
 import local.mediahub.tv.ui.components.rememberArtworkRequest
@@ -642,11 +643,12 @@ private fun JumpToTopOverlay(
     val showJump by remember(rowCount, coordinator) {
         derivedStateOf { rowCount > 1 && coordinator.lastRow >= rowCount - 1 }
     }
+    val screenPadH = currentDesignMetrics("homeLayout").safeScreenPaddingH.dp
     if (showJump) {
         key("jump-to-top") {
             JumpToTopChip(
                 modifier = modifier
-                    .padding(end = TvDimens.ScreenPaddingH, bottom = 10.dp)
+                    .padding(end = screenPadH, bottom = 10.dp)
                     .blockDpadEdges(left = true, right = true, down = true)
                     .focusRequester(jumpFocus),
                 onFocusChanged = {
@@ -743,12 +745,14 @@ private fun HeroBlock(
     // Compose directly without BoxWithConstraints subcomposition so the logo
     // Image enters the composition tree on the exact same frame as the
     // backdrop instead of waiting a layout+frame cycle.
+    val homeMetrics = currentDesignMetrics("homeLayout")
+    val screenPadH = homeMetrics.safeScreenPaddingH.dp
     Column(
         modifier = modifier
             .fillMaxSize()
             .padding(
-                start = TvDimens.ScreenPaddingH,
-                end = TvDimens.ScreenPaddingH,
+                start = screenPadH,
+                end = screenPadH,
                 top = 4.dp,
                 bottom = 10.dp
             ),
@@ -843,7 +847,9 @@ private fun HeroBlock(
                         text = "★ ${String.format("%.1f", item.voteAverage)}",
                         color = MediaHubColors.Success,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 val facts = buildList {
@@ -866,6 +872,7 @@ private fun HeroBlock(
                         // 22 dp line and clip against the row name below. One
                         // line, ellipsised, keeps the billboard's rhythm.
                         maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
@@ -996,7 +1003,7 @@ fun LoadingState(message: String = "Loading…") {
         ) {
             CircularProgressIndicator(
                 color = MediaHubColors.Accent,
-                trackColor = Color(0x26FFFFFF),
+                trackColor = MediaHubColors.Border,
                 strokeWidth = 2.5.dp,
                 modifier = Modifier.widthIn(max = 28.dp).height(28.dp)
             )

@@ -55,6 +55,7 @@ import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
@@ -134,13 +135,17 @@ fun FullCreditsScreen(
 
     var pendingJump by remember { mutableStateOf<String?>(null) }
     val firstJumpFocus = jumpRequesters[0]
+    val layoutId = LocalTvDesignConfig.current.fullCreditsLayout
+    var downFromBackAction by remember(layoutId) {
+        mutableStateOf<() -> Unit>({ runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, 2)].requestFocus() } })
+    }
     // While the credits fetch, or if they fail, the only control on the page is
     // Back — so it holds the remote instead of the route going dark.
     val backFocus = remember { FocusRequester() }
-    if (!loading && error == null && entries.isNotEmpty()) {
-        RequestFocusOnAppear(firstJumpFocus)
-    } else {
+    if (loading || error != null || entries.isEmpty()) {
         RequestFocusOnAppear(backFocus, "credits-back")
+    } else if (layoutId == "credits-classic" || layoutId.isBlank()) {
+        RequestFocusOnAppear(firstJumpFocus)
     }
 
     LaunchedEffect(pendingJump, entries.size) {
@@ -167,7 +172,7 @@ fun FullCreditsScreen(
                     .blockDpadEdges(left = true, right = true, up = true, down = entries.isEmpty())
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && entries.isNotEmpty()) {
-                            runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, 2)].requestFocus() }
+                            downFromBackAction()
                             true
                         } else {
                             false
@@ -212,6 +217,15 @@ fun FullCreditsScreen(
             entries.isEmpty() -> EmptyState(
                 "No credits",
                 "TMDB has no cast or crew recorded for this title."
+            )
+            layoutId != "credits-classic" && layoutId.isNotBlank() && data != null -> FullCreditsAdaptiveBody(
+                layoutId = layoutId,
+                credits = data,
+                entries = entries,
+                imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
+                onBindDownFromBack = { downFromBackAction = it },
+                onFocusBack = { runCatching { backFocus.requestFocus() } },
+                onPersonClick = onPersonClick
             )
             else -> androidx.compose.runtime.CompositionLocalProvider(
                 LocalRowFocusMemory provides rowMemory
@@ -365,13 +379,19 @@ private fun CreditJumpMenu(
                 Text(
                     text = label,
                     color = if (focused) MediaHubColors.Background else MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.titleMedium
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = count.toString(),
                     color = if (focused) MediaHubColors.Background else MediaHubColors.TextDim,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -379,7 +399,7 @@ private fun CreditJumpMenu(
 }
 
 @Composable
-private fun CreditSectionHeader(entry: CreditEntry.Section) {
+internal fun CreditSectionHeader(entry: CreditEntry.Section) {
     Column(modifier = Modifier.padding(top = if (entry.topGap) 18.dp else 8.dp, bottom = 2.dp)) {
         Text(
             text = entry.title,
@@ -399,7 +419,7 @@ private fun CreditSectionHeader(entry: CreditEntry.Section) {
 
 /** One face, their name and what they did. */
 @Composable
-private fun CreditPersonRow(
+internal fun CreditPersonRow(
     person: CreditPersonDto,
     imageUrl: String?,
     focusRequester: FocusRequester?,
@@ -461,6 +481,7 @@ private fun CreditPersonRow(
                 color = MediaHubColors.TextPrimary,
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
             val line = person.line
@@ -470,6 +491,7 @@ private fun CreditPersonRow(
                     color = MediaHubColors.TextMuted,
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                     maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -479,7 +501,9 @@ private fun CreditPersonRow(
                 text = person.department,
                 color = MediaHubColors.TextDim,
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -492,7 +516,7 @@ private fun CreditPersonRow(
  * index, which is what makes the jump menu exact: the target is a single item
  * number rather than an offset estimated from heights.
  */
-private sealed interface CreditEntry {
+internal sealed interface CreditEntry {
     val key: String
     val jumpKey: String?
 

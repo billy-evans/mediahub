@@ -35,6 +35,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.ClosedCaption
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Tune
@@ -134,8 +135,10 @@ import local.mediahub.tv.ui.components.QrCode
 import local.mediahub.tv.ui.components.TvActionMenu
 import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
+import local.mediahub.tv.ui.components.CinemaPanel
 import local.mediahub.tv.ui.components.LocalFocusGate
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.MediaLabel
 import local.mediahub.tv.ui.components.MediaLabelColors
 import local.mediahub.tv.ui.components.TvChip
@@ -148,6 +151,9 @@ import local.mediahub.tv.ui.components.keepFullyVisibleOnFocus
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private enum class Engine { Exo, Vlc }
 
@@ -1584,142 +1590,251 @@ fun PlayerScreen(
             enter = fadeIn(),
             exit = fadeOut()
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0f to Color(0xB3000000),
-                                0.26f to Color.Transparent,
-                                0.58f to Color.Transparent,
-                                1f to Color(0xE6000000)
-                            )
-                        )
+            val hudLayout = LocalTvDesignConfig.current.playerHudLayout
+            val subtitleLine = buildString {
+                if (route.trailerUrl != null) append("Trailer")
+                else if (route.mediaType == "tv") append("Season ${route.season} · Episode ${route.episode}")
+                if (engine == Engine.Vlc) {
+                    if (isNotEmpty()) append("  ·  ")
+                    append("Compatibility mode")
+                }
+            }
+            val activeAudioLabel = audioOptions.firstOrNull { it.selected }?.label.orEmpty()
+            val activeSubLabel = if (subtitlesOff) "Off" else textOptions.firstOrNull { it.selected }?.label ?: "On"
+
+            when (hudLayout) {
+                "player-minimal-pill" -> PlayerMinimalPillHud(
+                    title = route.title,
+                    subtitleLine = subtitleLine,
+                    partyId = partyId,
+                    partyHost = partyHost,
+                    partyMemberCount = partyMembers.size,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    previewMs = scrubPreview,
+                    scrubActive = passiveScrub || barRow == BarRow.Timeline || scrubPreview != null,
+                    isPlaying = isPlaying,
+                    subtitlesOff = subtitlesOff,
+                    hasNext = nextEpisode != null,
+                    scrubFocus = scrubFocus,
+                    pillsFocus = pillsFocus,
+                    onStep = { direction, step -> scrubStep(direction, step) },
+                    onScrubFocus = {
+                        barRow = BarRow.Timeline
+                        controlsVisible = true
+                        controlsTick++
+                    },
+                    onScrubBlur = { if (barRow == BarRow.Timeline) barRow = BarRow.None },
+                    onNext = { nextEpisode?.let { playEpisode(it.first, it.second) } },
+                    onSubtitles = {
+                        subtitlesOff = false
+                        subtitlePickerOpen = true
+                    },
+                    onAudio = { audioPickerOpen = true },
+                    onMenu = { playerMenuOpen = true }
                 )
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 34.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = route.title,
-                                color = Color.White,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontSize = 19.sp
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                "player-split-hud" -> PlayerSplitHud(
+                    title = route.title,
+                    subtitleLine = subtitleLine,
+                    mediaBadges = mediaBadges,
+                    activeAudioLabel = activeAudioLabel,
+                    activeSubLabel = activeSubLabel,
+                    partyId = partyId,
+                    partyHost = partyHost,
+                    partyMemberCount = partyMembers.size,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    previewMs = scrubPreview,
+                    scrubActive = passiveScrub || barRow == BarRow.Timeline || scrubPreview != null,
+                    isPlaying = isPlaying,
+                    subtitlesOff = subtitlesOff,
+                    hasNext = nextEpisode != null,
+                    scrubFocus = scrubFocus,
+                    pillsFocus = pillsFocus,
+                    onStep = { direction, step -> scrubStep(direction, step) },
+                    onScrubFocus = {
+                        barRow = BarRow.Timeline
+                        controlsVisible = true
+                        controlsTick++
+                    },
+                    onScrubBlur = { if (barRow == BarRow.Timeline) barRow = BarRow.None },
+                    onNext = { nextEpisode?.let { playEpisode(it.first, it.second) } },
+                    onSubtitles = {
+                        subtitlesOff = false
+                        subtitlePickerOpen = true
+                    },
+                    onAudio = { audioPickerOpen = true },
+                    onMenu = { playerMenuOpen = true }
+                )
+
+                "player-theater-deck" -> PlayerTheaterDeckHud(
+                    title = route.title,
+                    subtitleLine = subtitleLine,
+                    mediaBadges = mediaBadges,
+                    activeAudioLabel = activeAudioLabel,
+                    activeSubLabel = activeSubLabel,
+                    partyId = partyId,
+                    partyHost = partyHost,
+                    partyMemberCount = partyMembers.size,
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    previewMs = scrubPreview,
+                    scrubActive = passiveScrub || barRow == BarRow.Timeline || scrubPreview != null,
+                    isPlaying = isPlaying,
+                    subtitlesOff = subtitlesOff,
+                    hasNext = nextEpisode != null,
+                    scrubFocus = scrubFocus,
+                    pillsFocus = pillsFocus,
+                    onStep = { direction, step -> scrubStep(direction, step) },
+                    onScrubFocus = {
+                        barRow = BarRow.Timeline
+                        controlsVisible = true
+                        controlsTick++
+                    },
+                    onScrubBlur = { if (barRow == BarRow.Timeline) barRow = BarRow.None },
+                    onNext = { nextEpisode?.let { playEpisode(it.first, it.second) } },
+                    onSubtitles = {
+                        subtitlesOff = false
+                        subtitlePickerOpen = true
+                    },
+                    onAudio = { audioPickerOpen = true },
+                    onMenu = { playerMenuOpen = true }
+                )
+
+                else -> Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0f to Color(0xB3000000),
+                                    0.26f to Color.Transparent,
+                                    0.58f to Color.Transparent,
+                                    1f to Color(0xE6000000)
+                                )
                             )
-                            Text(
-                                text = buildString {
-                                    if (route.trailerUrl != null) append("Trailer")
-                                    else if (route.mediaType == "tv") append("Season ${route.season} · Episode ${route.episode}")
-                                    if (engine == Engine.Vlc) {
-                                        if (isNotEmpty()) append("  ·  ")
-                                        append("Compatibility mode")
-                                    }
-                                },
-                                color = MediaHubColors.TextMuted,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                modifier = Modifier.padding(top = 1.dp)
-                            )
-                            if (mediaBadges.isNotEmpty()) {
-                                // Tighter and smaller: the badges are a
-                                // footnote to the title, not a second heading.
-                                Spacer(Modifier.height(3.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    mediaBadges.forEach { (label, color) ->
-                                        MediaLabel(text = label, color = color, scale = 0.85f)
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 34.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(verticalAlignment = Alignment.Top) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = route.title,
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = 19.sp
+                                    ),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = subtitleLine,
+                                    color = MediaHubColors.TextMuted,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                    modifier = Modifier.padding(top = 1.dp)
+                                )
+                                if (mediaBadges.isNotEmpty()) {
+                                    // Tighter and smaller: the badges are a
+                                    // footnote to the title, not a second heading.
+                                    Spacer(Modifier.height(3.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        mediaBadges.forEach { (label, color) ->
+                                            MediaLabel(text = label, color = color, scale = 0.85f)
+                                        }
                                     }
                                 }
                             }
-                        }
-                        if (partyId != null) {
-                            Text(
-                                text = buildString {
-                                    append("WATCH PARTY")
-                                    if (partyHost) append(" · HOST")
-                                    val count = partyMembers.size
-                                    if (count > 1) append(" · $count")
-                                },
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(5.dp))
-                                    .background(MediaHubColors.Accent)
-                                    .padding(horizontal = 9.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    Column {
-                        // Watched, total and what is left on one line: the
-                        // numbers read as a sentence instead of sitting at
-                        // opposite ends of a wire.
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = buildString {
-                                    append(formatTime(positionMs / 1000.0))
-                                    append(" / ")
-                                    append(if (durationMs > 0) formatTime(durationMs / 1000.0) else "—")
-                                },
-                                color = Color.White,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontFeatureSettings = "tnum"
-                                )
-                            )
-                            Spacer(Modifier.weight(1f))
-                            if (durationMs > 0) {
-                                val left = (durationMs - positionMs).coerceAtLeast(0)
+                            if (partyId != null) {
                                 Text(
-                                    text = "${formatTime(left / 1000.0)} left",
-                                    color = MediaHubColors.TextMuted,
+                                    text = buildString {
+                                        append("WATCH PARTY")
+                                        if (partyHost) append(" · HOST")
+                                        val count = partyMembers.size
+                                        if (count > 1) append(" · $count")
+                                    },
+                                    color = Color.White,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(5.dp))
+                                        .background(MediaHubColors.Accent)
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        Column {
+                            // Watched, total and what is left on one line: the
+                            // numbers read as a sentence instead of sitting at
+                            // opposite ends of a wire.
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = buildString {
+                                        append(formatTime(positionMs / 1000.0))
+                                        append(" / ")
+                                        append(if (durationMs > 0) formatTime(durationMs / 1000.0) else "—")
+                                    },
+                                    color = Color.White,
                                     style = MaterialTheme.typography.labelLarge.copy(
                                         fontFeatureSettings = "tnum"
                                     )
                                 )
+                                Spacer(Modifier.weight(1f))
+                                if (durationMs > 0) {
+                                    val left = (durationMs - positionMs).coerceAtLeast(0)
+                                    Text(
+                                        text = "${formatTime(left / 1000.0)} left",
+                                        color = MediaHubColors.TextMuted,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontFeatureSettings = "tnum"
+                                        )
+                                    )
+                                }
                             }
+                            ScrubBar(
+                                positionMs = positionMs,
+                                durationMs = durationMs,
+                                previewMs = scrubPreview,
+                                active = passiveScrub || barRow == BarRow.Timeline || scrubPreview != null,
+                                focusRequester = scrubFocus,
+                                onStep = { direction, step -> scrubStep(direction, step) },
+                                onFocus = {
+                                    barRow = BarRow.Timeline
+                                    controlsVisible = true
+                                    controlsTick++
+                                },
+                                onBlur = { if (barRow == BarRow.Timeline) barRow = BarRow.None }
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            PlayerControlBar(
+                                subtitlesOff = subtitlesOff,
+                                partyActive = partyId != null,
+                                hasNext = nextEpisode != null,
+                                pillsFocus = pillsFocus,
+                                upFocus = scrubFocus,
+                                onNext = { nextEpisode?.let { playEpisode(it.first, it.second) } },
+                                onSubtitles = {
+                                    subtitlesOff = false
+                                    subtitlePickerOpen = true
+                                },
+                                onAudio = { audioPickerOpen = true },
+                                onMenu = { playerMenuOpen = true }
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = if (isPlaying) "Playing" else "Paused",
+                                color = MediaHubColors.TextMuted,
+                                style = MaterialTheme.typography.bodySmall
+                            )
                         }
-                        ScrubBar(
-                            positionMs = positionMs,
-                            durationMs = durationMs,
-                            previewMs = scrubPreview,
-                            active = passiveScrub || barRow == BarRow.Timeline || scrubPreview != null,
-                            focusRequester = scrubFocus,
-                            onStep = { direction, step -> scrubStep(direction, step) },
-                            onFocus = {
-                                barRow = BarRow.Timeline
-                                controlsVisible = true
-                                controlsTick++
-                            },
-                            onBlur = { if (barRow == BarRow.Timeline) barRow = BarRow.None }
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        PlayerControlBar(
-                            subtitlesOff = subtitlesOff,
-                            partyActive = partyId != null,
-                            hasNext = nextEpisode != null,
-                            pillsFocus = pillsFocus,
-                            upFocus = scrubFocus,
-                            onNext = { nextEpisode?.let { playEpisode(it.first, it.second) } },
-                            onSubtitles = {
-                                subtitlesOff = false
-                                subtitlePickerOpen = true
-                            },
-                            onAudio = { audioPickerOpen = true },
-                            onMenu = { playerMenuOpen = true }
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = if (isPlaying) "Playing" else "Paused",
-                            color = MediaHubColors.TextMuted,
-                            style = MaterialTheme.typography.bodySmall
-                        )
                     }
                 }
             }
@@ -2247,7 +2362,10 @@ private fun PlayerPill(
         Text(
             text = text,
             color = if (focused) Color(0xFF07080C) else Color.White,
-            style = MaterialTheme.typography.labelLarge
+            style = MaterialTheme.typography.labelLarge,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -2670,6 +2788,499 @@ private fun SubtitleSyncRow(
     }
 }
 
+@Composable
+private fun PlayerMinimalPillHud(
+    title: String,
+    subtitleLine: String,
+    partyId: String?,
+    partyHost: Boolean,
+    partyMemberCount: Int,
+    positionMs: Long,
+    durationMs: Long,
+    previewMs: Long?,
+    scrubActive: Boolean,
+    isPlaying: Boolean,
+    subtitlesOff: Boolean,
+    hasNext: Boolean,
+    scrubFocus: FocusRequester,
+    pillsFocus: FocusRequester,
+    onStep: (Int, Long) -> Unit,
+    onScrubFocus: () -> Unit,
+    onScrubBlur: () -> Unit,
+    onNext: () -> Unit,
+    onSubtitles: () -> Unit,
+    onAudio: () -> Unit,
+    onMenu: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp, vertical = 22.dp)
+    ) {
+        // Minimal floating top title pill
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .clip(RoundedCornerShape(TvDimens.RadiusPill))
+                .background(MediaHubColors.Background.copy(alpha = 0.78f))
+                .border(1.dp, MediaHubColors.Border, RoundedCornerShape(TvDimens.RadiusPill))
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = title,
+                color = MediaHubColors.TextPrimary,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 420.dp)
+            )
+            if (subtitleLine.isNotBlank()) {
+                Text(
+                    text = subtitleLine,
+                    color = MediaHubColors.TextMuted,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        if (partyId != null) {
+            PlayerHudBadge(
+                text = buildString {
+                    append("PARTY")
+                    if (partyHost) append(" · HOST")
+                    if (partyMemberCount > 1) append(" · $partyMemberCount")
+                },
+                accent = true,
+                modifier = Modifier.align(Alignment.TopEnd)
+            )
+        }
+
+        // Slim edge-to-edge scrubber + centered translucent pill dock
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            ScrubBar(
+                positionMs = positionMs,
+                durationMs = durationMs,
+                previewMs = previewMs,
+                active = scrubActive,
+                focusRequester = scrubFocus,
+                onStep = onStep,
+                onFocus = onScrubFocus,
+                onBlur = onScrubBlur
+            )
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(TvDimens.RadiusPill))
+                    .background(MediaHubColors.Surface.copy(alpha = 0.88f))
+                    .border(1.dp, MediaHubColors.Border, RoundedCornerShape(TvDimens.RadiusPill))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = MediaHubColors.Accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = buildString {
+                            append(formatTime(positionMs / 1000.0))
+                            append(" / ")
+                            append(if (durationMs > 0) formatTime(durationMs / 1000.0) else "—")
+                        },
+                        color = MediaHubColors.TextPrimary,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(modifier = Modifier.widthIn(max = 520.dp)) {
+                    PlayerControlBar(
+                        subtitlesOff = subtitlesOff,
+                        partyActive = partyId != null,
+                        hasNext = hasNext,
+                        pillsFocus = pillsFocus,
+                        upFocus = scrubFocus,
+                        onNext = onNext,
+                        onSubtitles = onSubtitles,
+                        onAudio = onAudio,
+                        onMenu = onMenu
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerSplitHud(
+    title: String,
+    subtitleLine: String,
+    mediaBadges: List<Pair<String, Color>>,
+    activeAudioLabel: String,
+    activeSubLabel: String,
+    partyId: String?,
+    partyHost: Boolean,
+    partyMemberCount: Int,
+    positionMs: Long,
+    durationMs: Long,
+    previewMs: Long?,
+    scrubActive: Boolean,
+    isPlaying: Boolean,
+    subtitlesOff: Boolean,
+    hasNext: Boolean,
+    scrubFocus: FocusRequester,
+    pillsFocus: FocusRequester,
+    onStep: (Int, Long) -> Unit,
+    onScrubFocus: () -> Unit,
+    onScrubBlur: () -> Unit,
+    onNext: () -> Unit,
+    onSubtitles: () -> Unit,
+    onAudio: () -> Unit,
+    onMenu: () -> Unit
+) {
+    val wallClock = remember {
+        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0f to MediaHubColors.Background.copy(alpha = 0.72f),
+                        0.22f to Color.Transparent,
+                        0.68f to Color.Transparent,
+                        1f to MediaHubColors.Background.copy(alpha = 0.90f)
+                    )
+                )
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 34.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            // Crisp top header bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(TvDimens.RadiusLarge))
+                    .background(MediaHubColors.Surface.copy(alpha = 0.86f))
+                    .border(1.dp, MediaHubColors.Border, RoundedCornerShape(TvDimens.RadiusLarge))
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = title,
+                        color = MediaHubColors.TextPrimary,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (subtitleLine.isNotBlank()) {
+                        Text(
+                            text = subtitleLine,
+                            color = MediaHubColors.TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    mediaBadges.take(3).forEach { (label, color) ->
+                        MediaLabel(text = label, color = color, scale = 0.85f)
+                    }
+                    if (activeAudioLabel.isNotBlank()) {
+                        PlayerHudBadge("AUD: $activeAudioLabel")
+                    }
+                    PlayerHudBadge("SUB: $activeSubLabel", accent = !subtitlesOff)
+                    if (partyId != null) {
+                        PlayerHudBadge(
+                            text = buildString {
+                                append("PARTY")
+                                if (partyHost) append(" · HOST")
+                                if (partyMemberCount > 1) append(" · $partyMemberCount")
+                            },
+                            accent = true
+                        )
+                    }
+                    PlayerHudBadge(wallClock)
+                }
+            }
+
+            // Sleek low-profile bottom scrubber & transport dock
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PlayerHudBadge(if (isPlaying) "PLAYING" else "PAUSED", accent = !isPlaying)
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = buildString {
+                            append(formatTime(positionMs / 1000.0))
+                            append(" / ")
+                            append(if (durationMs > 0) formatTime(durationMs / 1000.0) else "—")
+                        },
+                        color = MediaHubColors.TextPrimary,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (durationMs > 0) {
+                        val left = (durationMs - positionMs).coerceAtLeast(0)
+                        Text(
+                            text = "${formatTime(left / 1000.0)} left",
+                            color = MediaHubColors.TextMuted,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                ScrubBar(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    previewMs = previewMs,
+                    active = scrubActive,
+                    focusRequester = scrubFocus,
+                    onStep = onStep,
+                    onFocus = onScrubFocus,
+                    onBlur = onScrubBlur
+                )
+                PlayerControlBar(
+                    subtitlesOff = subtitlesOff,
+                    partyActive = partyId != null,
+                    hasNext = hasNext,
+                    pillsFocus = pillsFocus,
+                    upFocus = scrubFocus,
+                    onNext = onNext,
+                    onSubtitles = onSubtitles,
+                    onAudio = onAudio,
+                    onMenu = onMenu
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerTheaterDeckHud(
+    title: String,
+    subtitleLine: String,
+    mediaBadges: List<Pair<String, Color>>,
+    activeAudioLabel: String,
+    activeSubLabel: String,
+    partyId: String?,
+    partyHost: Boolean,
+    partyMemberCount: Int,
+    positionMs: Long,
+    durationMs: Long,
+    previewMs: Long?,
+    scrubActive: Boolean,
+    isPlaying: Boolean,
+    subtitlesOff: Boolean,
+    hasNext: Boolean,
+    scrubFocus: FocusRequester,
+    pillsFocus: FocusRequester,
+    onStep: (Int, Long) -> Unit,
+    onScrubFocus: () -> Unit,
+    onScrubBlur: () -> Unit,
+    onNext: () -> Unit,
+    onSubtitles: () -> Unit,
+    onAudio: () -> Unit,
+    onMenu: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 34.dp, vertical = 20.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            CinemaPanel(cornerRadius = TvDimens.Radius) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = MediaHubColors.TextPrimary,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Black),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.widthIn(max = 460.dp)
+                    )
+                    if (subtitleLine.isNotBlank()) {
+                        PlayerHudBadge(subtitleLine)
+                    }
+                    mediaBadges.take(3).forEach { (label, color) ->
+                        MediaLabel(text = label, color = color, scale = 0.85f)
+                    }
+                }
+            }
+            if (partyId != null) {
+                PlayerHudBadge(
+                    text = buildString {
+                        append("WATCH PARTY")
+                        if (partyHost) append(" · HOST")
+                        if (partyMemberCount > 1) append(" · $partyMemberCount")
+                    },
+                    accent = true
+                )
+            }
+        }
+
+        CinemaPanel(
+            cornerRadius = TvDimens.RadiusLarge,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = null,
+                        tint = MediaHubColors.Accent,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = if (isPlaying) "Playing" else "Paused",
+                        color = MediaHubColors.TextPrimary,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = buildString {
+                            append(formatTime(positionMs / 1000.0))
+                            append(" / ")
+                            append(if (durationMs > 0) formatTime(durationMs / 1000.0) else "—")
+                        },
+                        color = MediaHubColors.TextMuted,
+                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (activeAudioLabel.isNotBlank()) {
+                        PlayerHudBadge("Audio: $activeAudioLabel")
+                    }
+                    PlayerHudBadge("Subtitles: $activeSubLabel", accent = !subtitlesOff)
+                    if (durationMs > 0) {
+                        val left = (durationMs - positionMs).coerceAtLeast(0)
+                        PlayerHudBadge("${formatTime(left / 1000.0)} left")
+                    }
+                }
+
+                ScrubBar(
+                    positionMs = positionMs,
+                    durationMs = durationMs,
+                    previewMs = previewMs,
+                    active = scrubActive,
+                    focusRequester = scrubFocus,
+                    onStep = onStep,
+                    onFocus = onScrubFocus,
+                    onBlur = onScrubBlur
+                )
+
+                PlayerControlBar(
+                    subtitlesOff = subtitlesOff,
+                    partyActive = partyId != null,
+                    hasNext = hasNext,
+                    pillsFocus = pillsFocus,
+                    upFocus = scrubFocus,
+                    onNext = onNext,
+                    onSubtitles = onSubtitles,
+                    onAudio = onAudio,
+                    onMenu = onMenu
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlayerHudBadge(
+    text: String,
+    accent: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(6.dp)
+    Text(
+        text = text,
+        color = MediaHubColors.TextPrimary,
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp
+        ),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(shape)
+            .background(if (accent) MediaHubColors.Accent.copy(alpha = 0.28f) else MediaHubColors.Elevated)
+            .border(
+                1.dp,
+                if (accent) MediaHubColors.Accent.copy(alpha = 0.7f) else MediaHubColors.Border,
+                shape
+            )
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    )
+}
+
 /**
  * The row of pills under the timeline.
  *
@@ -2800,7 +3411,10 @@ private fun SecondaryControl(
         Text(
             text = label,
             color = if (focused) Color(0xFF07080C) else Color.White,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

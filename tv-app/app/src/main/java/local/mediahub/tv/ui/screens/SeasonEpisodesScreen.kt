@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import local.mediahub.tv.ui.components.CountPill
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.MediaLabel
 import local.mediahub.tv.ui.components.MediaLabelColors
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
@@ -96,6 +97,10 @@ fun SeasonEpisodesScreen(
     val listController = rememberTvLazyColumnController(listState)
     val rowMemory = rememberRowFocusMemory()
     val scope = rememberCoroutineScope()
+    val layoutId = LocalTvDesignConfig.current.seasonEpisodesLayout
+    var downFromBackAction by remember(layoutId) {
+        mutableStateOf<() -> Unit>({ listController.focusRemembered(scope, fallbackIndex = 0) })
+    }
 
     suspend fun refreshProgress() {
         episodeProgress = runCatching {
@@ -134,10 +139,45 @@ fun SeasonEpisodesScreen(
         }
     }
 
-    if (episodes.isNotEmpty()) {
-        RequestFocusOnAppear(listController.requesterFor(0), episodes.size)
-    } else {
+    fun toggleWatched(episode: EpisodeDto, watched: Boolean) {
+        val saved = episodeProgress[episode.episodeNumber]
+        scope.launch {
+            runCatching {
+                if (watched) {
+                    vm.hub.deleteProgress(route.tmdbId, "tv", route.season, episode.episodeNumber)
+                } else {
+                    val total = when {
+                        saved != null && saved.totalDurationSec > 0 -> saved.totalDurationSec
+                        episode.runtime > 0 -> episode.runtime * 60.0
+                        else -> 60.0
+                    }
+                    vm.hub.saveProgress(
+                        ProgressUpdate(
+                            tmdbId = route.tmdbId,
+                            mediaType = "tv",
+                            seasonNumber = route.season,
+                            episodeNumber = episode.episodeNumber,
+                            title = route.title,
+                            posterPath = route.posterPath,
+                            currentTimeSec = total,
+                            totalDurationSec = total,
+                            lastInfoHash = saved?.lastInfoHash
+                        )
+                    )
+                }
+            }.onSuccess {
+                vm.toasts.show(if (watched) "Marked as unwatched" else "Marked as watched")
+                refreshProgress()
+            }.onFailure {
+                vm.toasts.error(it.message ?: "Could not update progress")
+            }
+        }
+    }
+
+    if (episodes.isEmpty()) {
         RequestFocusOnAppear(backFocus, "season-back")
+    } else if (layoutId == "season-list-classic" || layoutId.isBlank()) {
+        RequestFocusOnAppear(listController.requesterFor(0), episodes.size)
     }
 
     androidx.compose.runtime.CompositionLocalProvider(LocalRowFocusMemory provides rowMemory) {
@@ -154,7 +194,7 @@ fun SeasonEpisodesScreen(
                     .blockDpadEdges(left = true, right = true, up = true, down = episodes.isEmpty())
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && episodes.isNotEmpty()) {
-                            listController.focusRemembered(scope, fallbackIndex = 0)
+                            downFromBackAction()
                             true
                         } else {
                             false
@@ -192,6 +232,21 @@ fun SeasonEpisodesScreen(
             loading -> LoadingState("Loading episodes…")
             error != null -> ErrorState(error.orEmpty(), onRetry = { retryTick++ })
             episodes.isEmpty() -> EmptyState("No episodes", "TMDB has no episode data for this season.")
+            layoutId != "season-list-classic" && layoutId.isNotBlank() -> SeasonAdaptiveBody(
+                layoutId = layoutId,
+                episodes = episodes,
+                progressMap = episodeProgress,
+                imageUrlFor = { path -> vm.api.imageUrl(path, "w780") },
+                backFocus = backFocus,
+                classicListController = listController,
+                onBindDownFromBack = { downFromBackAction = it },
+                callbacks = SeasonEpisodesCallbacks(
+                    onPlayEpisode = { ep -> onEpisode(route.season, ep.episodeNumber) },
+                    onToggleWatched = { ep, wasWatched -> toggleWatched(ep, wasWatched) },
+                    onLongClick = { ep -> menuEp = ep },
+                    onFocusBack = { runCatching { backFocus.requestFocus() } }
+                )
+            )
             else -> LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
@@ -253,37 +308,7 @@ fun SeasonEpisodesScreen(
             actions = listOf(
                 "Play" to { onEpisode(route.season, episode.episodeNumber) },
                 (if (watched) "Mark as unwatched" else "Mark as watched") to {
-                    scope.launch {
-                        runCatching {
-                            if (watched) {
-                                vm.hub.deleteProgress(route.tmdbId, "tv", route.season, episode.episodeNumber)
-                            } else {
-                                val total = when {
-                                    saved != null && saved.totalDurationSec > 0 -> saved.totalDurationSec
-                                    episode.runtime > 0 -> episode.runtime * 60.0
-                                    else -> 60.0
-                                }
-                                vm.hub.saveProgress(
-                                    ProgressUpdate(
-                                        tmdbId = route.tmdbId,
-                                        mediaType = "tv",
-                                        seasonNumber = route.season,
-                                        episodeNumber = episode.episodeNumber,
-                                        title = route.title,
-                                        posterPath = route.posterPath,
-                                        currentTimeSec = total,
-                                        totalDurationSec = total,
-                                        lastInfoHash = saved?.lastInfoHash
-                                    )
-                                )
-                            }
-                        }.onSuccess {
-                            vm.toasts.show(if (watched) "Marked as unwatched" else "Marked as watched")
-                            refreshProgress()
-                        }.onFailure {
-                            vm.toasts.error(it.message ?: "Could not update progress")
-                        }
-                    }
+                    toggleWatched(episode, watched)
                 }
             ),
             onDismiss = { menuEp = null }
@@ -463,7 +488,10 @@ fun BackButton(onClick: () -> Unit, focusRequester: FocusRequester? = null) {
         Text(
             text = "Back",
             color = if (focused) Color(0xFF07080C) else MediaHubColors.TextPrimary,
-            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

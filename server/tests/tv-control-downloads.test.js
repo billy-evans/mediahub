@@ -6,9 +6,15 @@ const express = require('express');
 const {
   createTvControlPlane,
   DEFAULT_DESIGN_CONFIG,
+  DEFAULT_DESIGN_METRICS,
+  DESIGN_METRICS_SCHEMA,
+  DESIGN_SCREEN_GROUPS,
+  DESIGN_SCREENS_META,
   ALLOWED_LAYOUTS,
   DESIGN_CATALOG,
   normalizeDesignConfig,
+  normalizeDesignOverride,
+  normalizeMetrics,
   mergeEffectiveDesign,
   isValidLanAdbTarget
 } = require('../lib/tv-control');
@@ -67,6 +73,17 @@ function createMockPool() {
           settings.set('tv_control_design_history', { value: JSON.parse(params[0]), updated_at: new Date().toISOString() });
           return { rows: [], rowCount: 1 };
         }
+        if (/VALUES \('tv_control_presets'/i.test(s)) {
+          const val = params[0] ? JSON.parse(params[0]) : [];
+          if (/ON CONFLICT .* DO NOTHING/i.test(s)) {
+            if (!settings.has('tv_control_presets')) {
+              settings.set('tv_control_presets', { value: val, updated_at: new Date().toISOString() });
+            }
+          } else {
+            settings.set('tv_control_presets', { value: val, updated_at: new Date().toISOString() });
+          }
+          return { rows: [], rowCount: 1 };
+        }
       }
 
       if (/SELECT .* FROM system_settings WHERE key = 'tv_control_global_design'/i.test(s)) {
@@ -75,6 +92,10 @@ function createMockPool() {
       }
       if (/SELECT .* FROM system_settings WHERE key = 'tv_control_design_history'/i.test(s)) {
         const hit = settings.get('tv_control_design_history');
+        return { rows: hit ? [hit] : [] };
+      }
+      if (/SELECT .* FROM system_settings WHERE key = 'tv_control_presets'/i.test(s)) {
+        const hit = settings.get('tv_control_presets');
         return { rows: hit ? [hit] : [] };
       }
 
@@ -273,15 +294,36 @@ function openSse(port, reqPath, roleHeader) {
 
 (async () => {
   // --- 1. Design Catalog & Normalization ---
-  await check('Design catalog covers all 7 fields with exact counts and metadata', async () => {
-    assert.strictEqual(DEFAULT_DESIGN_CONFIG.version, 1);
-    assert.strictEqual(ALLOWED_LAYOUTS.downloadsLayout.length, 8);
-    assert.strictEqual(ALLOWED_LAYOUTS.navShellLayout.length, 5);
-    assert.strictEqual(ALLOWED_LAYOUTS.homeLayout.length, 5);
-    assert.strictEqual(ALLOWED_LAYOUTS.detailLayout.length, 5);
-    assert.strictEqual(ALLOWED_LAYOUTS.browseLayout.length, 5);
-    assert.strictEqual(ALLOWED_LAYOUTS.myListLayout.length, 5);
-    assert.strictEqual(ALLOWED_LAYOUTS.sourcesLayout.length, 4);
+  await check('Design catalog covers all 20 layout fields (104 layouts) with metadata, groups, and metricsSchema', async () => {
+    assert.strictEqual(DEFAULT_DESIGN_CONFIG.version, 2);
+    const expectedCounts = {
+      downloadsLayout: 8,
+      navShellLayout: 5,
+      homeLayout: 6,
+      detailLayout: 5,
+      detailEpisodesLayout: 6,
+      detailSuggestedLayout: 6,
+      detailCastLayout: 6,
+      detailInfoLayout: 5,
+      searchLayout: 7,
+      browseLayout: 7,
+      myListLayout: 5,
+      sourcesLayout: 5,
+      seasonEpisodesLayout: 5,
+      fullCreditsLayout: 4,
+      personLayout: 4,
+      studioLayout: 4,
+      settingsLayout: 4,
+      partyLayout: 4,
+      profilesLayout: 4,
+      playerHudLayout: 4
+    };
+    const keys = Object.keys(ALLOWED_LAYOUTS);
+    assert.strictEqual(keys.length, 20);
+    for (const [field, expectedCount] of Object.entries(expectedCounts)) {
+      assert.strictEqual(ALLOWED_LAYOUTS[field].length, expectedCount, `unexpected layout count for ${field}`);
+      assert.ok(ALLOWED_LAYOUTS[field].includes(DEFAULT_DESIGN_CONFIG[field]), `default missing from ${field}`);
+    }
 
     for (const [field, allowed] of Object.entries(ALLOWED_LAYOUTS)) {
       const items = DESIGN_CATALOG[field];
@@ -292,25 +334,110 @@ function openSse(port, reqPath, roleHeader) {
         assert.ok(entry, `missing catalog entry ${field}.${id}`);
         assert.ok(entry.name && entry.screen && entry.tagline && entry.description && Array.isArray(entry.highlights) && entry.previewKind);
       }
+      const meta = DESIGN_SCREENS_META[field];
+      assert.ok(meta && meta.key === field && meta.label && meta.group && meta.description && meta.navigateAction);
+    }
+
+    const groupedKeys = [
+      ...DESIGN_SCREEN_GROUPS.core,
+      ...DESIGN_SCREEN_GROUPS.title,
+      ...DESIGN_SCREEN_GROUPS.secondary,
+      ...DESIGN_SCREEN_GROUPS.shell
+    ];
+    assert.strictEqual(groupedKeys.length, 20);
+    assert.deepStrictEqual(new Set(groupedKeys), new Set(keys));
+
+    assert.strictEqual(DESIGN_METRICS_SCHEMA.length, Object.keys(DEFAULT_DESIGN_METRICS).length);
+    for (const item of DESIGN_METRICS_SCHEMA) {
+      assert.ok(item.key && item.label && item.unit && item.description && typeof item.step === 'number');
+      assert.strictEqual(item.defaultValue, DEFAULT_DESIGN_METRICS[item.key]);
     }
   });
 
-  await check('normalizeDesignConfig & mergeEffectiveDesign reject invalid IDs cleanly', async () => {
+  await check('normalizeDesignConfig, unconstrained metrics, and deep-merge mergeEffectiveDesign behave cleanly', async () => {
     const norm = normalizeDesignConfig({
       version: 2,
       downloadsLayout: 'technical-ledger',
       homeLayout: 'bogus-layout',
-      navShellLayout: 'left-sidebar-rail'
+      navShellLayout: 'left-sidebar-rail',
+      searchLayout: 'search-cinema-split',
+      detailEpisodesLayout: 'episodes-accordion-expand',
+      playerHudLayout: 'player-minimal-pill',
+      metrics: {
+        buttonScale: 4.5,
+        buttonPaddingH: 0,
+        cardScale: 0.05,
+        cardGap: 0,
+        cardCornerRadius: 36,
+        textScale: -2,
+        previewPanelRatio: 0.65,
+        screenPaddingH: 120,
+        gridColumns: 9
+      },
+      screenMetrics: {
+        searchLayout: { previewPanelRatio: 0.52, cardGap: 0, textScale: -1 },
+        bogusScreen: { cardScale: 2.0 },
+        downloadsLayout: { cardScale: 0 }
+      }
     });
     assert.strictEqual(norm.version, 2);
     assert.strictEqual(norm.downloadsLayout, 'technical-ledger');
     assert.strictEqual(norm.homeLayout, DEFAULT_DESIGN_CONFIG.homeLayout);
     assert.strictEqual(norm.navShellLayout, 'left-sidebar-rail');
+    assert.strictEqual(norm.searchLayout, 'search-cinema-split');
+    assert.strictEqual(norm.detailEpisodesLayout, 'episodes-accordion-expand');
+    assert.strictEqual(norm.playerHudLayout, 'player-minimal-pill');
+    assert.strictEqual(norm.metrics.buttonScale, 4.5);
+    assert.strictEqual(norm.metrics.buttonPaddingH, 0);
+    assert.strictEqual(norm.metrics.cardScale, 0.05);
+    assert.strictEqual(norm.metrics.cardGap, 0);
+    assert.strictEqual(norm.metrics.cardCornerRadius, 36);
+    assert.strictEqual(norm.metrics.textScale, DEFAULT_DESIGN_METRICS.textScale);
+    assert.strictEqual(norm.metrics.previewPanelRatio, 0.65);
+    assert.strictEqual(norm.metrics.screenPaddingH, 120);
+    assert.strictEqual(norm.metrics.gridColumns, 9);
+    assert.deepStrictEqual(norm.screenMetrics, {
+      searchLayout: { previewPanelRatio: 0.52, cardGap: 0 }
+    });
 
-    const merged = mergeEffectiveDesign(norm, { homeLayout: 'magazine-spotlight', detailLayout: 'invalid' });
-    assert.strictEqual(merged.homeLayout, 'magazine-spotlight');
+    // Reject NaN, Infinity, booleans, empty strings
+    const sanitized = normalizeMetrics({
+      buttonScale: NaN,
+      chipScale: Infinity,
+      cardScale: false,
+      cardGap: '',
+      sectionSpacing: null,
+      gridColumns: 3.9
+    });
+    assert.strictEqual(sanitized.buttonScale, DEFAULT_DESIGN_METRICS.buttonScale);
+    assert.strictEqual(sanitized.chipScale, DEFAULT_DESIGN_METRICS.chipScale);
+    assert.strictEqual(sanitized.cardScale, DEFAULT_DESIGN_METRICS.cardScale);
+    assert.strictEqual(sanitized.cardGap, DEFAULT_DESIGN_METRICS.cardGap);
+    assert.strictEqual(sanitized.sectionSpacing, DEFAULT_DESIGN_METRICS.sectionSpacing);
+    assert.strictEqual(sanitized.gridColumns, 3);
+
+    // Deep merge deviceOverride onto globalDesign
+    const merged = mergeEffectiveDesign(norm, {
+      homeLayout: 'home-editorial-stack',
+      detailLayout: 'invalid',
+      metrics: { textScale: 1.35 },
+      screenMetrics: {
+        searchLayout: { cardScale: 1.25 },
+        detailCastLayout: { gridColumns: 5 }
+      }
+    });
+    assert.strictEqual(merged.homeLayout, 'home-editorial-stack');
     assert.strictEqual(merged.detailLayout, DEFAULT_DESIGN_CONFIG.detailLayout);
     assert.strictEqual(merged.downloadsLayout, 'technical-ledger');
+    assert.strictEqual(merged.metrics.buttonScale, 4.5);
+    assert.strictEqual(merged.metrics.textScale, 1.35);
+    assert.strictEqual(merged.screenMetrics.searchLayout.previewPanelRatio, 0.52);
+    assert.strictEqual(merged.screenMetrics.searchLayout.cardScale, 1.25);
+    assert.strictEqual(merged.screenMetrics.searchLayout.textScale, 1.35);
+    assert.strictEqual(merged.screenMetrics.searchLayout.buttonScale, 4.5);
+    assert.strictEqual(merged.screenMetrics.detailCastLayout.gridColumns, 5);
+    assert.strictEqual(merged.screenMetrics.detailCastLayout.textScale, 1.35);
+    assert.strictEqual(normalizeDesignOverride({ detailLayout: 'invalid', metrics: { cardScale: -1 } }), null);
   });
 
   await check('isValidLanAdbTarget strictly enforces RFC1918 IPv4:port and blocks injection', async () => {
@@ -375,11 +502,78 @@ function openSse(port, reqPath, roleHeader) {
       assert.strictEqual(r3.status, 403);
     });
 
-    await check('GET /api/tv/control/catalog returns catalog and defaults', async () => {
+    await check('GET /api/tv/control/catalog returns catalog, defaults, metricsSchema, screenGroups, and screensMeta', async () => {
       const r = await httpRequest(port, 'GET', '/api/tv/control/catalog', { roleHeader: 'user' });
       assert.strictEqual(r.status, 200);
       assert.deepStrictEqual(r.json.defaults, DEFAULT_DESIGN_CONFIG);
+      assert.deepStrictEqual(r.json.metricsDefaults, DEFAULT_DESIGN_METRICS);
       assert.strictEqual(r.json.catalog.downloadsLayout.length, 8);
+      assert.strictEqual(r.json.catalog.searchLayout.length, 7);
+      assert.strictEqual(r.json.metricsSchema.length, 13);
+      assert.deepStrictEqual(r.json.screenGroups, DESIGN_SCREEN_GROUPS);
+      assert.deepStrictEqual(r.json.screensMeta.detailEpisodesLayout.navigateAction, {
+        command: 'navigate',
+        screen: 'sampleDetail',
+        detailTab: 'episodes'
+      });
+    });
+
+    await check('Presets CRUD API requires admin and persists named presets in system_settings', async () => {
+      const anon = await httpRequest(port, 'GET', '/api/tv/control/presets');
+      assert.strictEqual(anon.status, 401);
+      const nonAdmin = await httpRequest(port, 'GET', '/api/tv/control/presets', { roleHeader: 'user' });
+      assert.strictEqual(nonAdmin.status, 403);
+
+      const initial = await httpRequest(port, 'GET', '/api/tv/control/presets', { roleHeader: 'admin' });
+      assert.strictEqual(initial.status, 200);
+      assert.deepStrictEqual(initial.json.presets, []);
+
+      const bad = await httpRequest(port, 'POST', '/api/tv/control/presets', {
+        roleHeader: 'admin',
+        body: { name: '   ', design: {} }
+      });
+      assert.strictEqual(bad.status, 400);
+
+      const created = await httpRequest(port, 'POST', '/api/tv/control/presets', {
+        roleHeader: 'admin',
+        body: {
+          name: 'Cinema Studio',
+          description: 'Full dossier search with minimal HUD',
+          design: {
+            searchLayout: 'search-full-dossier',
+            playerHudLayout: 'player-minimal-pill',
+            metrics: { cardScale: 1.15, cardGap: 18 },
+            screenMetrics: { searchLayout: { previewPanelRatio: 0.48 } }
+          }
+        }
+      });
+      assert.strictEqual(created.status, 200);
+      assert.strictEqual(created.json.ok, true);
+      assert.strictEqual(created.json.preset.id, 'cinema-studio');
+      assert.strictEqual(created.json.preset.design.playerHudLayout, 'player-minimal-pill');
+      assert.strictEqual(created.json.preset.design.metrics.cardScale, 1.15);
+      assert.strictEqual(created.json.presets.length, 1);
+
+      // Updating same named preset overwrites cleanly without duplicates
+      const updated = await httpRequest(port, 'POST', '/api/tv/control/presets', {
+        roleHeader: 'admin',
+        body: {
+          name: 'Cinema Studio',
+          description: 'Updated description',
+          design: { searchLayout: 'search-cinema-split' }
+        }
+      });
+      assert.strictEqual(updated.status, 200);
+      assert.strictEqual(updated.json.presets.length, 1);
+      assert.strictEqual(updated.json.preset.design.searchLayout, 'search-cinema-split');
+
+      const missingDel = await httpRequest(port, 'DELETE', '/api/tv/control/presets/does-not-exist', { roleHeader: 'admin' });
+      assert.strictEqual(missingDel.status, 404);
+
+      const del = await httpRequest(port, 'DELETE', '/api/tv/control/presets/cinema-studio', { roleHeader: 'admin' });
+      assert.strictEqual(del.status, 200);
+      assert.strictEqual(del.json.ok, true);
+      assert.strictEqual(del.json.presets.length, 0);
     });
 
     await check('Heartbeat registers device and persists live state', async () => {
@@ -472,7 +666,7 @@ function openSse(port, reqPath, roleHeader) {
       assert.strictEqual(afterPush.effectiveDesign.homeLayout, 'compact-shelves-first');
       assert.strictEqual(afterPush.hasOverride, false);
 
-      // Send command to device & 'all'
+      // Send command to device & 'all' (including navigate with screen + detailTab)
       const cmdRes = await httpRequest(port, 'POST', '/api/tv/control/devices/living-room-tv/command', {
         roleHeader: 'admin',
         body: { command: 'navigate', tab: 'downloads' }
@@ -482,6 +676,16 @@ function openSse(port, reqPath, roleHeader) {
 
       const cmdEvt = await devSse.waitFor((e) => e.type === 'tv-command' && e.command === 'navigate');
       assert.strictEqual(cmdEvt.tab, 'downloads');
+
+      const detailNavRes = await httpRequest(port, 'POST', '/api/tv/control/devices/living-room-tv/command', {
+        roleHeader: 'admin',
+        body: { command: 'navigate', screen: 'sampleDetail', detailTab: 'episodes' }
+      });
+      assert.strictEqual(detailNavRes.status, 200);
+      const detailNavEvt = await devSse.waitFor(
+        (e) => e.type === 'tv-command' && e.command === 'navigate' && e.screen === 'sampleDetail'
+      );
+      assert.strictEqual(detailNavEvt.detailTab, 'episodes');
 
       const allCmd = await httpRequest(port, 'POST', '/api/tv/control/devices/all/command', {
         roleHeader: 'admin',

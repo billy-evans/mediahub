@@ -21,8 +21,51 @@ async function authenticateAsAdmin(context) {
   return data.token;
 }
 
-test.describe('Multi-Device TV Control Panel (/tv-control.html)', () => {
-  test('renders cleanly with zero console/page errors and all 32 SVG layout previews across tabs', async ({ browser }) => {
+const EXPECTED_GROUPS = [
+  {
+    group: 'core',
+    screens: [
+      { tab: 'homeLayout', count: 6 },
+      { tab: 'searchLayout', count: 7 },
+      { tab: 'browseLayout', count: 7 },
+      { tab: 'myListLayout', count: 5 },
+      { tab: 'downloadsLayout', count: 8 },
+      { tab: 'sourcesLayout', count: 5 }
+    ]
+  },
+  {
+    group: 'title',
+    screens: [
+      { tab: 'detailLayout', count: 5 },
+      { tab: 'detailEpisodesLayout', count: 6 },
+      { tab: 'detailSuggestedLayout', count: 6 },
+      { tab: 'detailCastLayout', count: 6 },
+      { tab: 'detailInfoLayout', count: 5 }
+    ]
+  },
+  {
+    group: 'secondary',
+    screens: [
+      { tab: 'seasonEpisodesLayout', count: 5 },
+      { tab: 'fullCreditsLayout', count: 4 },
+      { tab: 'personLayout', count: 4 },
+      { tab: 'studioLayout', count: 4 },
+      { tab: 'partyLayout', count: 4 }
+    ]
+  },
+  {
+    group: 'shell',
+    screens: [
+      { tab: 'navShellLayout', count: 5 },
+      { tab: 'settingsLayout', count: 4 },
+      { tab: 'profilesLayout', count: 4 },
+      { tab: 'playerHudLayout', count: 4 }
+    ]
+  }
+];
+
+test.describe('Multi-Device TV Design Studio & Fleet Control (/tv-control.html)', () => {
+  test('renders grouped 20-screen studio, 104 SVG layouts, unconstrained customiser, search, presets & zero overflow', async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const token = await authenticateAsAdmin(context);
     const page = await context.newPage();
@@ -33,15 +76,14 @@ test.describe('Multi-Device TV Control Panel (/tv-control.html)', () => {
       if (msg.type() === 'error') errors.push(`console.error: ${msg.text()}`);
     });
 
-    // Register a mock TV device so multi-device UI is exercised
     const testDeviceId = `tv-pw-${Date.now()}`;
     const hb = await context.request.post(`${BASE_URL}/api/tv/control/heartbeat`, {
       headers: { Cookie: `mh_session=${token}` },
       data: {
         deviceId: testDeviceId,
         modelName: 'Google TV Streamer Test',
-        appVersion: '1.47.0',
-        buildCode: 147,
+        appVersion: '2.0.0',
+        buildCode: 200,
         currentTab: 'downloads',
         currentScreen: 'tab:downloads',
         activeProfileId: 1,
@@ -55,30 +97,87 @@ test.describe('Multi-Device TV Control Panel (/tv-control.html)', () => {
       await expect(page.locator('body')).toHaveClass(/ready/, { timeout: 10000 });
 
       // Verify device appears in fleet list
-      await expect(page.locator('body')).toContainText('Google TV Streamer Test');
+      await expect(page.locator('#fleetList')).toContainText('Google TV Streamer Test');
 
-      // Verify all screen tabs have their expected layout cards + inline SVG previews
-      const expectedTabs = [
-        { tab: 'downloadsLayout', count: 8 },
-        { tab: 'navShellLayout', count: 5 },
-        { tab: 'homeLayout', count: 5 },
-        { tab: 'detailLayout', count: 5 },
-        { tab: 'browseLayout', count: 5 },
-        { tab: 'sourcesLayout', count: 4 }
-      ];
-
-      for (const { tab, count } of expectedTabs) {
-        const tabBtn = page.locator(`[data-screen-tab="${tab}"], [data-tab="${tab}"]`).first();
-        if (await tabBtn.count()) {
-          await tabBtn.click();
-        }
-        const cards = page.locator('.layout-card, [data-layout-id]');
-        await expect(cards.first()).toBeVisible({ timeout: 5000 });
-        const cardCount = await cards.count();
-        expect(cardCount).toBeGreaterThanOrEqual(count);
-        const svgCount = await page.locator('.layout-card svg, [data-layout-id] svg').count();
-        expect(svgCount).toBeGreaterThanOrEqual(count);
+      // Verify all 5 group tabs exist
+      for (const grp of ['core', 'title', 'secondary', 'shell', 'presets']) {
+        await expect(page.locator(`[data-group-tab="${grp}"]`)).toBeVisible();
       }
+
+      // Walk all 4 screen groups & all 20 screens (104 layout cards + inline SVGs)
+      let totalLayoutsVerified = 0;
+      for (const { group, screens } of EXPECTED_GROUPS) {
+        await page.locator(`[data-group-tab="${group}"]`).click();
+        for (const { tab, count } of screens) {
+          const tabBtn = page.locator(`[data-screen-tab="${tab}"]`);
+          await expect(tabBtn).toBeVisible();
+          await tabBtn.click();
+
+          const cards = page.locator('#layoutsGrid .layout-card[data-layout-id]');
+          await expect(cards.first()).toBeVisible({ timeout: 5000 });
+          const cardCount = await cards.count();
+          expect(cardCount, `Expected >= ${count} layouts for ${tab}`).toBeGreaterThanOrEqual(count);
+
+          const svgCount = await page.locator('#layoutsGrid .layout-card[data-layout-id] svg').count();
+          expect(svgCount, `Expected >= ${count} inline SVGs for ${tab}`).toBeGreaterThanOrEqual(count);
+          totalLayoutsVerified += cardCount;
+        }
+      }
+      expect(totalLayoutsVerified).toBeGreaterThanOrEqual(104);
+
+      // Verify Open This Screen on TV button is visible & enabled
+      await expect(page.locator('#openScreenOnTvBtn')).toBeVisible();
+
+      // Verify instant search filter across all 20 screens
+      await page.locator('#studioSearchInput').fill('dossier');
+      const searchMatches = page.locator('#layoutsGrid .layout-card[data-layout-id]');
+      await expect(searchMatches.first()).toBeVisible();
+      expect(await searchMatches.count()).toBeGreaterThanOrEqual(3);
+      await page.locator('#clearStudioSearchBtn').click();
+      await expect(page.locator('#searchStatusBanner')).toBeHidden();
+
+      // Verify Unconstrained Design Customiser inputs (no min/max caps!)
+      await page.locator('#toggleCustomiserBtn').click();
+      await expect(page.locator('#customiserPanel')).toBeVisible();
+
+      const metricInputs = page.locator('#metricsGrid [data-metric-key]');
+      expect(await metricInputs.count()).toBe(13);
+
+      const minMaxViolations = await page.evaluate(() => {
+        const inputs = Array.from(document.querySelectorAll('#metricsGrid [data-metric-key]'));
+        return inputs
+          .filter((el) => el.hasAttribute('min') || el.hasAttribute('max'))
+          .map((el) => el.getAttribute('data-metric-key'));
+      });
+      expect(minMaxViolations).toEqual([]);
+
+      // Enter large unconstrained values cleanly
+      const btnScale = page.locator('#metricInput-buttonScale');
+      await btnScale.fill('2.75');
+      expect(await btnScale.inputValue()).toBe('2.75');
+
+      await page.locator('#metricModeScreenBtn').click();
+      await expect(page.locator('#customiserScopeNote')).toContainText('Overriding sizing ONLY');
+      await page.locator('#metricModeGlobalBtn').click();
+
+      // Verify Presets & Saved workspace
+      await page.locator('[data-group-tab="presets"]').click();
+      await expect(page.locator('#presetsWorkspace')).toBeVisible();
+      await expect(page.locator('#saveCustomPresetForm')).toBeVisible();
+      expect(await page.locator('#builtinPresetsCards .saved-preset-card').count()).toBeGreaterThanOrEqual(5);
+
+      // Switch back to core for layout overflow checks
+      await page.locator('[data-group-tab="core"]').click();
+
+      // Verify single-line pill/tab rule (white-space: nowrap)
+      const wrappedChips = await page.evaluate(() => {
+        const els = Array.from(document.querySelectorAll('.group-tab, .screen-pill, .highlight-chip, .badge'));
+        return els
+          .filter((el) => el.offsetParent !== null)
+          .filter((el) => getComputedStyle(el).whiteSpace !== 'nowrap')
+          .map((el) => el.textContent.trim());
+      });
+      expect(wrappedChips).toEqual([]);
 
       // Check zero horizontal overflow on desktop, tablet, and mobile viewports
       for (const vp of [

@@ -36,6 +36,7 @@ import local.mediahub.tv.ui.components.FrameStats
 import local.mediahub.tv.ui.components.LocalFocusGate
 import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.MainTabs
+import local.mediahub.tv.ui.components.ProvideScreenMetrics
 import local.mediahub.tv.ui.components.RowFocusCoordinator
 import local.mediahub.tv.ui.components.restoreWhenReady
 import local.mediahub.tv.ui.components.ToastHost
@@ -136,13 +137,21 @@ fun AppRoot(
                     var showSettings by remember { mutableStateOf(false) }
                     if (showSettings) {
                         BackHandler { showSettings = false }
-                        SettingsScreen(vm = vm, onClose = { showSettings = false })
+                        ProvideScreenMetrics("settingsLayout") {
+                            SettingsScreen(vm = vm, onClose = { showSettings = false })
+                        }
                     } else {
                         AuthScreen(vm = vm, onOpenSettings = { showSettings = true })
                     }
                 }
 
-                SessionPhase.Ready -> if (vm.showWelcome) WelcomeScreen(vm) else MainShell(vm)
+                SessionPhase.Ready -> if (vm.showWelcome) {
+                    ProvideScreenMetrics("profilesLayout") {
+                        WelcomeScreen(vm)
+                    }
+                } else {
+                    MainShell(vm)
+                }
             }
         }
     }
@@ -157,6 +166,12 @@ private fun MainShell(vm: AppViewModel) {
     LaunchedEffect(vm.openSettingsTick) {
         if (vm.openSettingsTick > 0) {
             showSettings = true
+        }
+    }
+
+    LaunchedEffect(vm.closeSettingsTick) {
+        if (vm.closeSettingsTick > 0) {
+            showSettings = false
         }
     }
 
@@ -413,52 +428,64 @@ private fun MainShell(vm: AppViewModel) {
                             label = "tabContent"
                         ) { tab ->
                             when (tab) {
-                                "home" -> HomeScreen(
-                                    vm = vm,
-                                    coordinator = coordinator,
-                                    onOpenItem = openItemLambda,
-                                    onItemMenu = { menuItem = it },
-                                    focusTick = focusContentTick,
-                                    onNavigateUp = ::focusActiveTab
-                                )
-                                "search" -> SearchScreen(
-                                    vm = vm,
-                                    onOpenPerson = { id, name -> vm.push(Route.Person(personId = id, name = name)) },
-                                    onOpenStudio = { id, name, kind ->
-                                        vm.push(Route.Studio(studioId = id, name = name, kind = kind))
-                                    },
-                                    onOpenItem = openItemLambda,
-                                    onItemMenu = { menuItem = it },
-                                    focusTick = focusContentTick,
-                                    onNavigateUp = ::focusActiveTab
-                                )
-                                "browse" -> BrowseScreen(
-                                    vm = vm,
-                                    onOpenItem = openItemLambda,
-                                    onItemMenu = { menuItem = it },
-                                    focusTick = focusContentTick,
-                                    onNavigateUp = ::focusActiveTab
-                                )
-                                "list" -> MyListScreen(
-                                    vm = vm,
-                                    onOpenItem = openItemLambda,
-                                    onItemMenu = { menuItem = it },
-                                    focusTick = focusContentTick,
-                                    onNavigateUp = ::focusActiveTab
-                                )
-                                "downloads" -> DownloadsScreen(
-                                    vm = vm,
-                                    onPlay = { item -> vm.openDirectPlayer(item) },
-                                    onOpenDetail = { item -> openItemLambda(item, "downloads") },
-                                    onItemMenu = { menuItem = it },
-                                    focusTick = focusContentTick,
-                                    onNavigateUp = ::focusActiveTab
-                                )
-                                "party" -> PartyScreen(
-                                    vm = vm,
-                                    focusTick = focusContentTick,
-                                    onNavigateUp = ::focusActiveTab
-                                )
+                                "home" -> ProvideScreenMetrics("homeLayout") {
+                                    HomeScreen(
+                                        vm = vm,
+                                        coordinator = coordinator,
+                                        onOpenItem = openItemLambda,
+                                        onItemMenu = { menuItem = it },
+                                        focusTick = focusContentTick,
+                                        onNavigateUp = ::focusActiveTab
+                                    )
+                                }
+                                "search" -> ProvideScreenMetrics("searchLayout") {
+                                    SearchScreen(
+                                        vm = vm,
+                                        onOpenPerson = { id, name -> vm.push(Route.Person(personId = id, name = name)) },
+                                        onOpenStudio = { id, name, kind ->
+                                            vm.push(Route.Studio(studioId = id, name = name, kind = kind))
+                                        },
+                                        onOpenItem = openItemLambda,
+                                        onItemMenu = { menuItem = it },
+                                        focusTick = focusContentTick,
+                                        onNavigateUp = ::focusActiveTab
+                                    )
+                                }
+                                "browse" -> ProvideScreenMetrics("browseLayout") {
+                                    BrowseScreen(
+                                        vm = vm,
+                                        onOpenItem = openItemLambda,
+                                        onItemMenu = { menuItem = it },
+                                        focusTick = focusContentTick,
+                                        onNavigateUp = ::focusActiveTab
+                                    )
+                                }
+                                "list" -> ProvideScreenMetrics("myListLayout") {
+                                    MyListScreen(
+                                        vm = vm,
+                                        onOpenItem = openItemLambda,
+                                        onItemMenu = { menuItem = it },
+                                        focusTick = focusContentTick,
+                                        onNavigateUp = ::focusActiveTab
+                                    )
+                                }
+                                "downloads" -> ProvideScreenMetrics("downloadsLayout") {
+                                    DownloadsScreen(
+                                        vm = vm,
+                                        onPlay = { item -> vm.openDirectPlayer(item) },
+                                        onOpenDetail = { item -> openItemLambda(item, "downloads") },
+                                        onItemMenu = { menuItem = it },
+                                        focusTick = focusContentTick,
+                                        onNavigateUp = ::focusActiveTab
+                                    )
+                                }
+                                "party" -> ProvideScreenMetrics("partyLayout") {
+                                    PartyScreen(
+                                        vm = vm,
+                                        focusTick = focusContentTick,
+                                        onNavigateUp = ::focusActiveTab
+                                    )
+                                }
                                 else -> EmptyState("Unknown tab", "This tab is not implemented.")
                             }
                         }
@@ -532,93 +559,111 @@ private fun MainShell(vm: AppViewModel) {
                                     .onFocusChanged { routeHasFocus = it.hasFocus }
                             ) {
                                 when (r) {
-                                    is Route.Detail -> DetailScreen(
-                                        vm = vm,
-                                        route = r,
-                                        onClose = { vm.pop() },
-                                        onOpenSources = { season, episode ->
-                                            vm.push(
-                                                Route.Sources(
-                                                    mediaType = r.mediaType,
-                                                    tmdbId = r.tmdbId,
-                                                    title = r.title,
-                                                    season = season,
-                                                    episode = episode,
-                                                    posterPath = r.posterPath,
-                                                    backdropPath = r.backdropPath
+                                    is Route.Detail -> ProvideScreenMetrics("detailLayout") {
+                                        DetailScreen(
+                                            vm = vm,
+                                            route = r,
+                                            onClose = { vm.pop() },
+                                            onOpenSources = { season, episode ->
+                                                vm.push(
+                                                    Route.Sources(
+                                                        mediaType = r.mediaType,
+                                                        tmdbId = r.tmdbId,
+                                                        title = r.title,
+                                                        season = season,
+                                                        episode = episode,
+                                                        posterPath = r.posterPath,
+                                                        backdropPath = r.backdropPath
+                                                    )
                                                 )
-                                            )
-                                        },
-                                        onPlay = { playerRoute -> vm.push(playerRoute) },
-                                        onPersonClick = { id, name ->
-                                            vm.push(Route.Person(personId = id, name = name))
-                                        }
-                                    )
+                                            },
+                                            onPlay = { playerRoute -> vm.push(playerRoute) },
+                                            onPersonClick = { id, name ->
+                                                vm.push(Route.Person(personId = id, name = name))
+                                            }
+                                        )
+                                    }
 
-                                    is Route.Sources -> SourcesScreen(
-                                        vm = vm,
-                                        route = r,
-                                        onClose = { vm.pop() },
-                                        onPlay = { player -> vm.push(player) }
-                                    )
+                                    is Route.Sources -> ProvideScreenMetrics("sourcesLayout") {
+                                        SourcesScreen(
+                                            vm = vm,
+                                            route = r,
+                                            onClose = { vm.pop() },
+                                            onPlay = { player -> vm.push(player) }
+                                        )
+                                    }
 
-                                    is Route.Player -> PlayerScreen(
-                                        vm = vm,
-                                        route = r,
-                                        onClose = { vm.pop() },
-                                        onFinished = {
-                                            vm.pop()
-                                            vm.refreshHome()
-                                        },
-                                        onEpisode = { season, episode ->
-                                            // Manual only: leave this player, then let the
-                                            // resolver pick the next episode's source.
-                                            vm.pop()
-                                            vm.quickPlay(r.mediaType, r.tmdbId, season, episode)
-                                        }
-                                    )
+                                    is Route.Player -> ProvideScreenMetrics("playerHudLayout") {
+                                        PlayerScreen(
+                                            vm = vm,
+                                            route = r,
+                                            onClose = { vm.pop() },
+                                            onFinished = {
+                                                vm.pop()
+                                                vm.refreshHome()
+                                            },
+                                            onEpisode = { season, episode ->
+                                                // Manual only: leave this player, then let the
+                                                // resolver pick the next episode's source.
+                                                vm.pop()
+                                                vm.quickPlay(r.mediaType, r.tmdbId, season, episode)
+                                            }
+                                        )
+                                    }
 
-                                    is Route.FullCredits -> FullCreditsScreen(
-                                        vm = vm,
-                                        route = r,
-                                        onClose = { vm.pop() },
-                                        onPersonClick = { id, name ->
-                                            vm.push(Route.Person(personId = id, name = name))
-                                        }
-                                    )
+                                    is Route.FullCredits -> ProvideScreenMetrics("fullCreditsLayout") {
+                                        FullCreditsScreen(
+                                            vm = vm,
+                                            route = r,
+                                            onClose = { vm.pop() },
+                                            onPersonClick = { id, name ->
+                                                vm.push(Route.Person(personId = id, name = name))
+                                            }
+                                        )
+                                    }
 
-                                    is Route.SeasonEpisodes -> SeasonEpisodesScreen(
-                                        vm = vm,
-                                        route = r,
-                                        onClose = { vm.pop() },
-                                        onEpisode = { season, episode ->
-                                            vm.pop()
-                                            vm.quickPlay("tv", r.tmdbId, season, episode)
-                                        }
-                                    )
+                                    is Route.SeasonEpisodes -> ProvideScreenMetrics("seasonEpisodesLayout") {
+                                        SeasonEpisodesScreen(
+                                            vm = vm,
+                                            route = r,
+                                            onClose = { vm.pop() },
+                                            onEpisode = { season, episode ->
+                                                vm.pop()
+                                                vm.quickPlay("tv", r.tmdbId, season, episode)
+                                            }
+                                        )
+                                    }
 
-                                    Route.Profiles -> ProfileGate(
-                                        vm = vm,
-                                        allowDismiss = true,
-                                        onDismiss = { vm.pop() },
-                                        onSettings = { vm.push(Route.Settings) }
-                                    )
+                                    Route.Profiles -> ProvideScreenMetrics("profilesLayout") {
+                                        ProfileGate(
+                                            vm = vm,
+                                            allowDismiss = true,
+                                            onDismiss = { vm.pop() },
+                                            onSettings = { vm.push(Route.Settings) }
+                                        )
+                                    }
 
-                                    Route.Settings -> SettingsScreen(vm = vm, onClose = { vm.pop() })
+                                    Route.Settings -> ProvideScreenMetrics("settingsLayout") {
+                                        SettingsScreen(vm = vm, onClose = { vm.pop() })
+                                    }
 
-                                    is Route.Person -> PersonScreen(
-                                        vm = vm,
-                                        route = r,
-                                        onClose = { vm.pop() },
-                                        onOpenTitle = { item -> openItemLambda(item, "person") }
-                                    )
+                                    is Route.Person -> ProvideScreenMetrics("personLayout") {
+                                        PersonScreen(
+                                            vm = vm,
+                                            route = r,
+                                            onClose = { vm.pop() },
+                                            onOpenTitle = { item -> openItemLambda(item, "person") }
+                                        )
+                                    }
 
-                                    is Route.Studio -> StudioScreen(
-                                        vm = vm,
-                                        route = r,
-                                        onClose = { vm.pop() },
-                                        onOpenTitle = { item -> openItemLambda(item, "studio") }
-                                    )
+                                    is Route.Studio -> ProvideScreenMetrics("studioLayout") {
+                                        StudioScreen(
+                                            vm = vm,
+                                            route = r,
+                                            onClose = { vm.pop() },
+                                            onOpenTitle = { item -> openItemLambda(item, "studio") }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -649,20 +694,24 @@ private fun MainShell(vm: AppViewModel) {
 
         // Overlays stay full-bleed so their scrims cover the whole screen.
         if (vm.showProfileGate) {
-            ProfileGate(
-                vm = vm,
-                allowDismiss = true,
-                onDismiss = { vm.closeProfileGate() },
-                onSettings = {
-                    vm.closeProfileGate()
-                    showSettings = true
-                }
-            )
+            ProvideScreenMetrics("profilesLayout") {
+                ProfileGate(
+                    vm = vm,
+                    allowDismiss = true,
+                    onDismiss = { vm.closeProfileGate() },
+                    onSettings = {
+                        vm.closeProfileGate()
+                        showSettings = true
+                    }
+                )
+            }
         }
 
         if (showSettings) {
             BackHandler { showSettings = false }
-            SettingsScreen(vm = vm, onClose = { showSettings = false })
+            ProvideScreenMetrics("settingsLayout") {
+                SettingsScreen(vm = vm, onClose = { showSettings = false })
+            }
         }
 
         menuItem?.let { item ->

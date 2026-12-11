@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,6 +65,9 @@ fun MediaHubBrandMark(
         Text(
             text = "MEDIAHUB",
             color = MediaHubColors.TextPrimary,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             style = if (compact) {
                 MaterialTheme.typography.titleMedium.copy(
                     fontWeight = FontWeight.Black,
@@ -172,14 +176,21 @@ fun CountPill(
     accent: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(TvDimens.RadiusPill)
+    val metrics = currentDesignMetrics()
+    val cScale = metrics.safeChipScale
+    val tScale = metrics.safeTextScale
+    val shape = pillOrCustomShape(metrics.safeCardCornerRadius)
     Text(
         text = text,
         color = if (accent) Color(0xFFFECACA) else MediaHubColors.TextMuted,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.labelMedium.copy(
             fontWeight = FontWeight.SemiBold,
             fontFeatureSettings = "tnum",
-            fontSize = 10.sp
+            fontSize = (10f * cScale * tScale).sp,
+            lineHeight = (13f * cScale * tScale).sp
         ),
         modifier = modifier
             .clip(shape)
@@ -192,6 +203,6 @@ fun CountPill(
                 if (accent) MediaHubColors.Accent.copy(alpha = 0.55f) else MediaHubColors.Border,
                 shape
             )
-            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .padding(horizontal = (10f * cScale).dp, vertical = (4f * cScale).dp)
     )
 }

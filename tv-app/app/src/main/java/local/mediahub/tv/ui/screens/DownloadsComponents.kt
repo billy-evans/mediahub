@@ -73,6 +73,7 @@ import local.mediahub.tv.ui.components.TvButtonStyle
 import local.mediahub.tv.ui.components.TvDialogShell
 import local.mediahub.tv.ui.components.TvLazyRowController
 import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.currentDesignMetrics
 import local.mediahub.tv.ui.components.rememberTvLazyRowController
 import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvClickable
@@ -245,15 +246,19 @@ fun UnusedStorageBars(
     compact: Boolean = false
 ) {
     if (drives.isEmpty()) return
+    val metrics = currentDesignMetrics("downloadsLayout")
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
+    val itemGap = if (compact) (metrics.safeCardGap * 0.4f).dp.coerceAtLeast(3.dp) else (metrics.safeCardGap * 0.6f).dp.coerceAtLeast(5.dp)
+    val textScale = metrics.safeTextScale.coerceIn(0.8f, 1.35f)
     CinemaPanel(
-        cornerRadius = TvDimens.Radius,
+        cornerRadius = cornerRadius,
         modifier = modifier
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 10.dp),
-            verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 8.dp)
+            verticalArrangement = Arrangement.spacedBy(itemGap)
         ) {
             drives.forEach { drive ->
                 val total = drive.totalBytes.coerceAtLeast(1L)
@@ -291,8 +296,12 @@ fun UnusedStorageBars(
                             Text(
                                 text = driveTitle,
                                 color = if (online) MediaHubColors.TextPrimary else MediaHubColors.TextDim,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = (12f * textScale).sp
+                                ),
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
@@ -333,9 +342,11 @@ fun UnusedStorageBars(
                             color = if (online) MediaHubColors.TextPrimary else MediaHubColors.Danger,
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.Bold,
-                                fontFeatureSettings = "tnum"
+                                fontFeatureSettings = "tnum",
+                                fontSize = (12f * textScale).sp
                             ),
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .padding(start = 12.dp)
@@ -367,15 +378,20 @@ internal fun SpecBadge(
     borderColor: Color = MediaHubColors.Border,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(6.dp)
+    val metrics = currentDesignMetrics("downloadsLayout")
+    val radius = (metrics.safeCardCornerRadius * 0.6f).dp.coerceAtLeast(3.dp)
+    val textScale = metrics.safeTextScale.coerceIn(0.8f, 1.35f)
+    val shape = RoundedCornerShape(radius)
     Text(
         text = text,
         color = textColor,
         style = MaterialTheme.typography.labelMedium.copy(
             fontWeight = FontWeight.Bold,
-            fontFeatureSettings = "tnum"
+            fontFeatureSettings = "tnum",
+            fontSize = (11f * textScale).sp
         ),
         maxLines = 1,
+        softWrap = false,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .clip(shape)
@@ -409,14 +425,18 @@ fun DownloadTechSpecSheet(
     val fullPath = activeEpisode?.fullPath?.ifBlank { meta?.fullPath.orEmpty() }
         ?: meta?.fullPath.orEmpty()
 
+    val metrics = currentDesignMetrics("downloadsLayout")
+    val sectionGap = if (compact) (metrics.safeSectionSpacing * 0.45f).dp.coerceAtLeast(5.dp) else (metrics.safeSectionSpacing * 0.65f).dp.coerceAtLeast(7.dp)
+    val badgeGap = (metrics.safeCardGap * 0.45f).dp.coerceAtLeast(4.dp)
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 10.dp)
+        verticalArrangement = Arrangement.spacedBy(sectionGap)
     ) {
         // Primary technical badges row
         FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(badgeGap),
+            verticalArrangement = Arrangement.spacedBy(badgeGap)
         ) {
             val resText = resolvedResolutionText(specs)
             if (resText.isNotBlank()) {
@@ -571,20 +591,26 @@ fun DownloadTechSpecSheet(
         }
 
         // File & Download Metadata footer
+        val footerRadius = (metrics.safeCardCornerRadius * 0.8f).dp.coerceAtLeast(4.dp)
+        val textScale = metrics.safeTextScale.coerceIn(0.8f, 1.35f)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(footerRadius))
                 .background(MediaHubColors.Elevated)
-                .border(1.dp, MediaHubColors.Border, RoundedCornerShape(8.dp))
+                .border(1.dp, MediaHubColors.Border, RoundedCornerShape(footerRadius))
                 .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 text = fileName,
                 color = MediaHubColors.TextPrimary,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (12f * textScale).sp
+                ),
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
             if (fullPath.isNotBlank()) {
@@ -629,25 +655,38 @@ private fun TrackBox(
     lines: List<String>,
     modifier: Modifier = Modifier
 ) {
+    val metrics = currentDesignMetrics("downloadsLayout")
+    val boxRadius = (metrics.safeCardCornerRadius * 0.8f).dp.coerceAtLeast(4.dp)
+    val textScale = metrics.safeTextScale.coerceIn(0.8f, 1.35f)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(boxRadius))
             .background(MediaHubColors.Elevated)
-            .border(1.dp, MediaHubColors.Border, RoundedCornerShape(8.dp))
+            .border(1.dp, MediaHubColors.Border, RoundedCornerShape(boxRadius))
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = heading,
             color = MediaHubColors.TextMuted,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.Bold,
+                fontSize = (11f * textScale).sp
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
         lines.take(5).forEach { line ->
             Text(
                 text = "• $line",
                 color = MediaHubColors.TextPrimary,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = (11f * textScale).sp
+                ),
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
         }
@@ -674,13 +713,17 @@ private fun TrackListRow(
         Text(
             text = "$heading:",
             color = MediaHubColors.TextDim,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
         Text(
             text = items.joinToString("  |  "),
             color = MediaHubColors.TextMuted,
             style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
             maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
@@ -710,6 +753,8 @@ fun EpisodePackSection(
     onNavigateLeftAtStart: (() -> Unit)? = null
 ) {
     if (episodes.size <= 1) return
+    val metrics = currentDesignMetrics("downloadsLayout")
+    val chipGap = (metrics.safeCardGap * 0.6f).dp.coerceAtLeast(5.dp)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -718,12 +763,15 @@ fun EpisodePackSection(
             text = "Episodes in Pack (${episodes.size}) — focus to inspect specs, press OK to play",
             color = MediaHubColors.TextMuted,
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = horizontalContentPadding)
         )
         LazyRow(
             state = rowController.listState,
             contentPadding = PaddingValues(horizontal = horizontalContentPadding),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(chipGap),
             modifier = Modifier
                 .fillMaxWidth()
                 .onPreviewKeyEvent { event ->
@@ -783,7 +831,9 @@ private fun EpisodeChip(
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(TvDimens.Radius)
+    val metrics = currentDesignMetrics("downloadsLayout")
+    val shape = RoundedCornerShape(metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp))
+    val textScale = metrics.safeTextScale.coerceIn(0.8f, 1.35f)
     Row(
         modifier = modifier
             .graphicsLayer {
@@ -822,21 +872,37 @@ private fun EpisodeChip(
             color = if (focused) MediaHubColors.Background else MediaHubColors.TextPrimary,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontWeight = FontWeight.Bold,
-                fontFeatureSettings = "tnum"
-            )
+                fontFeatureSettings = "tnum",
+                fontSize = (12f * textScale).sp
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
         if (episode.fileSizeBytes > 0L) {
             Text(
                 text = formatStorageBytes(episode.fileSizeBytes),
                 color = if (focused) MediaHubColors.ElevatedHigh else MediaHubColors.TextMuted,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum")
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontFeatureSettings = "tnum",
+                    fontSize = (11f * textScale).sp
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
         if (episode.isRemuxedMp4) {
             Text(
                 text = "MP4",
                 color = if (focused) MediaHubColors.Background else MediaHubColors.Success,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = (11f * textScale).sp
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
@@ -905,12 +971,14 @@ fun DownloadActionRow(
             }
         }
 
+    val metrics = currentDesignMetrics("downloadsLayout")
+    val actionGap = (metrics.safeCardGap * 0.7f).dp.coerceAtLeast(6.dp)
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(actionGap),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TvButton(

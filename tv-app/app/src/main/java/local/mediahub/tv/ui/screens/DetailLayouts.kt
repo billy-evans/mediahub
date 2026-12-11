@@ -1,6 +1,7 @@
 package local.mediahub.tv.ui.screens
 
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,8 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,6 +33,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,9 +44,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -55,6 +51,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontStyle
@@ -62,10 +59,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import coil.size.Scale
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import local.mediahub.tv.core.CreditPersonDto
 import local.mediahub.tv.core.EpisodeDto
 import local.mediahub.tv.core.MediaDetailsDto
@@ -79,23 +77,20 @@ import local.mediahub.tv.ui.DetailPlayTarget
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.CinemaPanel
-import local.mediahub.tv.ui.components.CoverPage
 import local.mediahub.tv.ui.components.LogoBitmapCache
-import local.mediahub.tv.ui.components.PosterCard
 import local.mediahub.tv.ui.components.PosterTargetHeight
 import local.mediahub.tv.ui.components.PosterTargetWidth
+import local.mediahub.tv.ui.components.ProvideScreenMetrics
 import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
-import local.mediahub.tv.ui.components.TvChip
 import local.mediahub.tv.ui.components.TvLazyColumnController
 import local.mediahub.tv.ui.components.TvLazyRowController
 import local.mediahub.tv.ui.components.artworkRequest
 import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.currentDesignMetrics
 import local.mediahub.tv.ui.components.detailLogoDrawSize
 import local.mediahub.tv.ui.components.rememberArtworkRequest
 import local.mediahub.tv.ui.components.rememberTvLazyColumnController
-import local.mediahub.tv.ui.components.strictRowEdges
-import local.mediahub.tv.ui.components.tvLazyRowItem
 import local.mediahub.tv.ui.formatDetailPlayLabel
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.Motion
@@ -125,6 +120,8 @@ internal data class DetailLayoutModel(
     val localBadges: List<String>,
     val titleLogoUrl: String?,
     val directors: List<CreditPersonDto>,
+    val crew: List<CreditPersonDto>,
+    val creditsLoaded: Boolean,
     val people: List<Pair<CreditPersonDto, String>>,
     val castCount: Int,
     val totalCredits: Int,
@@ -156,6 +153,7 @@ internal data class DetailLayoutCallbacks(
     val onFocusEpisode: (EpisodeDto) -> Unit,
     val onEpisodeClick: (EpisodeDto) -> Unit,
     val onEpisodeLongClick: (EpisodeDto) -> Unit,
+    val onToggleEpisodeWatched: (EpisodeDto, Boolean) -> Unit,
     val onFocusSimilar: (MediaItemDto) -> Unit,
     val onOpenItem: (MediaItemDto) -> Unit,
     val onPersonClick: (Int, String) -> Unit,
@@ -163,206 +161,442 @@ internal data class DetailLayoutCallbacks(
     val onOpenStudio: (StudioDto) -> Unit
 )
 
+internal enum class DetailSectionKind(val tabLabel: String) {
+    Episodes("Episodes"),
+    Suggested("Suggested"),
+    Cast("Cast & Crew"),
+    Details("Details"),
+    Collection("Collection")
+}
+
+internal fun mapPendingDetailTab(raw: String, availableTabs: List<String>): String? {
+    val key = raw.trim().lowercase()
+    val candidates = when (key) {
+        "episodes", "episode" -> listOf("Episodes")
+        "suggested", "similar", "more like this", "more" -> listOf("Suggested", "More Like This")
+        "cast", "crew", "cast & crew", "credits" -> listOf("Cast & Crew")
+        "details", "info", "overview" -> listOf("Details", "Overview")
+        "collection" -> listOf("Collection")
+        else -> listOf(raw.trim())
+    }
+    return candidates.firstNotNullOfOrNull { cand ->
+        availableTabs.firstOrNull { it.equals(cand, ignoreCase = true) }
+    }
+}
+
 @Composable
 internal fun AdaptiveDetailLayout(
     layoutId: String,
     model: DetailLayoutModel,
     callbacks: DetailLayoutCallbacks
 ) {
-    when (layoutId) {
-        "split-dossier" -> SplitDossierDetailLayout(model, callbacks)
-        "compact-actions-first" -> CompactActionsFirstDetailLayout(model, callbacks)
-        "tabbed-deck" -> TabbedDeckDetailLayout(model, callbacks)
-        "floating-glass-card" -> FloatingGlassCardDetailLayout(model, callbacks)
+    ProvideScreenMetrics("detailLayout") {
+        when (layoutId) {
+            "split-dossier" -> SplitDossierDetailLayout(model, callbacks)
+            "compact-actions-first" -> CompactActionsFirstDetailLayout(model, callbacks)
+            "tabbed-deck" -> TabbedDeckDetailLayout(model, callbacks)
+            "floating-glass-card" -> FloatingGlassCardDetailLayout(model, callbacks)
+        }
     }
 }
 
-/* ----------------------------------------------------------- 1. Split Dossier */
-
-private enum class DetailRailKind { Episodes, Cast, Similar, Collection, Studios }
+/* ----------------------------------------------------------- Shared Section Slot & Stack Helper */
 
 @Composable
-private fun SplitDossierDetailLayout(
+private fun rememberSectionOrder(model: DetailLayoutModel): List<DetailSectionKind> =
+    remember(
+        model.isSeries,
+        model.seasons.size,
+        model.similar.size,
+        model.people.size,
+        model.collectionParts.size
+    ) {
+        buildList {
+            if (model.isSeries && model.seasons.isNotEmpty()) add(DetailSectionKind.Episodes)
+            if (model.similar.isNotEmpty()) add(DetailSectionKind.Suggested)
+            if (model.people.isNotEmpty()) add(DetailSectionKind.Cast)
+            add(DetailSectionKind.Details)
+            if (model.collectionParts.size > 1) add(DetailSectionKind.Collection)
+        }
+    }
+
+@Composable
+private fun AdaptiveDetailSectionSlot(
+    kind: DetailSectionKind,
     model: DetailLayoutModel,
-    callbacks: DetailLayoutCallbacks
+    callbacks: DetailLayoutCallbacks,
+    artDensity: Float,
+    focusHandle: SectionFocusHandle,
+    onNavigateUp: () -> Unit,
+    onNavigateDown: (() -> Unit)?,
+    onEnterSectionMode: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val scope = rememberCoroutineScope()
+    when (kind) {
+        DetailSectionKind.Episodes -> AdaptiveEpisodesSection(
+            seasons = model.seasons,
+            selectedSeason = model.selectedSeason,
+            seasonEpisodes = model.seasonEpisodes,
+            loadingEpisodes = model.loadingEpisodes,
+            episodeProgress = model.episodeProgress,
+            focusedEpisode = model.focusedEpisode ?: model.seasonEpisodes.firstOrNull(),
+            seasonsController = model.seasonsController,
+            episodesController = model.episodesController,
+            tabsFocus = model.tabsFocus,
+            artDensity = artDensity,
+            imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
+            onSelectSeason = callbacks.onSelectSeason,
+            onOpenAllEpisodes = callbacks.onOpenAllEpisodes,
+            onFocusEpisode = { ep ->
+                onEnterSectionMode()
+                callbacks.onFocusEpisode(ep)
+            },
+            onFocusSeason = onEnterSectionMode,
+            onEpisodeClick = callbacks.onEpisodeClick,
+            onEpisodeLongClick = callbacks.onEpisodeLongClick,
+            onToggleWatched = callbacks.onToggleEpisodeWatched,
+            onNavigateUp = onNavigateUp,
+            onNavigateDown = onNavigateDown,
+            focusHandle = focusHandle,
+            modifier = modifier
+        )
+
+        DetailSectionKind.Suggested -> AdaptiveSuggestedSection(
+            similar = model.similar,
+            focusedItem = model.focusedSimilar ?: model.similar.firstOrNull(),
+            suggestedController = model.suggestedController,
+            tabsFocus = model.tabsFocus,
+            artDensity = artDensity,
+            resolveItem = model.vm::hoverDetailsFor,
+            imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
+            onFocusItem = { item ->
+                onEnterSectionMode()
+                callbacks.onFocusSimilar(item)
+            },
+            onOpenItem = callbacks.onOpenItem,
+            onNavigateUp = onNavigateUp,
+            onNavigateDown = onNavigateDown,
+            focusHandle = focusHandle,
+            modifier = modifier
+        )
+
+        DetailSectionKind.Cast -> AdaptiveCastAndCrewSection(
+            people = model.people,
+            castCount = model.castCount,
+            totalCredits = model.totalCredits,
+            directors = model.directors,
+            crew = model.crew,
+            castController = model.castController,
+            tabsFocus = model.tabsFocus,
+            artDensity = artDensity,
+            imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
+            onFocusPerson = onEnterSectionMode,
+            onPersonClick = callbacks.onPersonClick,
+            onSeeAll = callbacks.onSeeAllCredits,
+            onNavigateUp = onNavigateUp,
+            onNavigateDown = onNavigateDown,
+            focusHandle = focusHandle,
+            modifier = modifier
+        )
+
+        DetailSectionKind.Collection -> {
+            focusHandle.onEnter = {
+                model.collectionController.focusRemembered(scope, model.collectionParts.size)
+            }
+            CollectionSection(
+                collectionName = model.collectionName,
+                parts = model.collectionParts,
+                currentTmdbId = model.route.tmdbId,
+                collectionController = model.collectionController,
+                tabsFocus = model.tabsFocus,
+                imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
+                onFocusItem = onEnterSectionMode,
+                onOpenItem = callbacks.onOpenItem,
+                onNavigateUp = onNavigateUp,
+                onNavigateDown = onNavigateDown
+            )
+        }
+
+        DetailSectionKind.Details -> AdaptiveDetailsSection(
+            title = model.title,
+            details = model.details,
+            omdb = model.omdb,
+            directors = model.directors,
+            studios = model.studios,
+            studiosController = model.studiosController,
+            tabsFocus = model.tabsFocus,
+            artDensity = artDensity,
+            imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
+            onFocusStudio = onEnterSectionMode,
+            onOpenStudio = callbacks.onOpenStudio,
+            onNavigateUp = onNavigateUp,
+            onNavigateDown = onNavigateDown,
+            focusHandle = focusHandle,
+            modifier = modifier
+        )
+    }
+}
+
+private fun verticalSectionHeight(kind: DetailSectionKind): Dp = when (kind) {
+    DetailSectionKind.Episodes -> 376.dp
+    DetailSectionKind.Suggested -> 368.dp
+    DetailSectionKind.Cast -> 352.dp
+    DetailSectionKind.Details -> 338.dp
+    DetailSectionKind.Collection -> 272.dp
+}
+
+@Composable
+private fun VerticalStackedDetailShell(
+    model: DetailLayoutModel,
+    callbacks: DetailLayoutCallbacks,
+    topPadding: Dp,
+    bottomPadding: Dp,
+    sectionSpacing: Dp,
+    headerItemKey: String,
+    sectionItemKeyPrefix: String,
+    headerContent: @Composable (
+        colController: TvLazyColumnController,
+        onDownFromActions: () -> Unit
+    ) -> Unit
 ) {
     val colState = rememberLazyListState()
     val colController = rememberTvLazyColumnController(colState)
     val scope = rememberCoroutineScope()
     val artDensity = LocalDensity.current.density
-
-    val railOrder = remember(
-        model.isSeries,
-        model.seasons.size,
-        model.people.size,
-        model.similar.size,
-        model.collectionParts.size,
-        model.studios.size
-    ) {
-        buildList {
-            if (model.isSeries && model.seasons.isNotEmpty()) add(DetailRailKind.Episodes)
-            if (model.people.isNotEmpty()) add(DetailRailKind.Cast)
-            if (model.similar.isNotEmpty()) add(DetailRailKind.Similar)
-            if (model.collectionParts.size > 1) add(DetailRailKind.Collection)
-            if (model.studios.isNotEmpty()) add(DetailRailKind.Studios)
-        }
+    val sectionOrder = rememberSectionOrder(model)
+    val focusHandles = remember(model.route.key) {
+        DetailSectionKind.entries.associateWith { SectionFocusHandle() }
     }
 
-    fun focusRail(kind: DetailRailKind, layoutIndex: Int) {
+    fun isSectionFocusable(kind: DetailSectionKind): Boolean = when (kind) {
+        DetailSectionKind.Details -> model.studios.isNotEmpty()
+        else -> true
+    }
+
+    fun focusSectionAt(targetIdx: Int) {
+        if (targetIdx !in sectionOrder.indices) return
+        val layoutIndex = targetIdx + 1
         colController.centerItem(
             layoutIndex = layoutIndex,
             isTopItem = false,
-            isBottomItem = layoutIndex == railOrder.size,
+            isBottomItem = targetIdx == sectionOrder.lastIndex,
             scope = scope
         )
-        when (kind) {
-            DetailRailKind.Episodes -> model.seasonsController.focusRemembered(scope, model.seasons.size + 1)
-            DetailRailKind.Cast -> model.castController.focusRemembered(scope, model.people.size + 1)
-            DetailRailKind.Similar -> model.suggestedController.focusRemembered(scope, model.similar.size)
-            DetailRailKind.Collection -> model.collectionController.focusRemembered(scope, model.collectionParts.size)
-            DetailRailKind.Studios -> model.studiosController.focusRemembered(scope, model.studios.size)
+        val kind = sectionOrder[targetIdx]
+        val entered = focusHandles[kind]?.requestEnter() ?: false
+        if (!entered && !isSectionFocusable(kind)) {
+            val nextIdx = (targetIdx + 1 until sectionOrder.size).firstOrNull { isSectionFocusable(sectionOrder[it]) }
+            if (nextIdx != null) focusSectionAt(nextIdx)
         }
     }
 
-    fun focusAboveRail(railIdx: Int) {
-        if (railIdx <= 0) {
+    fun focusAboveSection(sectionIdx: Int) {
+        val prevIdx = (sectionIdx - 1 downTo 0).firstOrNull { isSectionFocusable(sectionOrder[it]) }
+        if (prevIdx == null) {
             colController.centerItem(0, isTopItem = true, isBottomItem = false, scope = scope)
             runCatching { model.playFocus.requestFocus() }
         } else {
-            focusRail(railOrder[railIdx - 1], railIdx)
+            focusSectionAt(prevIdx)
         }
     }
 
-    fun focusBelowRail(railIdx: Int) {
-        if (railIdx + 1 < railOrder.size) {
-            focusRail(railOrder[railIdx + 1], railIdx + 2)
+    fun focusBelowSection(sectionIdx: Int) {
+        val nextIdx = (sectionIdx + 1 until sectionOrder.size).firstOrNull { isSectionFocusable(sectionOrder[it]) }
+        if (nextIdx != null) {
+            focusSectionAt(nextIdx)
+        }
+    }
+
+    // Observe remote Control Panel deep-link tab selection
+    val pendingTab = model.vm.pendingDetailTab
+    LaunchedEffect(pendingTab, model.route.key, sectionOrder, model.creditsLoaded) {
+        val raw = pendingTab ?: return@LaunchedEffect
+        val mapped = mapPendingDetailTab(raw, sectionOrder.map { it.tabLabel })
+        if (mapped != null) {
+            val idx = sectionOrder.indexOfFirst { it.tabLabel == mapped }
+            if (idx >= 0) {
+                model.vm.consumePendingDetailTab()
+                delay(140)
+                colController.centerItem(
+                    layoutIndex = idx + 1,
+                    isTopItem = false,
+                    isBottomItem = idx == sectionOrder.lastIndex,
+                    scope = scope
+                )
+                delay(80)
+                focusHandles[sectionOrder[idx]]?.requestEnter()
+            }
+        } else if (model.creditsLoaded) {
+            model.vm.consumePendingDetailTab()
         }
     }
 
     LazyColumn(
         state = colState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 20.dp, bottom = 48.dp),
-        verticalArrangement = Arrangement.spacedBy(22.dp)
+        contentPadding = PaddingValues(top = topPadding, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(sectionSpacing)
     ) {
-        // Item 0: Back bar + 2:3 Poster left + Complete Title Dossier right
-        item(key = "dossier-header") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = TvDimens.ScreenPaddingH)
-            ) {
-                DetailTopNavRow(
-                    localOnServer = model.localOnServer,
-                    localBadges = model.localBadges,
-                    backFocus = model.backFocus,
-                    playFocus = model.playFocus,
-                    onClose = callbacks.onClose
-                )
-                Spacer(Modifier.height(18.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(26.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val posterUrl = model.vm.api.imageUrl(
-                        model.details?.posterPath ?: model.route.posterPath,
-                        ArtworkSize.poster(196.dp, artDensity)
-                    )
-                    val posterShape = RoundedCornerShape(TvDimens.RadiusLarge)
-                    Box(
-                        modifier = Modifier
-                            .width(196.dp)
-                            .aspectRatio(TvDimens.PosterAspect)
-                            .clip(posterShape)
-                            .background(MediaHubColors.Elevated)
-                            .border(1.dp, MediaHubColors.BorderStrong, posterShape)
-                    ) {
-                        if (posterUrl != null) {
-                            AsyncImage(
-                                model = rememberArtworkRequest(posterUrl, PosterTargetWidth, PosterTargetHeight),
-                                contentDescription = model.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        DetailWordmarkOrTitle(
-                            title = model.title,
-                            logoUrl = model.titleLogoUrl,
-                            onLogoError = callbacks.onClearLogo,
-                            maxLogoHeight = 68.dp,
-                            maxTitleSize = 30.sp
-                        )
-                        DisneyMetaBar(details = model.details, omdb = model.omdb, route = model.route)
-                        if (model.details?.tagline?.isNotBlank() == true) {
-                            Text(
-                                text = model.details.tagline,
-                                color = MediaHubColors.TextPrimary.copy(alpha = 0.80f),
-                                style = MaterialTheme.typography.labelLarge.copy(fontStyle = FontStyle.Italic),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        val overview = model.details?.overview.orEmpty()
-                        if (overview.isNotBlank()) {
-                            Text(
-                                text = overview,
-                                color = MediaHubColors.TextMuted,
-                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 19.sp),
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        DetailActionRow(
-                            mediaType = model.route.mediaType,
-                            playTarget = model.playTarget,
-                            resolving = model.resolving,
-                            inWatchlist = model.inWatchlist,
-                            busyWatchlist = model.busyWatchlist,
-                            trailerKey = model.trailerKey,
-                            trailerPreparing = model.trailerPreparing,
-                            localOnServer = model.localOnServer,
-                            playFocus = model.playFocus,
-                            backFocus = model.backFocus,
-                            tabsFocus = model.tabsFocus,
-                            onHeroFocus = {
-                                colController.centerItem(0, isTopItem = true, isBottomItem = false, scope = scope)
-                            },
-                            onPlay = callbacks.onPlay,
-                            onStartOver = callbacks.onStartOver,
-                            onToggleWatchlist = callbacks.onToggleWatchlist,
-                            onSources = callbacks.onSources,
-                            onTrailer = callbacks.onTrailer,
-                            onDownFromActions = {
-                                railOrder.firstOrNull()?.let { focusRail(it, 1) }
-                            }
-                        )
-                    }
-                }
+        item(key = headerItemKey) {
+            headerContent(colController) {
+                val firstIdx = sectionOrder.indexOfFirst { isSectionFocusable(it) }
+                if (firstIdx >= 0) focusSectionAt(firstIdx)
             }
         }
 
-        railOrder.forEachIndexed { railIdx, kind ->
-            val layoutIndex = railIdx + 1
-            val isBottom = railIdx == railOrder.lastIndex
-            item(key = "dossier-${kind.name}") {
-                DetailVerticalRailItem(
-                    kind = kind,
-                    layoutIndex = layoutIndex,
-                    isBottom = isBottom,
-                    colController = colController,
-                    model = model,
-                    callbacks = callbacks,
-                    onUp = { focusAboveRail(railIdx) },
-                    onDown = { if (!isBottom) focusBelowRail(railIdx) }
+        sectionOrder.forEachIndexed { idx, kind ->
+            val layoutIndex = idx + 1
+            val hasNextFocusable = (idx + 1 until sectionOrder.size).any { isSectionFocusable(sectionOrder[it]) }
+            item(key = "$sectionItemKeyPrefix-${kind.name}") {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(verticalSectionHeight(kind))
+                ) {
+                    AdaptiveDetailSectionSlot(
+                        kind = kind,
+                        model = model,
+                        callbacks = callbacks,
+                        artDensity = artDensity,
+                        focusHandle = focusHandles[kind]!!,
+                        onNavigateUp = { focusAboveSection(idx) },
+                        onNavigateDown = if (hasNextFocusable) ({ focusBelowSection(idx) }) else null,
+                        onEnterSectionMode = {
+                            colController.centerItem(
+                                layoutIndex = layoutIndex,
+                                isTopItem = false,
+                                isBottomItem = idx == sectionOrder.lastIndex,
+                                scope = scope
+                            )
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/* ----------------------------------------------------------- 1. Split Dossier */
+
+@Composable
+private fun SplitDossierDetailLayout(
+    model: DetailLayoutModel,
+    callbacks: DetailLayoutCallbacks
+) {
+    val metrics = currentDesignMetrics("detailLayout")
+    val padH = metrics.safeScreenPaddingH.dp
+    val corner = metrics.safeCardCornerRadius.dp
+    val sectionGap = metrics.safeSectionSpacing.dp.coerceAtLeast(14.dp)
+    val artDensity = LocalDensity.current.density
+    val scope = rememberCoroutineScope()
+
+    VerticalStackedDetailShell(
+        model = model,
+        callbacks = callbacks,
+        topPadding = 20.dp,
+        bottomPadding = 48.dp,
+        sectionSpacing = sectionGap,
+        headerItemKey = "dossier-header",
+        sectionItemKeyPrefix = "dossier"
+    ) { colController, onDownFromActions ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = padH)
+        ) {
+            DetailTopNavRow(
+                localOnServer = model.localOnServer,
+                localBadges = model.localBadges,
+                backFocus = model.backFocus,
+                playFocus = model.playFocus,
+                onClose = callbacks.onClose
+            )
+            Spacer(Modifier.height(18.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(26.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val posterWidth = (196.dp * metrics.safeCardScale).coerceIn(136.dp, 260.dp)
+                val posterUrl = model.vm.api.imageUrl(
+                    model.details?.posterPath ?: model.route.posterPath,
+                    ArtworkSize.poster(posterWidth, artDensity)
                 )
+                val posterShape = RoundedCornerShape(corner)
+                Box(
+                    modifier = Modifier
+                        .width(posterWidth)
+                        .aspectRatio(TvDimens.PosterAspect)
+                        .clip(posterShape)
+                        .background(MediaHubColors.Elevated)
+                        .border(1.dp, MediaHubColors.BorderStrong, posterShape)
+                ) {
+                    if (posterUrl != null) {
+                        AsyncImage(
+                            model = rememberArtworkRequest(posterUrl, PosterTargetWidth, PosterTargetHeight),
+                            contentDescription = model.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DetailWordmarkOrTitle(
+                        title = model.title,
+                        logoUrl = model.titleLogoUrl,
+                        onLogoError = callbacks.onClearLogo,
+                        maxLogoHeight = 68.dp,
+                        maxTitleSize = 30.sp
+                    )
+                    DisneyMetaBar(details = model.details, omdb = model.omdb, route = model.route)
+                    if (model.details?.tagline?.isNotBlank() == true) {
+                        Text(
+                            text = model.details.tagline,
+                            color = MediaHubColors.TextPrimary.copy(alpha = 0.80f),
+                            style = MaterialTheme.typography.labelLarge.copy(fontStyle = FontStyle.Italic),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    val overview = model.details?.overview.orEmpty()
+                    if (overview.isNotBlank()) {
+                        Text(
+                            text = overview,
+                            color = MediaHubColors.TextMuted,
+                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 19.sp),
+                            maxLines = 4,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    DetailActionRow(
+                        mediaType = model.route.mediaType,
+                        playTarget = model.playTarget,
+                        resolving = model.resolving,
+                        inWatchlist = model.inWatchlist,
+                        busyWatchlist = model.busyWatchlist,
+                        trailerKey = model.trailerKey,
+                        trailerPreparing = model.trailerPreparing,
+                        localOnServer = model.localOnServer,
+                        playFocus = model.playFocus,
+                        backFocus = model.backFocus,
+                        tabsFocus = model.tabsFocus,
+                        onHeroFocus = {
+                            colController.centerItem(0, isTopItem = true, isBottomItem = false, scope = scope)
+                        },
+                        onPlay = callbacks.onPlay,
+                        onStartOver = callbacks.onStartOver,
+                        onToggleWatchlist = callbacks.onToggleWatchlist,
+                        onSources = callbacks.onSources,
+                        onTrailer = callbacks.onTrailer,
+                        onDownFromActions = onDownFromActions
+                    )
+                }
             }
         }
     }
@@ -375,143 +609,77 @@ private fun CompactActionsFirstDetailLayout(
     model: DetailLayoutModel,
     callbacks: DetailLayoutCallbacks
 ) {
-    val colState = rememberLazyListState()
-    val colController = rememberTvLazyColumnController(colState)
+    val metrics = currentDesignMetrics("detailLayout")
+    val padH = metrics.safeScreenPaddingH.dp
+    val sectionGap = metrics.safeSectionSpacing.dp.coerceAtLeast(12.dp)
     val scope = rememberCoroutineScope()
 
-    val railOrder = remember(
-        model.isSeries,
-        model.seasons.size,
-        model.people.size,
-        model.similar.size,
-        model.collectionParts.size,
-        model.studios.size
-    ) {
-        buildList {
-            if (model.isSeries && model.seasons.isNotEmpty()) add(DetailRailKind.Episodes)
-            if (model.people.isNotEmpty()) add(DetailRailKind.Cast)
-            if (model.similar.isNotEmpty()) add(DetailRailKind.Similar)
-            if (model.collectionParts.size > 1) add(DetailRailKind.Collection)
-            if (model.studios.isNotEmpty()) add(DetailRailKind.Studios)
-        }
-    }
-
-    fun focusRail(kind: DetailRailKind, layoutIndex: Int) {
-        colController.centerItem(
-            layoutIndex = layoutIndex,
-            isTopItem = false,
-            isBottomItem = layoutIndex == railOrder.size,
-            scope = scope
-        )
-        when (kind) {
-            DetailRailKind.Episodes -> model.seasonsController.focusRemembered(scope, model.seasons.size + 1)
-            DetailRailKind.Cast -> model.castController.focusRemembered(scope, model.people.size + 1)
-            DetailRailKind.Similar -> model.suggestedController.focusRemembered(scope, model.similar.size)
-            DetailRailKind.Collection -> model.collectionController.focusRemembered(scope, model.collectionParts.size)
-            DetailRailKind.Studios -> model.studiosController.focusRemembered(scope, model.studios.size)
-        }
-    }
-
-    fun focusAboveRail(railIdx: Int) {
-        if (railIdx <= 0) {
-            colController.centerItem(0, isTopItem = true, isBottomItem = false, scope = scope)
-            runCatching { model.playFocus.requestFocus() }
-        } else {
-            focusRail(railOrder[railIdx - 1], railIdx)
-        }
-    }
-
-    fun focusBelowRail(railIdx: Int) {
-        if (railIdx + 1 < railOrder.size) {
-            focusRail(railOrder[railIdx + 1], railIdx + 2)
-        }
-    }
-
-    LazyColumn(
-        state = colState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(top = 16.dp, bottom = 44.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // Tighter 36% upper backdrop banner putting full action bar immediately above the fold
-        item(key = "compact-banner") {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 186.dp)
-                    .padding(horizontal = TvDimens.ScreenPaddingH),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                DetailTopNavRow(
-                    localOnServer = model.localOnServer,
-                    localBadges = model.localBadges,
-                    backFocus = model.backFocus,
-                    playFocus = model.playFocus,
-                    onClose = callbacks.onClose
-                )
-                Spacer(Modifier.height(4.dp))
-                DetailWordmarkOrTitle(
-                    title = model.title,
-                    logoUrl = model.titleLogoUrl,
-                    onLogoError = callbacks.onClearLogo,
-                    maxLogoHeight = 48.dp,
-                    maxTitleSize = 28.sp
-                )
-                DisneyMetaBar(details = model.details, omdb = model.omdb, route = model.route)
-                val overview = model.details?.overview.orEmpty()
-                if (overview.isNotBlank()) {
-                    Text(
-                        text = overview,
-                        color = MediaHubColors.TextMuted,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.fillMaxWidth(0.72f)
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
-                DetailActionRow(
-                    mediaType = model.route.mediaType,
-                    playTarget = model.playTarget,
-                    resolving = model.resolving,
-                    inWatchlist = model.inWatchlist,
-                    busyWatchlist = model.busyWatchlist,
-                    trailerKey = model.trailerKey,
-                    trailerPreparing = model.trailerPreparing,
-                    localOnServer = model.localOnServer,
-                    playFocus = model.playFocus,
-                    backFocus = model.backFocus,
-                    tabsFocus = model.tabsFocus,
-                    onHeroFocus = {
-                        colController.centerItem(0, isTopItem = true, isBottomItem = false, scope = scope)
-                    },
-                    onPlay = callbacks.onPlay,
-                    onStartOver = callbacks.onStartOver,
-                    onToggleWatchlist = callbacks.onToggleWatchlist,
-                    onSources = callbacks.onSources,
-                    onTrailer = callbacks.onTrailer,
-                    onDownFromActions = {
-                        railOrder.firstOrNull()?.let { focusRail(it, 1) }
-                    }
+    VerticalStackedDetailShell(
+        model = model,
+        callbacks = callbacks,
+        topPadding = 16.dp,
+        bottomPadding = 44.dp,
+        sectionSpacing = sectionGap,
+        headerItemKey = "compact-banner",
+        sectionItemKeyPrefix = "compact"
+    ) { colController, onDownFromActions ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 186.dp)
+                .padding(horizontal = padH),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            DetailTopNavRow(
+                localOnServer = model.localOnServer,
+                localBadges = model.localBadges,
+                backFocus = model.backFocus,
+                playFocus = model.playFocus,
+                onClose = callbacks.onClose
+            )
+            Spacer(Modifier.height(4.dp))
+            DetailWordmarkOrTitle(
+                title = model.title,
+                logoUrl = model.titleLogoUrl,
+                onLogoError = callbacks.onClearLogo,
+                maxLogoHeight = 48.dp,
+                maxTitleSize = 28.sp
+            )
+            DisneyMetaBar(details = model.details, omdb = model.omdb, route = model.route)
+            val overview = model.details?.overview.orEmpty()
+            if (overview.isNotBlank()) {
+                Text(
+                    text = overview,
+                    color = MediaHubColors.TextMuted,
+                    style = MaterialTheme.typography.bodyMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(0.72f)
                 )
             }
-        }
-
-        railOrder.forEachIndexed { railIdx, kind ->
-            val layoutIndex = railIdx + 1
-            val isBottom = railIdx == railOrder.lastIndex
-            item(key = "compact-${kind.name}") {
-                DetailVerticalRailItem(
-                    kind = kind,
-                    layoutIndex = layoutIndex,
-                    isBottom = isBottom,
-                    colController = colController,
-                    model = model,
-                    callbacks = callbacks,
-                    onUp = { focusAboveRail(railIdx) },
-                    onDown = { if (!isBottom) focusBelowRail(railIdx) }
-                )
-            }
+            Spacer(Modifier.height(2.dp))
+            DetailActionRow(
+                mediaType = model.route.mediaType,
+                playTarget = model.playTarget,
+                resolving = model.resolving,
+                inWatchlist = model.inWatchlist,
+                busyWatchlist = model.busyWatchlist,
+                trailerKey = model.trailerKey,
+                trailerPreparing = model.trailerPreparing,
+                localOnServer = model.localOnServer,
+                playFocus = model.playFocus,
+                backFocus = model.backFocus,
+                tabsFocus = model.tabsFocus,
+                onHeroFocus = {
+                    colController.centerItem(0, isTopItem = true, isBottomItem = false, scope = scope)
+                },
+                onPlay = callbacks.onPlay,
+                onStartOver = callbacks.onStartOver,
+                onToggleWatchlist = callbacks.onToggleWatchlist,
+                onSources = callbacks.onSources,
+                onTrailer = callbacks.onTrailer,
+                onDownFromActions = onDownFromActions
+            )
         }
     }
 }
@@ -523,26 +691,59 @@ private fun TabbedDeckDetailLayout(
     model: DetailLayoutModel,
     callbacks: DetailLayoutCallbacks
 ) {
-    val scope = rememberCoroutineScope()
+    val metrics = currentDesignMetrics("detailLayout")
+    val padH = metrics.safeScreenPaddingH.dp
     val artDensity = LocalDensity.current.density
 
-    val tabs = remember(model.isSeries, model.seasons.size, model.people.size, model.similar.size) {
+    val tabs = remember(
+        model.isSeries,
+        model.seasons.size,
+        model.people.size,
+        model.similar.size,
+        model.collectionParts.size
+    ) {
         buildList {
             add("Overview")
             if (model.isSeries && model.seasons.isNotEmpty()) add("Episodes")
             if (model.people.isNotEmpty()) add("Cast & Crew")
-            if (model.similar.isNotEmpty() || model.collectionParts.size > 1) add("More Like This")
+            if (model.similar.isNotEmpty()) add("More Like This")
+            if (model.collectionParts.size > 1) add("Collection")
         }
     }
     var selectedTab by remember(model.route.key) { mutableStateOf("Overview") }
     val activeTab = selectedTab.takeIf { it in tabs } ?: "Overview"
 
+    val focusHandles = remember(model.route.key) {
+        DetailSectionKind.entries.associateWith { SectionFocusHandle() }
+    }
+
+    fun kindForTab(tab: String): DetailSectionKind = when (tab) {
+        "Episodes" -> DetailSectionKind.Episodes
+        "Cast & Crew" -> DetailSectionKind.Cast
+        "More Like This" -> DetailSectionKind.Suggested
+        "Collection" -> DetailSectionKind.Collection
+        else -> DetailSectionKind.Details
+    }
+
+    val pendingTab = model.vm.pendingDetailTab
+    LaunchedEffect(pendingTab, model.route.key, tabs, model.creditsLoaded) {
+        val raw = pendingTab ?: return@LaunchedEffect
+        val mapped = mapPendingDetailTab(raw, tabs)
+        if (mapped != null) {
+            selectedTab = mapped
+            model.vm.consumePendingDetailTab()
+            delay(140)
+            runCatching { model.tabsFocus.requestFocus() }
+        } else if (model.creditsLoaded) {
+            model.vm.consumePendingDetailTab()
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Sleek upper hero banner
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvDimens.ScreenPaddingH, vertical = 18.dp),
+                .padding(horizontal = padH, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             DetailTopNavRow(
@@ -584,20 +785,7 @@ private fun TabbedDeckDetailLayout(
         }
 
         val enterTabPanel: () -> Unit = {
-            when (activeTab) {
-                "Episodes" -> model.seasonsController.focusRemembered(scope, model.seasons.size + 1)
-                "Cast & Crew" -> model.castController.focusRemembered(scope, model.people.size + 1)
-                "More Like This" -> {
-                    if (model.similar.isNotEmpty()) {
-                        model.suggestedController.focusRemembered(scope, model.similar.size)
-                    } else if (model.collectionParts.size > 1) {
-                        model.collectionController.focusRemembered(scope, model.collectionParts.size)
-                    }
-                }
-                else -> if (model.studios.isNotEmpty()) {
-                    model.studiosController.focusRemembered(scope, model.studios.size)
-                }
-            }
+            focusHandles[kindForTab(activeTab)]?.requestEnter()
         }
 
         DetailTabs(
@@ -624,77 +812,16 @@ private fun TabbedDeckDetailLayout(
                 animationSpec = tween(180, easing = Motion.EaseStandard),
                 label = "tabbedDeckSection"
             ) { tab ->
-                when (tab) {
-                    "Episodes" -> EpisodesSection(
-                        seasons = model.seasons,
-                        selectedSeason = model.selectedSeason,
-                        seasonEpisodes = model.seasonEpisodes,
-                        loadingEpisodes = model.loadingEpisodes,
-                        episodeProgress = model.episodeProgress,
-                        focusedEpisode = model.focusedEpisode ?: model.seasonEpisodes.firstOrNull(),
-                        seasonsController = model.seasonsController,
-                        episodesController = model.episodesController,
-                        tabsFocus = model.tabsFocus,
-                        artDensity = artDensity,
-                        imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
-                        onSelectSeason = callbacks.onSelectSeason,
-                        onOpenAllEpisodes = callbacks.onOpenAllEpisodes,
-                        onFocusEpisode = callbacks.onFocusEpisode,
-                        onFocusSeason = {},
-                        onEpisodeClick = callbacks.onEpisodeClick,
-                        onEpisodeLongClick = callbacks.onEpisodeLongClick
-                    )
-                    "Cast & Crew" -> CastAndCrewSection(
-                        people = model.people,
-                        castCount = model.castCount,
-                        totalCredits = model.totalCredits,
-                        castController = model.castController,
-                        tabsFocus = model.tabsFocus,
-                        artDensity = artDensity,
-                        imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
-                        onFocusPerson = {},
-                        onPersonClick = callbacks.onPersonClick,
-                        onSeeAll = callbacks.onSeeAllCredits
-                    )
-                    "More Like This" -> {
-                        if (model.similar.isNotEmpty()) {
-                            SuggestedSection(
-                                similar = model.similar,
-                                focusedItem = model.focusedSimilar ?: model.similar.firstOrNull(),
-                                suggestedController = model.suggestedController,
-                                tabsFocus = model.tabsFocus,
-                                artDensity = artDensity,
-                                resolveItem = model.vm::hoverDetailsFor,
-                                imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
-                                onFocusItem = callbacks.onFocusSimilar,
-                                onOpenItem = callbacks.onOpenItem
-                            )
-                        } else {
-                            CollectionSection(
-                                collectionName = model.collectionName,
-                                parts = model.collectionParts,
-                                currentTmdbId = model.route.tmdbId,
-                                collectionController = model.collectionController,
-                                tabsFocus = model.tabsFocus,
-                                imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
-                                onFocusItem = {},
-                                onOpenItem = callbacks.onOpenItem
-                            )
-                        }
-                    }
-                    else -> DetailsSection(
-                        title = model.title,
-                        details = model.details,
-                        omdb = model.omdb,
-                        directors = model.directors,
-                        studios = model.studios,
-                        studiosController = model.studiosController,
-                        tabsFocus = model.tabsFocus,
-                        imageUrlFor = { path, size -> model.vm.api.imageUrl(path, size) },
-                        onFocusStudio = {},
-                        onOpenStudio = callbacks.onOpenStudio
-                    )
-                }
+                val kind = kindForTab(tab)
+                AdaptiveDetailSectionSlot(
+                    kind = kind,
+                    model = model,
+                    callbacks = callbacks,
+                    artDensity = artDensity,
+                    focusHandle = focusHandles[kind]!!,
+                    onNavigateUp = { runCatching { model.tabsFocus.requestFocus() } },
+                    onNavigateDown = null
+                )
             }
         }
     }
@@ -707,312 +834,289 @@ private fun FloatingGlassCardDetailLayout(
     model: DetailLayoutModel,
     callbacks: DetailLayoutCallbacks
 ) {
-    val scope = rememberCoroutineScope()
+    val metrics = currentDesignMetrics("detailLayout")
+    val padH = metrics.safeScreenPaddingH.dp
+    val corner = metrics.safeCardCornerRadius.dp
     val artDensity = LocalDensity.current.density
-    val hasExtras = (model.isSeries && model.seasonEpisodes.isNotEmpty()) ||
-        model.people.isNotEmpty() || model.similar.isNotEmpty()
+    val sectionOrder = rememberSectionOrder(model)
+    val tabs = remember(sectionOrder) { sectionOrder.map { it.tabLabel } }
+    var selectedTab by remember(model.route.key) { mutableStateOf<String?>(null) }
+    val activeTab = selectedTab?.takeIf { it in tabs } ?: tabs.firstOrNull() ?: "Details"
+    var inSectionMode by remember(model.route.key) { mutableStateOf(false) }
 
-    val focusBottomExtras: () -> Unit = {
-        when {
-            model.isSeries && model.seasonEpisodes.isNotEmpty() ->
-                model.episodesController.focusRemembered(scope, model.seasonEpisodes.size)
-            model.people.isNotEmpty() ->
-                model.castController.focusRemembered(scope, model.people.size + 1)
-            model.similar.isNotEmpty() ->
-                model.suggestedController.focusRemembered(scope, model.similar.size)
+    val focusHandles = remember(model.route.key) {
+        DetailSectionKind.entries.associateWith { SectionFocusHandle() }
+    }
+
+    val pendingTab = model.vm.pendingDetailTab
+    LaunchedEffect(pendingTab, model.route.key, tabs, model.creditsLoaded) {
+        val raw = pendingTab ?: return@LaunchedEffect
+        val mapped = mapPendingDetailTab(raw, tabs)
+        if (mapped != null) {
+            selectedTab = mapped
+            inSectionMode = true
+            model.vm.consumePendingDetailTab()
+            delay(160)
+            runCatching { model.tabsFocus.requestFocus() }
+        } else if (model.creditsLoaded) {
+            model.vm.consumePendingDetailTab()
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = TvDimens.ScreenPaddingH, vertical = 18.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        DetailTopNavRow(
-            localOnServer = model.localOnServer,
-            localBadges = model.localBadges,
-            backFocus = model.backFocus,
-            playFocus = model.playFocus,
-            onClose = callbacks.onClose
-        )
+    val stage by animateFloatAsState(
+        targetValue = if (inSectionMode) 1f else 0f,
+        animationSpec = tween(240, easing = Motion.EaseOut),
+        label = "glassStage"
+    )
+    val screenHeight = LocalConfiguration.current.screenHeightDp.dp
+    val glassFullHeight = (screenHeight - 96.dp).coerceAtLeast(360.dp)
+    val compactHeaderHeight = 62.dp
+    val dockTop = lerp(glassFullHeight, compactHeaderHeight, stage)
 
-        // Left-anchored floating CinemaPanel dossier leaving right 54% unobstructed backdrop
-        CinemaPanel(
-            cornerRadius = TvDimens.RadiusLarge,
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Stage 0: Left-anchored Floating Glass CinemaPanel leaving right ~54% unobstructed backdrop
+        Column(
             modifier = Modifier
-                .fillMaxWidth(0.46f)
-                .padding(vertical = 8.dp)
+                .fillMaxWidth()
+                .height(glassFullHeight)
+                .graphicsLayer {
+                    translationY = -stage * (glassFullHeight - compactHeaderHeight).toPx()
+                    alpha = (1f - stage * 1.45f).coerceIn(0f, 1f)
+                }
+                .padding(horizontal = padH, vertical = 18.dp),
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            DetailTopNavRow(
+                localOnServer = model.localOnServer,
+                localBadges = model.localBadges,
+                backFocus = model.backFocus,
+                playFocus = model.playFocus,
+                onClose = callbacks.onClose,
+                onHeroFocus = { inSectionMode = false }
+            )
+
+            CinemaPanel(
+                cornerRadius = corner,
+                modifier = Modifier
+                    .fillMaxWidth(0.46f)
+                    .padding(vertical = 4.dp)
             ) {
-                DetailWordmarkOrTitle(
-                    title = model.title,
-                    logoUrl = model.titleLogoUrl,
-                    onLogoError = callbacks.onClearLogo,
-                    maxLogoHeight = 52.dp,
-                    maxTitleSize = 24.sp
-                )
-                DisneyMetaBar(details = model.details, omdb = model.omdb, route = model.route)
-                val overview = model.details?.overview.orEmpty()
-                if (overview.isNotBlank()) {
-                    Text(
-                        text = overview,
-                        color = MediaHubColors.TextMuted,
-                        style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 16.sp),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DetailWordmarkOrTitle(
+                        title = model.title,
+                        logoUrl = model.titleLogoUrl,
+                        onLogoError = callbacks.onClearLogo,
+                        maxLogoHeight = 48.dp,
+                        maxTitleSize = 24.sp
                     )
-                }
-
-                Spacer(Modifier.height(2.dp))
-
-                // Vertical action stack
-                data class GlassAction(
-                    val label: String,
-                    val icon: androidx.compose.ui.graphics.vector.ImageVector,
-                    val style: TvButtonStyle,
-                    val enabled: Boolean = true,
-                    val onClick: () -> Unit
-                )
-                val actions = buildList {
-                    add(
-                        GlassAction(
-                            label = formatDetailPlayLabel(model.playTarget, model.route.mediaType, model.resolving),
-                            icon = Icons.Rounded.PlayArrow,
-                            style = TvButtonStyle.Primary,
-                            enabled = !model.resolving,
-                            onClick = callbacks.onPlay
+                    DisneyMetaBar(details = model.details, omdb = model.omdb, route = model.route)
+                    val overview = model.details?.overview.orEmpty()
+                    if (overview.isNotBlank()) {
+                        Text(
+                            text = overview,
+                            color = MediaHubColors.TextMuted,
+                            style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 16.sp),
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    Spacer(Modifier.height(2.dp))
+
+                    data class GlassAction(
+                        val label: String,
+                        val icon: androidx.compose.ui.graphics.vector.ImageVector,
+                        val style: TvButtonStyle,
+                        val enabled: Boolean = true,
+                        val onClick: () -> Unit
                     )
-                    if (model.playTarget.canResume) {
+                    val actions = buildList {
                         add(
                             GlassAction(
-                                label = "Start over",
-                                icon = Icons.Rounded.Replay,
-                                style = TvButtonStyle.Secondary,
+                                label = formatDetailPlayLabel(model.playTarget, model.route.mediaType, model.resolving),
+                                icon = Icons.Rounded.PlayArrow,
+                                style = TvButtonStyle.Primary,
                                 enabled = !model.resolving,
-                                onClick = callbacks.onStartOver
+                                onClick = callbacks.onPlay
                             )
                         )
-                    }
-                    add(
-                        GlassAction(
-                            label = if (model.inWatchlist) "In My List" else "Add to My List",
-                            icon = if (model.inWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
-                            style = if (model.inWatchlist) TvButtonStyle.Blue else TvButtonStyle.Secondary,
-                            enabled = !model.busyWatchlist,
-                            onClick = callbacks.onToggleWatchlist
-                        )
-                    )
-                    add(
-                        GlassAction(
-                            label = if (model.localOnServer) "Sources · Ready" else "Sources",
-                            icon = Icons.Rounded.Storage,
-                            style = TvButtonStyle.Secondary,
-                            onClick = callbacks.onSources
-                        )
-                    )
-                    if (model.trailerKey.isNotBlank()) {
+                        if (model.playTarget.canResume) {
+                            add(
+                                GlassAction(
+                                    label = "Start over",
+                                    icon = Icons.Rounded.Replay,
+                                    style = TvButtonStyle.Secondary,
+                                    enabled = !model.resolving,
+                                    onClick = callbacks.onStartOver
+                                )
+                            )
+                        }
                         add(
                             GlassAction(
-                                label = if (model.trailerPreparing) "Preparing…" else "Trailer",
-                                icon = Icons.Rounded.SmartDisplay,
-                                style = TvButtonStyle.Secondary,
-                                enabled = !model.trailerPreparing,
-                                onClick = callbacks.onTrailer
+                                label = if (model.inWatchlist) "In My List" else "Add to My List",
+                                icon = if (model.inWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
+                                style = if (model.inWatchlist) TvButtonStyle.Blue else TvButtonStyle.Secondary,
+                                enabled = !model.busyWatchlist,
+                                onClick = callbacks.onToggleWatchlist
                             )
                         )
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    actions.forEachIndexed { idx, action ->
-                        val isFirst = idx == 0
-                        val isLast = idx == actions.lastIndex
-                        TvButton(
-                            text = action.label,
-                            icon = action.icon,
-                            style = action.style,
-                            enabled = action.enabled,
-                            focusRequester = if (isFirst) model.playFocus else null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .blockDpadEdges(left = true, right = true, down = isLast && !hasExtras)
-                                .onPreviewKeyEvent { event ->
-                                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                    when {
-                                        isFirst && event.key == Key.DirectionUp -> {
-                                            runCatching { model.backFocus.requestFocus() }
-                                            true
-                                        }
-                                        isLast && hasExtras && event.key == Key.DirectionDown -> {
-                                            focusBottomExtras()
-                                            true
-                                        }
-                                        else -> false
-                                    }
-                                },
-                            onClick = action.onClick
+                        add(
+                            GlassAction(
+                                label = if (model.localOnServer) "Sources · Ready" else "Sources",
+                                icon = Icons.Rounded.Storage,
+                                style = TvButtonStyle.Secondary,
+                                onClick = callbacks.onSources
+                            )
                         )
+                        if (model.trailerKey.isNotBlank()) {
+                            add(
+                                GlassAction(
+                                    label = if (model.trailerPreparing) "Preparing…" else "Trailer",
+                                    icon = Icons.Rounded.SmartDisplay,
+                                    style = TvButtonStyle.Secondary,
+                                    enabled = !model.trailerPreparing,
+                                    onClick = callbacks.onTrailer
+                                )
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        actions.forEachIndexed { idx, action ->
+                            val isFirst = idx == 0
+                            val isLast = idx == actions.lastIndex
+                            TvButton(
+                                text = action.label,
+                                icon = action.icon,
+                                style = action.style,
+                                enabled = action.enabled,
+                                focusRequester = if (isFirst) model.playFocus else null,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .blockDpadEdges(left = true, right = true)
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when {
+                                            isFirst && event.key == Key.DirectionUp -> {
+                                                runCatching { model.backFocus.requestFocus() }
+                                                true
+                                            }
+                                            isLast && event.key == Key.DirectionDown -> {
+                                                inSectionMode = true
+                                                runCatching { model.tabsFocus.requestFocus() }
+                                                true
+                                            }
+                                            else -> false
+                                        }
+                                    },
+                                onClick = action.onClick
+                            )
+                        }
                     }
                 }
+            }
+
+            Spacer(Modifier.height(2.dp))
+        }
+
+        // Stage 1: Compact glass sticky header when browsing sections
+        if (stage > 0.05f) {
+            val headerAlpha = ((stage - 0.2f) / 0.8f).coerceIn(0f, 1f)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(compactHeaderHeight)
+                    .graphicsLayer { alpha = headerAlpha }
+                    .background(MediaHubColors.Surface.copy(alpha = 0.86f))
+                    .padding(horizontal = padH),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = model.title,
+                    color = MediaHubColors.TextPrimary,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Black),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                if (model.localOnServer) OnServerPill(badges = model.localBadges)
+                Text(
+                    text = formatDetailPlayLabel(model.playTarget, model.route.mediaType, resolving = false),
+                    color = MediaHubColors.TextPrimary,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
 
-        // Extras neatly below
-        when {
-            model.isSeries && model.seasonEpisodes.isNotEmpty() -> {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Season ${model.selectedSeason} · Episodes",
-                        color = MediaHubColors.TextPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 6.dp)
+        // Bottom dock: Glass Section Tabs + Full-width Adaptive Section Canvas
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = dockTop)
+                .background(
+                    if (inSectionMode) MediaHubColors.Background.copy(alpha = 0.84f)
+                    else MediaHubColors.Background.copy(alpha = 0.55f)
+                )
+        ) {
+            val activeKind = sectionOrder.firstOrNull { it.tabLabel == activeTab } ?: DetailSectionKind.Details
+            DetailTabs(
+                selected = activeTab,
+                tabs = tabs,
+                activeTabFocus = model.tabsFocus,
+                onReturnToHero = {
+                    inSectionMode = false
+                    runCatching { model.playFocus.requestFocus() }
+                },
+                onEnterSection = {
+                    inSectionMode = true
+                    focusHandles[activeKind]?.requestEnter()
+                },
+                onFocusedTab = {
+                    inSectionMode = true
+                    selectedTab = it
+                },
+                onActivateTab = { tab ->
+                    selectedTab = tab
+                    inSectionMode = true
+                    val k = sectionOrder.firstOrNull { it.tabLabel == tab } ?: DetailSectionKind.Details
+                    focusHandles[k]?.requestEnter()
+                }
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                Crossfade(
+                    targetState = activeKind,
+                    animationSpec = tween(180, easing = Motion.EaseStandard),
+                    label = "glassSection"
+                ) { kind ->
+                    AdaptiveDetailSectionSlot(
+                        kind = kind,
+                        model = model,
+                        callbacks = callbacks,
+                        artDensity = artDensity,
+                        focusHandle = focusHandles[kind]!!,
+                        onNavigateUp = { runCatching { model.tabsFocus.requestFocus() } },
+                        onNavigateDown = null,
+                        onEnterSectionMode = { inSectionMode = true }
                     )
-                    LazyRow(
-                        state = model.episodesController.listState,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                                    runCatching { model.playFocus.requestFocus() }
-                                    true
-                                } else false
-                            }
-                    ) {
-                        itemsIndexed(
-                            model.seasonEpisodes,
-                            key = { idx, ep -> "fgc-ep-${ep.id}:$idx" }
-                        ) { idx, ep ->
-                            val saved = model.episodeProgress[model.selectedSeason to ep.episodeNumber]
-                            val total = saved?.totalDurationSec ?: 0.0
-                            val fraction = if (total > 0) ((saved?.currentTimeSec ?: 0.0) / total).toFloat().coerceIn(0f, 1f) else 0f
-                            val watched = total > 0 && fraction >= 0.95f
-                            EpisodeRailCard(
-                                episode = ep,
-                                imageUrl = model.vm.api.imageUrl(
-                                    ep.stillPath,
-                                    ArtworkSize.still(176.dp, artDensity)
-                                ),
-                                progressFraction = if (watched) 0f else fraction,
-                                watched = watched,
-                                width = 176.dp,
-                                focusRequester = model.episodesController.requesterFor(idx),
-                                modifier = Modifier.tvLazyRowItem(
-                                    controller = model.episodesController,
-                                    index = idx,
-                                    totalCount = model.seasonEpisodes.size,
-                                    blockDown = true,
-                                    onFocused = { callbacks.onFocusEpisode(ep) }
-                                ),
-                                onLongClick = { callbacks.onEpisodeLongClick(ep) },
-                                onClick = { callbacks.onEpisodeClick(ep) }
-                            )
-                        }
-                    }
                 }
             }
-            model.people.isNotEmpty() -> {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "Cast & Crew",
-                        color = MediaHubColors.TextPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                    LazyRow(
-                        state = model.castController.listState,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                                    runCatching { model.playFocus.requestFocus() }
-                                    true
-                                } else false
-                            }
-                    ) {
-                        itemsIndexed(
-                            model.people,
-                            key = { idx, (p, role) -> "fgc-cast-${p.personId}-$role-$idx" }
-                        ) { idx, (person, role) ->
-                            PersonCard(
-                                name = person.name,
-                                role = role,
-                                imageUrl = model.vm.api.imageUrl(
-                                    person.profilePath,
-                                    ArtworkSize.portrait(92.dp, artDensity)
-                                ),
-                                width = 92.dp,
-                                focusRequester = model.castController.requesterFor(idx),
-                                modifier = Modifier.tvLazyRowItem(
-                                    controller = model.castController,
-                                    index = idx,
-                                    totalCount = model.people.size,
-                                    blockDown = true
-                                ),
-                                onClick = { callbacks.onPersonClick(person.personId, person.name) }
-                            )
-                        }
-                    }
-                }
-            }
-            model.similar.isNotEmpty() -> {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "More Like This",
-                        color = MediaHubColors.TextPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    )
-                    LazyRow(
-                        state = model.suggestedController.listState,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                                    runCatching { model.playFocus.requestFocus() }
-                                    true
-                                } else false
-                            }
-                    ) {
-                        itemsIndexed(
-                            model.similar,
-                            key = { idx, item -> "fgc-sim-${item.mediaType}-${item.id}-$idx" }
-                        ) { idx, item ->
-                            val resolved = model.vm.hoverDetailsFor(item)
-                            SuggestedCard(
-                                item = resolved,
-                                imageUrl = model.vm.api.imageUrl(
-                                    resolved.backdropPath ?: item.backdropPath ?: item.posterPath,
-                                    ArtworkSize.backdrop(196.dp, artDensity)
-                                ),
-                                width = 196.dp,
-                                focusRequester = model.suggestedController.requesterFor(idx),
-                                modifier = Modifier.tvLazyRowItem(
-                                    controller = model.suggestedController,
-                                    index = idx,
-                                    totalCount = model.similar.size,
-                                    blockDown = true,
-                                    onFocused = { callbacks.onFocusSimilar(item) }
-                                ),
-                                onClick = { callbacks.onOpenItem(item) }
-                            )
-                        }
-                    }
-                }
-            }
-            else -> Spacer(Modifier.height(4.dp))
         }
     }
 }
 
-/* ----------------------------------------------------------- Shared Vertical Rails & Helpers */
+/* ----------------------------------------------------------- Shared Hero Helpers */
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -1021,7 +1125,8 @@ private fun DetailTopNavRow(
     localBadges: List<String>,
     backFocus: FocusRequester,
     playFocus: FocusRequester,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onHeroFocus: () -> Unit = {}
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1032,6 +1137,7 @@ private fun DetailTopNavRow(
                 .blockDpadEdges(left = true, right = true, up = true)
                 .onPreviewKeyEvent { event ->
                     if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                        onHeroFocus()
                         runCatching { playFocus.requestFocus() }
                         true
                     } else false
@@ -1087,402 +1193,5 @@ private fun DetailWordmarkOrTitle(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
-    }
-}
-
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun DetailVerticalRailItem(
-    kind: DetailRailKind,
-    layoutIndex: Int,
-    isBottom: Boolean,
-    colController: TvLazyColumnController,
-    model: DetailLayoutModel,
-    callbacks: DetailLayoutCallbacks,
-    onUp: () -> Unit,
-    onDown: () -> Unit
-) {
-    val scope = rememberCoroutineScope()
-    val artDensity = LocalDensity.current.density
-
-    fun centerSelf() {
-        colController.centerItem(
-            layoutIndex = layoutIndex,
-            isTopItem = false,
-            isBottomItem = isBottom,
-            scope = scope
-        )
-    }
-
-    when (kind) {
-        DetailRailKind.Episodes -> {
-            val totalSeasonChips = model.seasons.size + 1
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = TvDimens.ScreenPaddingH),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    LazyRow(
-                        state = model.seasonsController.listState,
-                        modifier = Modifier
-                            .weight(1f)
-                            .focusProperties {
-                                up = FocusRequester.Cancel
-                                down = FocusRequester.Cancel
-                            }
-                            .onPreviewKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                when (event.key) {
-                                    Key.DirectionUp -> {
-                                        onUp()
-                                        true
-                                    }
-                                    Key.DirectionDown -> {
-                                        if (model.seasonEpisodes.isNotEmpty()) {
-                                            model.episodesController.focusRemembered(scope, model.seasonEpisodes.size)
-                                        } else {
-                                            onDown()
-                                        }
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            },
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        itemsIndexed(model.seasons, key = { _, s -> "v-season-${s.seasonNumber}" }) { idx, season ->
-                            TvChip(
-                                text = season.name.ifBlank { "Season ${season.seasonNumber}" },
-                                selected = season.seasonNumber == model.selectedSeason,
-                                focusRequester = model.seasonsController.requesterFor(idx),
-                                modifier = Modifier.tvLazyRowItem(
-                                    controller = model.seasonsController,
-                                    index = idx,
-                                    totalCount = totalSeasonChips,
-                                    onFocused = { centerSelf() }
-                                ),
-                                onClick = { callbacks.onSelectSeason(season.seasonNumber) }
-                            )
-                        }
-                        item(key = "v-all-episodes") {
-                            TvChip(
-                                text = "All episodes ›",
-                                focusRequester = model.seasonsController.requesterFor(model.seasons.size),
-                                modifier = Modifier.tvLazyRowItem(
-                                    controller = model.seasonsController,
-                                    index = model.seasons.size,
-                                    totalCount = totalSeasonChips,
-                                    onFocused = { centerSelf() }
-                                ),
-                                onClick = callbacks.onOpenAllEpisodes
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Text(
-                        text = if (model.loadingEpisodes) "Loading…" else "${model.seasonEpisodes.size} episodes",
-                        color = MediaHubColors.TextDim,
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
-
-                if (model.seasonEpisodes.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    LazyRow(
-                        state = model.episodesController.listState,
-                        contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusProperties {
-                                up = FocusRequester.Cancel
-                                down = FocusRequester.Cancel
-                            }
-                            .onPreviewKeyEvent { event ->
-                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                                when (event.key) {
-                                    Key.DirectionUp -> {
-                                        model.seasonsController.focusRemembered(scope, totalSeasonChips)
-                                        true
-                                    }
-                                    Key.DirectionDown -> {
-                                        if (!isBottom) onDown()
-                                        true
-                                    }
-                                    else -> false
-                                }
-                            }
-                    ) {
-                        itemsIndexed(
-                            model.seasonEpisodes,
-                            key = { idx, ep -> "v-ep-${model.selectedSeason}-${ep.id}-$idx" }
-                        ) { idx, ep ->
-                            val saved = model.episodeProgress[model.selectedSeason to ep.episodeNumber]
-                            val total = saved?.totalDurationSec ?: 0.0
-                            val fraction = if (total > 0) ((saved?.currentTimeSec ?: 0.0) / total).toFloat().coerceIn(0f, 1f) else 0f
-                            val watched = total > 0 && fraction >= 0.95f
-                            EpisodeRailCard(
-                                episode = ep,
-                                imageUrl = model.vm.api.imageUrl(
-                                    ep.stillPath,
-                                    ArtworkSize.still(EpisodeCardWidth, artDensity)
-                                ),
-                                progressFraction = if (watched) 0f else fraction,
-                                watched = watched,
-                                width = EpisodeCardWidth,
-                                focusRequester = model.episodesController.requesterFor(idx),
-                                modifier = Modifier.tvLazyRowItem(
-                                    controller = model.episodesController,
-                                    index = idx,
-                                    totalCount = model.seasonEpisodes.size,
-                                    blockDown = isBottom,
-                                    onFocused = {
-                                        centerSelf()
-                                        callbacks.onFocusEpisode(ep)
-                                    }
-                                ),
-                                onLongClick = { callbacks.onEpisodeLongClick(ep) },
-                                onClick = { callbacks.onEpisodeClick(ep) }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        DetailRailKind.Cast -> {
-            val totalItems = model.people.size + 1
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Cast & Crew",
-                    color = MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = TvDimens.ScreenPaddingH)
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyRow(
-                    state = model.castController.listState,
-                    contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusProperties {
-                            up = FocusRequester.Cancel
-                            down = FocusRequester.Cancel
-                        }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            when (event.key) {
-                                Key.DirectionUp -> { onUp(); true }
-                                Key.DirectionDown -> { if (!isBottom) onDown(); true }
-                                else -> false
-                            }
-                        }
-                ) {
-                    itemsIndexed(
-                        model.people,
-                        key = { idx, (p, role) -> "v-cast-${p.personId}-$role-$idx" }
-                    ) { idx, (person, role) ->
-                        PersonCard(
-                            name = person.name,
-                            role = role,
-                            imageUrl = model.vm.api.imageUrl(
-                                person.profilePath,
-                                ArtworkSize.portrait(PersonCardWidth, artDensity)
-                            ),
-                            width = PersonCardWidth,
-                            focusRequester = model.castController.requesterFor(idx),
-                            modifier = Modifier.tvLazyRowItem(
-                                controller = model.castController,
-                                index = idx,
-                                totalCount = totalItems,
-                                blockDown = isBottom,
-                                onFocused = { centerSelf() }
-                            ),
-                            onClick = { callbacks.onPersonClick(person.personId, person.name) }
-                        )
-                    }
-                    item(key = "v-see-all-credits") {
-                        SeeAllCreditsCard(
-                            total = model.totalCredits,
-                            width = PersonCardWidth,
-                            focusRequester = model.castController.requesterFor(model.people.size),
-                            modifier = Modifier.tvLazyRowItem(
-                                controller = model.castController,
-                                index = model.people.size,
-                                totalCount = totalItems,
-                                blockDown = isBottom,
-                                onFocused = { centerSelf() }
-                            ),
-                            onClick = callbacks.onSeeAllCredits
-                        )
-                    }
-                }
-            }
-        }
-
-        DetailRailKind.Similar -> {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "More like this",
-                    color = MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = TvDimens.ScreenPaddingH)
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyRow(
-                    state = model.suggestedController.listState,
-                    contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusProperties {
-                            up = FocusRequester.Cancel
-                            down = FocusRequester.Cancel
-                        }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            when (event.key) {
-                                Key.DirectionUp -> { onUp(); true }
-                                Key.DirectionDown -> { if (!isBottom) onDown(); true }
-                                else -> false
-                            }
-                        }
-                ) {
-                    itemsIndexed(
-                        model.similar,
-                        key = { idx, item -> "v-sim-${item.mediaType}-${item.id}-$idx" }
-                    ) { idx, item ->
-                        val resolved = model.vm.hoverDetailsFor(item)
-                        val backdrop = resolved.backdropPath ?: item.backdropPath ?: item.posterPath
-                        SuggestedCard(
-                            item = resolved,
-                            imageUrl = model.vm.api.imageUrl(
-                                backdrop,
-                                ArtworkSize.backdrop(SuggestedCardWidth, artDensity)
-                            ),
-                            width = SuggestedCardWidth,
-                            focusRequester = model.suggestedController.requesterFor(idx),
-                            modifier = Modifier.tvLazyRowItem(
-                                controller = model.suggestedController,
-                                index = idx,
-                                totalCount = model.similar.size,
-                                blockDown = isBottom,
-                                onFocused = {
-                                    centerSelf()
-                                    callbacks.onFocusSimilar(item)
-                                }
-                            ),
-                            onClick = { callbacks.onOpenItem(item) }
-                        )
-                    }
-                }
-            }
-        }
-
-        DetailRailKind.Collection -> {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = model.collectionName.ifBlank { "Collection" },
-                    color = MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = TvDimens.ScreenPaddingH)
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyRow(
-                    state = model.collectionController.listState,
-                    contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusProperties {
-                            up = FocusRequester.Cancel
-                            down = FocusRequester.Cancel
-                        }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            when (event.key) {
-                                Key.DirectionUp -> { onUp(); true }
-                                Key.DirectionDown -> { if (!isBottom) onDown(); true }
-                                else -> false
-                            }
-                        }
-                ) {
-                    itemsIndexed(
-                        model.collectionParts,
-                        key = { idx, item -> "v-col-${item.mediaType}-${item.id}-$idx" }
-                    ) { idx, item ->
-                        PosterCard(
-                            item = item,
-                            imageUrl = model.vm.api.imageUrl(item.posterPath, "w500"),
-                            width = CollectionCardWidth,
-                            page = CoverPage.Title,
-                            focusRequester = model.collectionController.requesterFor(idx),
-                            modifier = Modifier.tvLazyRowItem(
-                                controller = model.collectionController,
-                                index = idx,
-                                totalCount = model.collectionParts.size,
-                                blockDown = isBottom,
-                                onFocused = { centerSelf() }
-                            ),
-                            onClick = { callbacks.onOpenItem(item) }
-                        )
-                    }
-                }
-            }
-        }
-
-        DetailRailKind.Studios -> {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = "Studios & Networks",
-                    color = MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.titleLarge,
-                    modifier = Modifier.padding(horizontal = TvDimens.ScreenPaddingH)
-                )
-                Spacer(Modifier.height(10.dp))
-                LazyRow(
-                    state = model.studiosController.listState,
-                    contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusProperties {
-                            up = FocusRequester.Cancel
-                            down = FocusRequester.Cancel
-                        }
-                        .onPreviewKeyEvent { event ->
-                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            when (event.key) {
-                                Key.DirectionUp -> { onUp(); true }
-                                Key.DirectionDown -> { if (!isBottom) onDown(); true }
-                                else -> false
-                            }
-                        }
-                ) {
-                    itemsIndexed(
-                        model.studios,
-                        key = { idx, st -> "v-st-${st.kind}-${st.id}-$idx" }
-                    ) { idx, studio ->
-                        CompactStudioCard(
-                            studio = studio,
-                            imageUrl = model.vm.api.imageUrl(studio.logoPath, "w300"),
-                            focusRequester = model.studiosController.requesterFor(idx),
-                            modifier = Modifier.tvLazyRowItem(
-                                controller = model.studiosController,
-                                index = idx,
-                                totalCount = model.studios.size,
-                                blockDown = isBottom,
-                                onFocused = { centerSelf() }
-                            ),
-                            onClick = { callbacks.onOpenStudio(studio) }
-                        )
-                    }
-                }
-            }
-        }
     }
 }

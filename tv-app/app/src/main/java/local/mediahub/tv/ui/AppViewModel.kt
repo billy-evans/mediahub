@@ -427,6 +427,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var openSettingsTick by mutableIntStateOf(0)
         private set
+    var closeSettingsTick by mutableIntStateOf(0)
+        private set
+    var pendingDetailTab by mutableStateOf<String?>(null)
+        private set
+
+    fun consumePendingDetailTab(): String? {
+        val tab = pendingDetailTab ?: return null
+        pendingDetailTab = null
+        return tab
+    }
     var onRestartRequested: (() -> Unit)? = null
 
     private var cachedDeviceId: String = ""
@@ -1381,13 +1391,153 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val target = (str("tab") ?: str("screen") ?: str("target") ?: str("route") ?: "home")
                     .lowercase()
                     .trim()
+                val detailTab = str("detailTab")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
                 showWelcome = false
                 showProfileGate = false
+                if (target != "settings") {
+                    closeSettingsTick++
+                }
                 when (target) {
                     "settings" -> openSettingsTick++
                     "profiles", "profile", "profilegate" -> openProfileGate()
                     "mylist" -> selectTab("list")
                     "home", "search", "browse", "list", "downloads", "party" -> selectTab(target)
+                    "sampledetail", "sample_detail", "sample-detail" -> {
+                        viewModelScope.launch {
+                            val explicitId = intVal("tmdbId") ?: 0
+                            val explicitType = if (str("mediaType") == "tv") "tv" else "movie"
+                            val route = if (explicitId > 0) {
+                                Route.Detail(
+                                    mediaType = explicitType,
+                                    tmdbId = explicitId,
+                                    title = str("title").orEmpty(),
+                                    posterPath = str("posterPath"),
+                                    backdropPath = str("backdropPath"),
+                                    season = (intVal("season") ?: 1).coerceAtLeast(1),
+                                    episode = (intVal("episode") ?: 1).coerceAtLeast(1)
+                                )
+                            } else {
+                                val item = pickSampleMediaItem(preferTv = detailTab == "episodes")
+                                if (item != null) {
+                                    val tid = item.tmdbId.takeIf { it > 0 } ?: item.id
+                                    Route.Detail(
+                                        mediaType = item.mediaType,
+                                        tmdbId = tid,
+                                        title = item.resolvedTitle,
+                                        posterPath = item.posterPath,
+                                        backdropPath = item.backdropPath,
+                                        logoPath = item.logoPath,
+                                        season = item.seasonNumber.takeIf { it > 0 } ?: 1,
+                                        episode = item.episodeNumber.takeIf { it > 0 } ?: 1
+                                    )
+                                } else {
+                                    null
+                                }
+                            }
+                            if (route != null) {
+                                pendingDetailTab = detailTab
+                                popToRoot()
+                                push(route)
+                            } else {
+                                toasts.info("No sample title available yet")
+                            }
+                        }
+                    }
+
+                    "sampleseasonepisodes", "sample_season_episodes", "sample-season-episodes" -> {
+                        viewModelScope.launch {
+                            val item = pickSampleMediaItem(preferTv = true)
+                            if (item != null) {
+                                val tid = item.tmdbId.takeIf { it > 0 } ?: item.id
+                                val season = item.seasonNumber.takeIf { it > 0 } ?: 1
+                                popToRoot()
+                                push(
+                                    Route.SeasonEpisodes(
+                                        tmdbId = tid,
+                                        title = item.resolvedTitle,
+                                        season = season,
+                                        posterPath = item.posterPath
+                                    )
+                                )
+                            } else {
+                                toasts.info("No sample series available yet")
+                            }
+                        }
+                    }
+
+                    "samplefullcredits", "sample_full_credits", "sample-full-credits" -> {
+                        viewModelScope.launch {
+                            val item = pickSampleMediaItem(preferTv = false)
+                            if (item != null) {
+                                val tid = item.tmdbId.takeIf { it > 0 } ?: item.id
+                                popToRoot()
+                                push(
+                                    Route.FullCredits(
+                                        mediaType = item.mediaType,
+                                        tmdbId = tid,
+                                        title = item.resolvedTitle,
+                                        posterPath = item.posterPath
+                                    )
+                                )
+                            } else {
+                                toasts.info("No sample title available yet")
+                            }
+                        }
+                    }
+
+                    "sampleperson", "sample_person", "sample-person" -> {
+                        viewModelScope.launch {
+                            val person = runCatching { hub.peoplePopular(1).results.firstOrNull() }.getOrNull()
+                            if (person != null && person.id > 0) {
+                                popToRoot()
+                                push(Route.Person(personId = person.id, name = person.name))
+                            } else {
+                                toasts.info("No popular person available yet")
+                            }
+                        }
+                    }
+
+                    "samplestudio", "sample_studio", "sample-studio" -> {
+                        viewModelScope.launch {
+                            val studio = runCatching { hub.studiosPopular(1).results.firstOrNull() }.getOrNull()
+                            if (studio != null && studio.id > 0) {
+                                popToRoot()
+                                push(
+                                    Route.Studio(
+                                        studioId = studio.id,
+                                        name = studio.name,
+                                        kind = studio.kind.ifBlank { "company" }
+                                    )
+                                )
+                            } else {
+                                toasts.info("No popular studio available yet")
+                            }
+                        }
+                    }
+
+                    "samplesources", "sample_sources", "sample-sources" -> {
+                        viewModelScope.launch {
+                            val item = pickSampleMediaItem(preferTv = false)
+                            if (item != null) {
+                                val tid = item.tmdbId.takeIf { it > 0 } ?: item.id
+                                popToRoot()
+                                push(
+                                    Route.Sources(
+                                        mediaType = item.mediaType,
+                                        tmdbId = tid,
+                                        title = item.resolvedTitle,
+                                        season = item.seasonNumber.takeIf { it > 0 } ?: 1,
+                                        episode = item.episodeNumber.takeIf { it > 0 } ?: 1,
+                                        posterPath = item.posterPath,
+                                        backdropPath = item.backdropPath
+                                    )
+                                )
+                            } else {
+                                toasts.info("No sample title available yet")
+                            }
+                        }
+                    }
+
                     else -> selectTab("home")
                 }
             }
@@ -1440,6 +1590,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val season = (intVal("season") ?: 1).coerceAtLeast(1)
                     val episode = (intVal("episode") ?: 1).coerceAtLeast(1)
                     showWelcome = false
+                    showProfileGate = false
+                    closeSettingsTick++
+                    pendingDetailTab = null
                     push(
                         Route.Detail(
                             mediaType = mediaType,
@@ -1477,6 +1630,46 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 controlClient.sendHeartbeatNow()
             }
         }
+    }
+
+    private suspend fun pickSampleMediaItem(preferTv: Boolean): MediaItemDto? {
+        val pool = buildList {
+            homeRows.forEach { addAll(it.items) }
+            trendingItems?.let { addAll(it) }
+        }.filter { it.tmdbId > 0 || it.id > 0 }
+
+        val localMatch = if (preferTv) {
+            pool.firstOrNull { it.mediaType == "tv" && (it.backdropPath != null || it.posterPath != null) }
+                ?: pool.firstOrNull { it.mediaType == "tv" }
+        } else {
+            pool.firstOrNull { it.backdropPath != null && it.posterPath != null }
+                ?: pool.firstOrNull { it.posterPath != null || it.backdropPath != null }
+                ?: pool.firstOrNull()
+        }
+        if (localMatch != null) return localMatch
+
+        val trending = runCatching { trendingOrForYou() }.getOrDefault(emptyList())
+        val trendingMatch = if (preferTv) {
+            trending.firstOrNull { it.mediaType == "tv" }
+        } else {
+            trending.firstOrNull { it.backdropPath != null && it.posterPath != null }
+                ?: trending.firstOrNull()
+        }
+        if (trendingMatch != null) return trendingMatch
+
+        val type = if (preferTv) "tv" else "movie"
+        val minVotes = if (preferTv) "200" else "500"
+        return runCatching {
+            hub.catalog(
+                type = type,
+                sortBy = "popularity.desc",
+                minVotes = minVotes,
+                genre = "",
+                decade = "",
+                page = 1,
+                limit = 5
+            ).results.firstOrNull { it.posterPath != null || it.backdropPath != null }
+        }.getOrNull()
     }
 
     /** Opens the player directly on a downloaded file without searching indexers. */

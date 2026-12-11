@@ -64,6 +64,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import local.mediahub.tv.core.MediaItemDto
+import local.mediahub.tv.core.TvDesignMetricsDto
 import local.mediahub.tv.ui.components.CatalogGrid
 import local.mediahub.tv.ui.components.CinemaPanel
 import local.mediahub.tv.ui.components.CountPill
@@ -80,6 +81,7 @@ import local.mediahub.tv.ui.components.TvMaturityTag
 import local.mediahub.tv.ui.components.animatedBorder
 import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.clipToShape
+import local.mediahub.tv.ui.components.currentDesignMetrics
 import local.mediahub.tv.ui.components.gridMetrics
 import local.mediahub.tv.ui.components.rememberArtworkRequest
 import local.mediahub.tv.ui.components.rememberTvLazyColumnController
@@ -113,6 +115,9 @@ internal fun AdaptiveCatalogContent(
     onNavigateUp: (() -> Unit)? = null,
     resetKey: Any? = null
 ) {
+    val screenKey = if (page == CoverPage.MyList) "myListLayout" else "browseLayout"
+    val metrics = currentDesignMetrics(screenKey)
+
     if (loading && items.isEmpty()) {
         CatalogGrid(
             items = emptyList(),
@@ -122,6 +127,7 @@ internal fun AdaptiveCatalogContent(
             modifier = modifier,
             loading = true,
             page = page,
+            previewPanelRatio = metrics.safePreviewPanelRatio,
             onNavigateUp = onNavigateUp
         )
         return
@@ -140,6 +146,7 @@ internal fun AdaptiveCatalogContent(
             onNearEnd = onNearEnd,
             onNavigateUp = onNavigateUp,
             resetKey = resetKey,
+            metrics = metrics,
             modifier = modifier
         )
         "split-sidebar-grid" -> SplitSidebarCatalogGrid(
@@ -157,6 +164,7 @@ internal fun AdaptiveCatalogContent(
             onNearEnd = onNearEnd,
             onNavigateUp = onNavigateUp,
             resetKey = resetKey,
+            metrics = metrics,
             modifier = modifier
         )
         "compact-list" -> CompactListCatalogLayout(
@@ -172,6 +180,7 @@ internal fun AdaptiveCatalogContent(
             onNearEnd = onNearEnd,
             onNavigateUp = onNavigateUp,
             resetKey = resetKey,
+            metrics = metrics,
             modifier = modifier
         )
         "editorial-rows" -> EditorialRowsCatalogLayout(
@@ -186,6 +195,7 @@ internal fun AdaptiveCatalogContent(
             focusTick = focusTick,
             onNearEnd = onNearEnd,
             onNavigateUp = onNavigateUp,
+            metrics = metrics,
             modifier = modifier
         )
         else -> CatalogGrid(
@@ -204,7 +214,9 @@ internal fun AdaptiveCatalogContent(
             focusTick = focusTick,
             onNearEnd = onNearEnd,
             onNavigateUp = onNavigateUp,
-            resetKey = resetKey
+            resetKey = resetKey,
+            minColumns = metrics.safeGridColumns.takeIf { it > 0 } ?: 5,
+            previewPanelRatio = metrics.safePreviewPanelRatio
         )
     }
 }
@@ -225,13 +237,17 @@ private fun LandscapeCatalogGrid(
     onNearEnd: (() -> Unit)?,
     onNavigateUp: (() -> Unit)?,
     resetKey: Any?,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
     val gridState = rememberLazyGridState()
     val controller = rememberTvLazyGridController(gridState)
     val scope = rememberCoroutineScope()
-    val cols = 3
+    val cols = metrics.safeGridColumns.takeIf { it > 0 } ?: 3
     val lastRow = ((items.size - 1).coerceAtLeast(0)) / cols
+    val gap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
 
     LaunchedEffect(resetKey) {
         if (items.isNotEmpty()) {
@@ -254,13 +270,13 @@ private fun LandscapeCatalogGrid(
         columns = GridCells.Fixed(cols),
         state = gridState,
         contentPadding = PaddingValues(
-            start = TvDimens.ScreenPaddingH,
-            end = TvDimens.ScreenPaddingH,
+            start = screenPadH,
+            end = screenPadH,
             top = 12.dp,
             bottom = 48.dp
         ),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(gap),
+        verticalArrangement = Arrangement.spacedBy(gap),
         modifier = modifier.fillMaxSize()
     ) {
         gridItemsIndexed(
@@ -281,7 +297,7 @@ private fun LandscapeCatalogGrid(
                 animationSpec = tween(Motion.FastMs),
                 label = "landCardRing"
             )
-            val shape = RoundedCornerShape(TvDimens.Radius)
+            val shape = RoundedCornerShape(cornerRadius)
 
             Box(
                 modifier = Modifier
@@ -297,7 +313,7 @@ private fun LandscapeCatalogGrid(
                     }
                     .clipToShape(shape)
                     .background(MediaHubColors.Elevated)
-                    .animatedBorder(if (focused) 2.dp else 1.dp, ringColor, TvDimens.Radius)
+                    .animatedBorder(if (focused) 2.dp else 1.dp, ringColor, cornerRadius)
                     .blockDpadEdges(
                         left = col == 0,
                         right = col == cols - 1 || index >= items.lastIndex,
@@ -404,14 +420,20 @@ private fun LandscapeCatalogGrid(
                             Text(
                                 text = item.year,
                                 color = MediaHubColors.TextMuted,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (item.voteAverage > 0.0) {
                             Text(
                                 text = "★ ${String.format("%.1f", item.voteAverage)}",
                                 color = MediaHubColors.Success,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold)
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -440,6 +462,7 @@ private fun SplitSidebarCatalogGrid(
     onNearEnd: (() -> Unit)?,
     onNavigateUp: (() -> Unit)?,
     resetKey: Any?,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
     val gridState = rememberLazyGridState()
@@ -448,6 +471,11 @@ private fun SplitSidebarCatalogGrid(
     var focusedItem by remember(resetKey, items.firstOrNull()?.id) {
         mutableStateOf(items.firstOrNull())
     }
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(6.dp)
+    val sidebarWeight = metrics.safePreviewPanelRatio.coerceIn(0.22f, 0.52f)
+    val gridWeight = (1f - sidebarWeight).coerceAtLeast(0.35f)
+    val gap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
 
     LaunchedEffect(resetKey) {
         if (items.isNotEmpty()) {
@@ -474,18 +502,18 @@ private fun SplitSidebarCatalogGrid(
         modifier = modifier
             .fillMaxSize()
             .padding(
-                start = TvDimens.ScreenPaddingH,
-                end = TvDimens.ScreenPaddingH,
+                start = screenPadH,
+                end = screenPadH,
                 top = 8.dp,
                 bottom = 18.dp
             ),
         horizontalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // Left 30% persistent preview/inspector sidebar (non-focusable)
+        // Left persistent preview/inspector sidebar (non-focusable)
         CinemaPanel(
-            cornerRadius = TvDimens.RadiusLarge,
+            cornerRadius = cornerRadius,
             modifier = Modifier
-                .weight(0.30f)
+                .weight(sidebarWeight)
                 .fillMaxHeight()
         ) {
             if (shown != null) {
@@ -534,13 +562,23 @@ private fun SplitSidebarCatalogGrid(
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (shown.year.isNotBlank()) {
-                                Text(shown.year, color = MediaHubColors.TextMuted, style = MaterialTheme.typography.labelLarge)
+                                Text(
+                                    shown.year,
+                                    color = MediaHubColors.TextMuted,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             if (shown.voteAverage > 0.0) {
                                 Text(
                                     "★ ${String.format("%.1f", shown.voteAverage)}",
                                     color = MediaHubColors.Success,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                             if (shown.contentRating.isNotBlank()) TvMaturityTag(shown.contentRating)
@@ -556,6 +594,7 @@ private fun SplitSidebarCatalogGrid(
                                 color = MediaHubColors.TextDim,
                                 style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -573,27 +612,28 @@ private fun SplitSidebarCatalogGrid(
             }
         }
 
-        // Right 70% crisp poster grid (strict left/right edges)
+        // Right crisp poster grid (strict left/right edges)
         BoxWithConstraints(
             modifier = Modifier
-                .weight(0.70f)
+                .weight(gridWeight)
                 .fillMaxHeight()
         ) {
-            val metrics = gridMetrics(
+            val gm = gridMetrics(
                 availableWidth = maxWidth,
                 availableHeight = maxHeight,
                 horizontalPadding = 8.dp,
-                minColumns = 4
+                minColumns = metrics.safeGridColumns.takeIf { it > 0 } ?: 4
             )
-            val cols = metrics.columns
+            val cols = gm.columns
+            val cardWidth = (gm.cardWidth * metrics.safeCardScale).coerceIn(72.dp, 200.dp)
             val lastRow = ((items.size - 1).coerceAtLeast(0)) / cols
 
             LazyVerticalGrid(
                 columns = GridCells.Fixed(cols),
                 state = gridState,
                 contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
-                horizontalArrangement = Arrangement.spacedBy(metrics.horizontalGap),
-                verticalArrangement = Arrangement.spacedBy(metrics.rowGap),
+                horizontalArrangement = Arrangement.spacedBy(gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
                 modifier = Modifier.fillMaxSize()
             ) {
                 gridItemsIndexed(
@@ -605,7 +645,7 @@ private fun SplitSidebarCatalogGrid(
                     PosterCard(
                         item = item,
                         imageUrl = imageUrlFor(item),
-                        width = metrics.cardWidth,
+                        width = cardWidth,
                         downloaded = "${item.mediaType}:${item.tmdbId.takeIf { it > 0 } ?: item.id}" in downloadedIds,
                         page = page,
                         focusRequester = controller.requesterFor(index),
@@ -678,11 +718,15 @@ private fun CompactListCatalogLayout(
     onNearEnd: (() -> Unit)?,
     onNavigateUp: (() -> Unit)?,
     resetKey: Any?,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
     val controller = rememberTvLazyColumnController(listState)
     val scope = rememberCoroutineScope()
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val rowGap = (metrics.safeCardGap * 0.65f).dp.coerceAtLeast(4.dp)
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
 
     LaunchedEffect(resetKey) {
         if (items.isNotEmpty()) {
@@ -705,12 +749,12 @@ private fun CompactListCatalogLayout(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            start = TvDimens.ScreenPaddingH,
-            end = TvDimens.ScreenPaddingH,
+            start = screenPadH,
+            end = screenPadH,
             top = 8.dp,
             bottom = 48.dp
         ),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(rowGap)
     ) {
         itemsIndexed(
             items,
@@ -719,7 +763,7 @@ private fun CompactListCatalogLayout(
             val item = resolveItem?.invoke(raw) ?: raw
             val isDownloaded = "${raw.mediaType}:${raw.tmdbId.takeIf { it > 0 } ?: raw.id}" in downloadedIds
             var focused by remember { mutableStateOf(false) }
-            val shape = RoundedCornerShape(TvDimens.Radius)
+            val shape = RoundedCornerShape(cornerRadius)
 
             Row(
                 modifier = Modifier
@@ -796,14 +840,20 @@ private fun CompactListCatalogLayout(
                             Text(
                                 text = item.year,
                                 color = if (focused) MediaHubColors.Background.copy(alpha = 0.72f) else MediaHubColors.TextMuted,
-                                style = MaterialTheme.typography.labelMedium
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         if (item.voteAverage > 0.0) {
                             Text(
                                 text = "★ ${String.format("%.1f", item.voteAverage)}",
                                 color = if (focused) MediaHubColors.Background else MediaHubColors.Success,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -859,8 +909,14 @@ private fun EditorialRowsCatalogLayout(
     focusTick: Int,
     onNearEnd: (() -> Unit)?,
     onNavigateUp: (() -> Unit)?,
+    metrics: TvDesignMetricsDto,
     modifier: Modifier = Modifier
 ) {
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val sectionGap = metrics.safeSectionSpacing.dp.coerceAtLeast(6.dp)
+    val cardGap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
+    val cardWidth = (112f * metrics.safeCardScale).dp.coerceIn(76.dp, 180.dp)
+
     val rails = remember(items, page) {
         val out = mutableListOf<EditorialCatalogRail>()
         val topRated = items.filter { it.voteAverage >= 7.5 }.take(20)
@@ -905,7 +961,7 @@ private fun EditorialRowsCatalogLayout(
         state = colState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(top = 8.dp, bottom = 44.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(sectionGap)
     ) {
         itemsIndexed(rails, key = { idx, r -> "ed-${r.id}:$idx" }) { rowIndex, rail ->
             val rowCtrl = rowControllers[rowIndex]
@@ -913,22 +969,25 @@ private fun EditorialRowsCatalogLayout(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TvDimens.ScreenPaddingH),
+                        .padding(horizontal = screenPadH),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = rail.title,
                         color = MediaHubColors.TextPrimary,
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     CountPill(text = "${rail.items.size}")
                 }
                 Spacer(Modifier.height(8.dp))
                 LazyRow(
                     state = rowCtrl.listState,
-                    contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = screenPadH),
+                    horizontalArrangement = Arrangement.spacedBy(cardGap),
                     modifier = Modifier
                         .fillMaxWidth()
                         .onPreviewKeyEvent { event ->
@@ -965,7 +1024,7 @@ private fun EditorialRowsCatalogLayout(
                         PosterCard(
                             item = item,
                             imageUrl = imageUrlFor(item),
-                            width = 112.dp,
+                            width = cardWidth,
                             downloaded = "${item.mediaType}:${item.tmdbId.takeIf { it > 0 } ?: item.id}" in downloadedIds,
                             page = page,
                             focusRequester = rowCtrl.requesterFor(itemIdx),
@@ -1010,6 +1069,9 @@ private fun CatalogBadge(
             fontSize = 9.sp,
             letterSpacing = 0.5.sp
         ),
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(4.dp))
             .background(bg)

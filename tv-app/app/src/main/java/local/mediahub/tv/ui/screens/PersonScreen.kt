@@ -57,6 +57,7 @@ import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.PosterCard
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
@@ -119,14 +120,22 @@ fun PersonScreen(
     val jumpRequesters = remember(sections.size) { List(sections.size.coerceAtLeast(1)) { FocusRequester() } }
     var lastJumpIndex by remember { mutableIntStateOf(0) }
     val jumpMenuFocus = jumpRequesters.first()
+    val layoutId = LocalTvDesignConfig.current.personLayout
+    var downFromBackAction by remember(layoutId) {
+        mutableStateOf<() -> Unit>({
+            if (sections.isNotEmpty()) {
+                runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, sections.lastIndex)].requestFocus() }
+            }
+        })
+    }
     // The page must own the remote when it opens (see StudioScreen).
     val backFocus = remember { FocusRequester() }
-    if (!loading && error == null && sections.isNotEmpty()) {
-        RequestFocusOnAppear(jumpMenuFocus)
-    } else {
+    if (loading || error != null || sections.isEmpty()) {
         // Loading, empty or failed: the header's Back button holds the remote
         // so the D-pad is never dead on this page.
         RequestFocusOnAppear(backFocus, "person-back")
+    } else if (layoutId == "person-classic" || layoutId.isBlank()) {
+        RequestFocusOnAppear(jumpMenuFocus)
     }
 
     // Item number of each group's heading & first title in LazyVerticalGrid layout indices.
@@ -168,6 +177,18 @@ fun PersonScreen(
 
     androidx.compose.runtime.CompositionLocalProvider(LocalRowFocusMemory provides rowMemory) {
     ScreenAtmosphere {
+    if (layoutId == "person-hero-rails" && !loading && error == null && sections.isNotEmpty() && data != null) {
+        PersonAdaptiveBody(
+            layoutId = layoutId,
+            data = data,
+            fallbackName = route.name,
+            imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
+            backFocus = backFocus,
+            onBindDownFromBack = { downFromBackAction = it },
+            onClose = onClose,
+            onOpenTitle = onOpenTitle
+        )
+    } else {
     Column(modifier = Modifier.fillMaxSize()) {
         PersonHeader(
             name = data?.name ?: route.name,
@@ -178,11 +199,7 @@ fun PersonScreen(
             counts = data?.counts?.let { "${it.available} of ${it.total} in your library" }.orEmpty(),
             backFocus = backFocus,
             hasContent = sections.isNotEmpty(),
-            onNavigateDown = {
-                if (sections.isNotEmpty()) {
-                    runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, sections.lastIndex)].requestFocus() }
-                }
-            },
+            onNavigateDown = { downFromBackAction() },
             onClose = onClose
         )
 
@@ -192,6 +209,16 @@ fun PersonScreen(
             loading -> LoadingState("Loading their work…")
             error != null -> ErrorState(error.orEmpty(), onRetry = { retryTick++ })
             sections.isEmpty() -> EmptyState("No credits", "TMDB has nothing recorded for them.")
+            layoutId != "person-classic" && layoutId.isNotBlank() && data != null -> PersonAdaptiveBody(
+                layoutId = layoutId,
+                data = data,
+                fallbackName = route.name,
+                imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
+                backFocus = backFocus,
+                onBindDownFromBack = { downFromBackAction = it },
+                onClose = onClose,
+                onOpenTitle = onOpenTitle
+            )
             else -> Row(modifier = Modifier.fillMaxSize()) {
                 Column(
                     modifier = Modifier
@@ -254,13 +281,17 @@ fun PersonScreen(
                                 color = if (focused) MediaHubColors.Background else MediaHubColors.TextPrimary,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = section.count.toString(),
                                 color = if (focused) MediaHubColors.Background else MediaHubColors.TextDim,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -421,6 +452,7 @@ fun PersonScreen(
     }
     }
     }
+    }
 }
 
 @Composable
@@ -507,7 +539,7 @@ private fun PersonHeader(
 }
 
 /** The filmography's credit in the shape the poster tiles want. */
-private fun FilmographyTitleDto.asItem() = MediaItemDto(
+internal fun FilmographyTitleDto.asItem() = MediaItemDto(
     id = id,
     tmdbId = id,
     mediaType = mediaType,

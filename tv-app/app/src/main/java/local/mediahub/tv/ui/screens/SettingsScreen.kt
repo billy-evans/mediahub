@@ -55,6 +55,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
@@ -63,6 +64,7 @@ import local.mediahub.tv.ui.IntroTracks
 import local.mediahub.tv.ui.components.CinemaPanel
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.TvVerticalScrollController
@@ -129,6 +131,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
     val scrollController = rememberTvVerticalScrollController(scrollState)
     var focusInSubtitles by remember { mutableStateOf(true) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val layoutId = LocalTvDesignConfig.current.settingsLayout
 
     LaunchedEffect(editingServer) {
         if (editingServer) {
@@ -144,7 +147,9 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
 
     // Landing on Settings should show the settings, not a keyboard: focus the
     // first choice row, and only open the IME when OK is pressed on the field.
-    RequestFocusOnAppear(firstChipFocus)
+    if (layoutId == "settings-classic" || layoutId.isBlank()) {
+        RequestFocusOnAppear(firstChipFocus)
+    }
 
     fun persistPrefs(next: SubPrefsDto) {
         prefs = next
@@ -162,6 +167,79 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
 
     androidx.compose.runtime.CompositionLocalProvider(LocalRowFocusMemory provides rowMemory) {
     ScreenAtmosphere {
+        if (layoutId != "settings-classic" && layoutId.isNotBlank()) {
+            val activeProfileName = remember(vm.profiles) {
+                val activeId = vm.profiles?.activeProfileId ?: vm.me?.user?.activeProfileId ?: 0
+                vm.profiles?.profiles?.firstOrNull { it.id == activeId }?.name.orEmpty()
+            }
+            SettingsAdaptiveBody(
+                layoutId = layoutId,
+                model = SettingsUiModel(
+                    url = url,
+                    message = message,
+                    busy = busy,
+                    prefs = prefs,
+                    savingPrefs = savingPrefs,
+                    editingServer = editingServer,
+                    introOn = introOn,
+                    introId = introId,
+                    tracksStatus = tracksStatus,
+                    trackNames = trackNames,
+                    pinnedTrack = pinnedTrack,
+                    lastPlayed = lastPlayed,
+                    deviceName = vm.deviceName,
+                    activeProfileName = activeProfileName
+                ),
+                callbacks = SettingsUiCallbacks(
+                    onUrlChange = { url = it },
+                    onSetEditingServer = { editingServer = it },
+                    onSaveServer = {
+                        busy = true
+                        scope.launch {
+                            val err = vm.updateServerUrl(url)
+                            busy = false
+                            if (err == null) {
+                                message = "Saved. Signing you out so the new server can be used."
+                                vm.signOut()
+                            } else {
+                                message = err
+                            }
+                        }
+                    },
+                    onPersistPrefs = { persistPrefs(it) },
+                    onToggleIntro = { enabled ->
+                        introOn = enabled
+                        vm.setIntroEnabled(enabled)
+                    },
+                    onChooseIntro = { id ->
+                        introId = id
+                        vm.chooseIntro(id)
+                    },
+                    onPreviewIntro = {
+                        onClose()
+                        vm.previewIntro()
+                    },
+                    onRefreshTracks = {
+                        scope.launch {
+                            tracksStatus = "Refreshing…"
+                            IntroTracks.forget(context)
+                            val resolved = IntroTracks.resolve(context, vm.hub)
+                            tracksStatus = if (resolved != null) {
+                                "Ready: ${resolved.name.substringAfterLast('/')}"
+                            } else {
+                                "No tracks on the server, so the built-in sting will play."
+                            }
+                            loadTrackListing()
+                        }
+                    },
+                    onManageProfiles = {
+                        vm.openProfileGate()
+                        onClose()
+                    },
+                    onClose = onClose
+                )
+            )
+        } else {
         Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -617,12 +695,13 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
             }
         }
         }
+        }
     }
     }
 }
 
 @Composable
-private fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
+internal fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -658,7 +737,7 @@ private fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
 }
 
 @Composable
-private fun SubtitleLivePreview(prefs: SubPrefsDto) {
+internal fun SubtitleLivePreview(prefs: SubPrefsDto) {
     val textColor = remember(prefs.color) {
         runCatching { Color(android.graphics.Color.parseColor(prefs.color)) }.getOrDefault(Color.White)
     }
@@ -728,7 +807,7 @@ private fun SubtitleLivePreview(prefs: SubPrefsDto) {
 
 /** A row of single-choice chips; one D-pad step moves between options. */
 @Composable
-private fun ChoiceRow(
+internal fun ChoiceRow(
     rowId: String,
     label: String,
     options: List<Pair<String, String>>,
@@ -760,6 +839,9 @@ private fun ChoiceRow(
             text = label,
             color = MediaHubColors.TextMuted,
             style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.width(120.dp)
         )
         options.forEachIndexed { index, (value, text) ->
@@ -787,7 +869,7 @@ private fun ChoiceRow(
 }
 
 @Composable
-private fun SettingChip(
+internal fun SettingChip(
     text: String,
     active: Boolean,
     modifier: Modifier = Modifier,
@@ -838,7 +920,10 @@ private fun SettingChip(
             },
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Normal
-            )
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }

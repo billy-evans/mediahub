@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.WelcomePolicy
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.MediaHubBrandMark
 import local.mediahub.tv.ui.components.ProfileCard
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
@@ -73,8 +74,9 @@ fun WelcomeScreen(vm: AppViewModel) {
     // the way back the profile row has to claim it again — otherwise the first
     // D-pad press is spent just putting focus somewhere in the welcome screen.
     var focusTick by remember { mutableStateOf(0) }
+    val layoutId = LocalTvDesignConfig.current.profilesLayout
 
-    if (profiles.isNotEmpty()) {
+    if (profiles.isNotEmpty() && (layoutId == "profiles-classic" || layoutId.isBlank())) {
         RequestFocusOnAppear(focuses[activeIndex], key = profiles.size to focusTick)
     }
 
@@ -95,6 +97,35 @@ fun WelcomeScreen(vm: AppViewModel) {
     val now = remember { System.currentTimeMillis() }
 
     ScreenAtmosphere {
+        if (layoutId != "profiles-classic" && layoutId.isNotBlank()) {
+            val subtitle = buildString {
+                val since = WelcomePolicy.timeSince(vm.lastOpenedAtMs, now)
+                if (since.isNotEmpty()) append(since).append(' ')
+                append("Pick a profile to carry on.")
+            }
+            ProfileAdaptiveBody(
+                layoutId = layoutId,
+                model = ProfileSurfaceModel(
+                    title = "Welcome back",
+                    subtitle = subtitle,
+                    footerHint = "◀ ▶ choose a profile     OK continue     Back skip",
+                    profiles = profiles,
+                    activeId = activeId,
+                    managing = false,
+                    focusTick = focusTick,
+                    actions = listOf(
+                        ProfileActionItem("Continue", TvButtonStyle.Primary) { vm.dismissWelcome() },
+                        ProfileActionItem("Manage profiles", TvButtonStyle.Secondary) { managing = true }
+                    )
+                ),
+                callbacks = ProfileSurfaceCallbacks(
+                    onProfileClick = { profile ->
+                        if (profile.id == activeId) vm.dismissWelcome()
+                        else vm.switchProfile(profile.id)
+                    }
+                )
+            )
+        } else {
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -183,6 +214,7 @@ fun WelcomeScreen(vm: AppViewModel) {
                 color = MediaHubColors.TextMuted,
                 style = MaterialTheme.typography.bodySmall
             )
+        }
         }
     }
 }

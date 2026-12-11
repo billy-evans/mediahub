@@ -11,15 +11,163 @@ const KEEP_ALIVE_WEB_MS = 25_000;
 const MAX_HISTORY_ENTRIES = 20;
 const DEFAULT_ADB_PACKAGE = process.env.TV_ADB_PACKAGE || 'local.mediahub.tv';
 
+const DEFAULT_DESIGN_METRICS = Object.freeze({
+  buttonScale: 1.0,
+  buttonPaddingH: 18,
+  buttonPaddingV: 10,
+  chipScale: 1.0,
+  cardScale: 1.0,
+  cardGap: 14,
+  cardCornerRadius: 10,
+  textScale: 1.0,
+  previewPanelRatio: 0.42,
+  sectionSpacing: 16,
+  screenPaddingH: 40,
+  headerHeightScale: 1.0,
+  gridColumns: 0
+});
+
+const ZERO_ALLOWED_METRICS = new Set([
+  'buttonPaddingH',
+  'buttonPaddingV',
+  'cardGap',
+  'cardCornerRadius',
+  'sectionSpacing',
+  'screenPaddingH',
+  'gridColumns'
+]);
+
+const DESIGN_METRICS_SCHEMA = Object.freeze([
+  {
+    key: 'buttonScale',
+    label: 'Button Size Scale',
+    unit: 'x',
+    defaultValue: 1.0,
+    description: 'Multiplier for button dimensions and label scaling across screens.',
+    step: 0.05
+  },
+  {
+    key: 'buttonPaddingH',
+    label: 'Button Horizontal Padding',
+    unit: 'dp',
+    defaultValue: 18,
+    description: 'Horizontal inner padding inside TV action buttons.',
+    step: 1
+  },
+  {
+    key: 'buttonPaddingV',
+    label: 'Button Vertical Padding',
+    unit: 'dp',
+    defaultValue: 10,
+    description: 'Vertical inner padding inside TV action buttons.',
+    step: 1
+  },
+  {
+    key: 'chipScale',
+    label: 'Tag / Chip / Pill Scale',
+    unit: 'x',
+    defaultValue: 1.0,
+    description: 'Multiplier for filter chips, badges, and status pills.',
+    step: 0.05
+  },
+  {
+    key: 'cardScale',
+    label: 'Card Size Scale',
+    unit: 'x',
+    defaultValue: 1.0,
+    description: 'Multiplier for poster, backdrop, and episode card sizes.',
+    step: 0.05
+  },
+  {
+    key: 'cardGap',
+    label: 'Spacing Between Cards',
+    unit: 'dp',
+    defaultValue: 14,
+    description: 'Gap between adjacent cards in horizontal rails and grids.',
+    step: 1
+  },
+  {
+    key: 'cardCornerRadius',
+    label: 'Corner Roundness',
+    unit: 'dp',
+    defaultValue: 10,
+    description: 'Corner radius applied to cards, panels, and buttons.',
+    step: 1
+  },
+  {
+    key: 'textScale',
+    label: 'Typography Scale',
+    unit: 'x',
+    defaultValue: 1.0,
+    description: 'Multiplier for body, title, and metadata typography sizes.',
+    step: 0.05
+  },
+  {
+    key: 'previewPanelRatio',
+    label: 'Details / Preview Panel Width Ratio',
+    unit: 'ratio',
+    defaultValue: 0.42,
+    description: 'Share of screen width allocated to split details or inspector panels.',
+    step: 0.02
+  },
+  {
+    key: 'sectionSpacing',
+    label: 'Spacing Between Sections',
+    unit: 'dp',
+    defaultValue: 16,
+    description: 'Vertical spacing between shelves and layout sections.',
+    step: 2
+  },
+  {
+    key: 'screenPaddingH',
+    label: 'Screen Outer Margin',
+    unit: 'dp',
+    defaultValue: 40,
+    description: 'Horizontal overscan padding along left and right edges.',
+    step: 2
+  },
+  {
+    key: 'headerHeightScale',
+    label: 'Header / Hero Height Scale',
+    unit: 'x',
+    defaultValue: 1.0,
+    description: 'Multiplier for hero banner and masthead header heights.',
+    step: 0.05
+  },
+  {
+    key: 'gridColumns',
+    label: 'Grid Columns (0 = Auto)',
+    unit: 'cols',
+    defaultValue: 0,
+    description: 'Fixed column count for card grids; 0 selects columns automatically.',
+    step: 1
+  }
+]);
+
 const DEFAULT_DESIGN_CONFIG = Object.freeze({
-  version: 1,
+  version: 2,
   downloadsLayout: 'accordion-expand',
   navShellLayout: 'classic-topbar',
   homeLayout: 'classic-billboard',
   detailLayout: 'classic-cinematic',
+  detailEpisodesLayout: 'episodes-rail',
+  detailSuggestedLayout: 'suggested-backdrop-rail',
+  detailCastLayout: 'cast-portrait-rail',
+  detailInfoLayout: 'info-classic-split',
+  searchLayout: 'search-full-dossier',
   browseLayout: 'classic-grid',
   myListLayout: 'classic-grid',
-  sourcesLayout: 'enhanced-list'
+  sourcesLayout: 'enhanced-list',
+  seasonEpisodesLayout: 'season-list-classic',
+  fullCreditsLayout: 'credits-classic',
+  personLayout: 'person-classic',
+  studioLayout: 'studio-classic',
+  settingsLayout: 'settings-classic',
+  partyLayout: 'party-classic',
+  profilesLayout: 'profiles-classic',
+  playerHudLayout: 'player-classic',
+  metrics: Object.freeze({ ...DEFAULT_DESIGN_METRICS }),
+  screenMetrics: Object.freeze({})
 });
 
 const ALLOWED_LAYOUTS = Object.freeze({
@@ -45,7 +193,8 @@ const ALLOWED_LAYOUTS = Object.freeze({
     'compact-shelves-first',
     'split-hero-rails',
     'magazine-spotlight',
-    'poster-grid-home'
+    'poster-grid-home',
+    'home-editorial-stack'
   ],
   detailLayout: [
     'classic-cinematic',
@@ -54,12 +203,54 @@ const ALLOWED_LAYOUTS = Object.freeze({
     'tabbed-deck',
     'floating-glass-card'
   ],
+  detailEpisodesLayout: [
+    'episodes-rail',
+    'episodes-split-list',
+    'episodes-wide-grid',
+    'episodes-spotlight-strip',
+    'episodes-accordion-expand',
+    'episodes-poster-deck'
+  ],
+  detailSuggestedLayout: [
+    'suggested-backdrop-rail',
+    'suggested-poster-rail',
+    'suggested-split-grid',
+    'suggested-cinematic-cards',
+    'suggested-poster-wall',
+    'suggested-spotlight-strip'
+  ],
+  detailCastLayout: [
+    'cast-portrait-rail',
+    'cast-split-crew',
+    'cast-avatar-spotlight',
+    'cast-two-row-grid',
+    'cast-directory-list',
+    'cast-editorial-cards'
+  ],
+  detailInfoLayout: [
+    'info-classic-split',
+    'info-bento-grid',
+    'info-editorial-dossier',
+    'info-three-col-spec',
+    'info-poster-facts'
+  ],
+  searchLayout: [
+    'search-full-dossier',
+    'search-cinema-split',
+    'search-top-banner',
+    'search-sidebar-studio',
+    'search-landscape-list',
+    'search-spotlight-filmstrip',
+    'search-classic'
+  ],
   browseLayout: [
     'classic-grid',
     'landscape-grid',
     'split-sidebar-grid',
     'compact-list',
-    'editorial-rows'
+    'editorial-rows',
+    'browse-left-filters',
+    'browse-top-spotlight'
   ],
   myListLayout: [
     'classic-grid',
@@ -72,8 +263,208 @@ const ALLOWED_LAYOUTS = Object.freeze({
     'enhanced-list',
     'split-inspector',
     'compact-table',
-    'quality-grouped'
+    'quality-grouped',
+    'sources-cards-grid'
+  ],
+  seasonEpisodesLayout: [
+    'season-list-classic',
+    'season-split-inspector',
+    'season-wide-grid',
+    'season-spotlight-strip',
+    'season-accordion-list'
+  ],
+  fullCreditsLayout: [
+    'credits-classic',
+    'credits-portrait-grid',
+    'credits-split-spotlight',
+    'credits-two-col'
+  ],
+  personLayout: [
+    'person-classic',
+    'person-hero-rails',
+    'person-split-sidebar',
+    'person-tabs-landscape'
+  ],
+  studioLayout: [
+    'studio-classic',
+    'studio-banner-preview',
+    'studio-rails',
+    'studio-landscape-grid'
+  ],
+  settingsLayout: [
+    'settings-classic',
+    'settings-sidebar-categories',
+    'settings-top-tabs',
+    'settings-split-preview'
+  ],
+  partyLayout: [
+    'party-classic',
+    'party-centered-card',
+    'party-horizontal-dock',
+    'party-split-wide'
+  ],
+  profilesLayout: [
+    'profiles-classic',
+    'profiles-cinema-row',
+    'profiles-split-list',
+    'profiles-compact-dock'
+  ],
+  playerHudLayout: [
+    'player-classic',
+    'player-minimal-pill',
+    'player-split-hud',
+    'player-theater-deck'
   ]
+});
+
+const DESIGN_SCREEN_GROUPS = Object.freeze({
+  core: ['homeLayout', 'searchLayout', 'browseLayout', 'myListLayout', 'downloadsLayout', 'sourcesLayout'],
+  title: ['detailLayout', 'detailEpisodesLayout', 'detailSuggestedLayout', 'detailCastLayout', 'detailInfoLayout'],
+  secondary: ['seasonEpisodesLayout', 'fullCreditsLayout', 'personLayout', 'studioLayout', 'partyLayout'],
+  shell: ['navShellLayout', 'settingsLayout', 'profilesLayout', 'playerHudLayout']
+});
+
+const DESIGN_SCREENS_META = Object.freeze({
+  homeLayout: {
+    key: 'homeLayout',
+    label: 'Home',
+    group: 'core',
+    description: 'Landing billboard, spotlight shelves, and primary discovery layout.',
+    navigateAction: { command: 'navigate', tab: 'home' }
+  },
+  searchLayout: {
+    key: 'searchLayout',
+    label: 'Search',
+    group: 'core',
+    description: 'Search input, mode selectors, results grid, and details inspector.',
+    navigateAction: { command: 'navigate', tab: 'search' }
+  },
+  browseLayout: {
+    key: 'browseLayout',
+    label: 'Browse',
+    group: 'core',
+    description: 'Full catalog browsing with filter bar, sort controls, and preview pane.',
+    navigateAction: { command: 'navigate', tab: 'browse' }
+  },
+  myListLayout: {
+    key: 'myListLayout',
+    label: 'My List',
+    group: 'core',
+    description: 'Saved watchlist presentation across grids, compact rows, or shelves.',
+    navigateAction: { command: 'navigate', tab: 'list' }
+  },
+  downloadsLayout: {
+    key: 'downloadsLayout',
+    label: 'Downloads',
+    group: 'core',
+    description: 'Offline library view with ffprobe codec telemetry, drives, and episodes.',
+    navigateAction: { command: 'navigate', tab: 'downloads' }
+  },
+  sourcesLayout: {
+    key: 'sourcesLayout',
+    label: 'Sources',
+    group: 'core',
+    description: 'Available stream and torrent releases with quality, HDR, and audio specs.',
+    navigateAction: { command: 'navigate', screen: 'sampleSources' }
+  },
+  detailLayout: {
+    key: 'detailLayout',
+    label: 'Title Page Shell',
+    group: 'title',
+    description: 'Overall Title Detail hero presentation, actions placement, and section container.',
+    navigateAction: { command: 'navigate', screen: 'sampleDetail' }
+  },
+  detailEpisodesLayout: {
+    key: 'detailEpisodesLayout',
+    label: 'Title · Episodes',
+    group: 'title',
+    description: 'Episodes section layout inside the Title Detail screen.',
+    navigateAction: { command: 'navigate', screen: 'sampleDetail', detailTab: 'episodes' }
+  },
+  detailSuggestedLayout: {
+    key: 'detailSuggestedLayout',
+    label: 'Title · Suggested',
+    group: 'title',
+    description: 'More Like This / Suggested titles section inside Title Detail.',
+    navigateAction: { command: 'navigate', screen: 'sampleDetail', detailTab: 'suggested' }
+  },
+  detailCastLayout: {
+    key: 'detailCastLayout',
+    label: 'Title · Cast & Crew',
+    group: 'title',
+    description: 'Cast portraits and key crew credits section inside Title Detail.',
+    navigateAction: { command: 'navigate', screen: 'sampleDetail', detailTab: 'cast' }
+  },
+  detailInfoLayout: {
+    key: 'detailInfoLayout',
+    label: 'Title · Details',
+    group: 'title',
+    description: 'Ratings, synopsis, production facts, and studios section inside Title Detail.',
+    navigateAction: { command: 'navigate', screen: 'sampleDetail', detailTab: 'details' }
+  },
+  seasonEpisodesLayout: {
+    key: 'seasonEpisodesLayout',
+    label: 'Season Episodes',
+    group: 'secondary',
+    description: 'Dedicated full-screen Season Episodes browser.',
+    navigateAction: { command: 'navigate', screen: 'sampleSeasonEpisodes' }
+  },
+  fullCreditsLayout: {
+    key: 'fullCreditsLayout',
+    label: 'Full Credits',
+    group: 'secondary',
+    description: 'Complete department-grouped cast and crew directory.',
+    navigateAction: { command: 'navigate', screen: 'sampleFullCredits' }
+  },
+  personLayout: {
+    key: 'personLayout',
+    label: 'Person Filmography',
+    group: 'secondary',
+    description: 'Actor/creator biography, portraits, and department filmography.',
+    navigateAction: { command: 'navigate', screen: 'samplePerson' }
+  },
+  studioLayout: {
+    key: 'studioLayout',
+    label: 'Studio / Network',
+    group: 'secondary',
+    description: 'Studio or network showcase with catalog filters and shelves.',
+    navigateAction: { command: 'navigate', screen: 'sampleStudio' }
+  },
+  partyLayout: {
+    key: 'partyLayout',
+    label: 'Watch Party',
+    group: 'secondary',
+    description: 'Room code entry keypad and synchronized Watch Party lobby.',
+    navigateAction: { command: 'navigate', tab: 'party' }
+  },
+  navShellLayout: {
+    key: 'navShellLayout',
+    label: 'Navigation Shell',
+    group: 'shell',
+    description: 'Primary TV navigation chrome placement across top, side, or bottom dock.',
+    navigateAction: { command: 'navigate', tab: 'home' }
+  },
+  settingsLayout: {
+    key: 'settingsLayout',
+    label: 'Settings',
+    group: 'shell',
+    description: 'Subtitles live preview, intro tunes, server connection, and app settings.',
+    navigateAction: { command: 'navigate', screen: 'settings' }
+  },
+  profilesLayout: {
+    key: 'profilesLayout',
+    label: 'Profiles Gate',
+    group: 'shell',
+    description: 'Profile switcher and welcome gate presentation.',
+    navigateAction: { command: 'navigate', screen: 'profiles' }
+  },
+  playerHudLayout: {
+    key: 'playerHudLayout',
+    label: 'Player HUD',
+    group: 'shell',
+    description: 'Video playback overlay controls, scrubber, and track indicators.',
+    navigateAction: { command: 'navigate', screen: 'player' }
+  }
 });
 
 const ALLOWED_SETS = Object.freeze(
@@ -292,6 +683,15 @@ const DESIGN_CATALOG = Object.freeze({
       description: 'Horizontal category chip bar across the top driving a direct multi-column poster grid of the selected shelf.',
       highlights: ['Instant grid view', 'Shelf filter chips', 'Zero horizontal row hunting'],
       previewKind: 'home-grid'
+    },
+    {
+      id: 'home-editorial-stack',
+      screen: 'home',
+      name: 'Editorial Hero Stack',
+      tagline: 'Asymmetric hero card + dual-density shelves',
+      description: 'Editorial hero card with prominent wordmark, metadata pills, and side-cropped still above wide landscape and poster shelves.',
+      highlights: ['Asymmetric hero card', 'Wide spotlight first row', '40dp edge-aligned rails'],
+      previewKind: 'home-editorial'
     }
   ],
   detailLayout: [
@@ -341,7 +741,307 @@ const DESIGN_CATALOG = Object.freeze({
       previewKind: 'detail-glass'
     }
   ],
-  browseLayout: CATALOG_LIST_OPTIONS.map((opt) => ({ ...opt, screen: 'browse' })),
+  detailEpisodesLayout: [
+    {
+      id: 'episodes-rail',
+      screen: 'detailEpisodes',
+      name: 'Classic Episode Rail',
+      tagline: 'Horizontal episode strip + bottom synopsis',
+      description: 'Season chip bar above a smooth horizontal episode rail with a focused episode synopsis panel underneath.',
+      highlights: ['Horizontal rail', 'Season chips', 'Live episode synopsis'],
+      previewKind: 'episodes-rail'
+    },
+    {
+      id: 'episodes-split-list',
+      screen: 'detailEpisodes',
+      name: 'Split Season + Rich Rows',
+      tagline: 'Left season column + right detailed episode rows',
+      description: 'Vertical season selector on the left paired with rich horizontal episode rows displaying 16:9 stills, runtime, rating, and overview.',
+      highlights: ['Vertical season rail', 'Rich episode rows', 'Progress & rating pills'],
+      previewKind: 'episodes-split'
+    },
+    {
+      id: 'episodes-wide-grid',
+      screen: 'detailEpisodes',
+      name: 'Wide 2-Column Episode Grid',
+      tagline: '2-column landscape episode cards',
+      description: 'Season chips over a crisp 2-column wide landscape episode grid with inline overview, progress bar, and runtime.',
+      highlights: ['2-column wide grid', 'Inline synopsis', 'Strict D-pad grid'],
+      previewKind: 'episodes-grid'
+    },
+    {
+      id: 'episodes-spotlight-strip',
+      screen: 'detailEpisodes',
+      name: 'Spotlight Hero + Filmstrip',
+      tagline: 'Large focused episode stage + bottom strip',
+      description: 'Expansive 16:9 focused episode spotlight hero at top with full 4-line overview above a compact bottom episode filmstrip.',
+      highlights: ['Large episode hero', '4-line full overview', 'Bottom filmstrip'],
+      previewKind: 'episodes-spotlight'
+    },
+    {
+      id: 'episodes-accordion-expand',
+      screen: 'detailEpisodes',
+      name: 'Accordion Expand Rows',
+      tagline: 'Compact rows that expand in-place on OK',
+      description: 'Scannable compact episode rows that expand smoothly in-place to show large still, full overview, Play, and Mark Watched actions.',
+      highlights: ['In-place expand', 'Play & Watched actions', 'Back collapses cleanly'],
+      previewKind: 'episodes-accordion'
+    },
+    {
+      id: 'episodes-poster-deck',
+      screen: 'detailEpisodes',
+      name: 'Tall Editorial Poster Deck',
+      tagline: 'Watermark episode cards with progress bars',
+      description: 'Tall editorial cards combining top 16:9 still, bold episode number watermark, runtime, rating, and watch-progress bar.',
+      highlights: ['Editorial card layout', 'Episode watermark', 'Full progress bar'],
+      previewKind: 'episodes-deck'
+    }
+  ],
+  detailSuggestedLayout: [
+    {
+      id: 'suggested-backdrop-rail',
+      screen: 'detailSuggested',
+      name: 'Classic Backdrop Rail',
+      tagline: '16:9 backdrop cards + bottom synopsis',
+      description: 'Horizontal 16:9 backdrop shelf of similar titles with focused metadata and synopsis underneath.',
+      highlights: ['16:9 backdrop rail', 'Bottom synopsis bar', 'Fast horizontal scan'],
+      previewKind: 'suggested-backdrop'
+    },
+    {
+      id: 'suggested-poster-rail',
+      screen: 'detailSuggested',
+      name: 'Tall Poster Rail',
+      tagline: '2:3 poster cards + metadata strip',
+      description: 'Classic 2:3 vertical poster rail showing more recommendations across the row with a clean bottom synopsis strip.',
+      highlights: ['2:3 poster framing', 'Higher horizontal count', 'Bottom metadata strip'],
+      previewKind: 'suggested-poster'
+    },
+    {
+      id: 'suggested-split-grid',
+      screen: 'detailSuggested',
+      name: 'Split Grid + Live Preview',
+      tagline: 'Left 2-row poster grid + right dossier panel',
+      description: 'Compact 2-row poster grid on the left paired with a live right-hand backdrop, ratings, genres, and multi-line overview.',
+      highlights: ['Split preview pane', 'Always-live synopsis', '2-row poster grid'],
+      previewKind: 'suggested-split'
+    },
+    {
+      id: 'suggested-cinematic-cards',
+      screen: 'detailSuggested',
+      name: 'Cinematic Synopsis Cards',
+      tagline: 'Large 16:9 cards with inline overview',
+      description: 'Oversized 16:9 recommendation cards displaying title, year, star rating, genre pill, and 2-line overview right on each card.',
+      highlights: ['Inline overview', 'Large 16:9 art', 'Zero extra panel needed'],
+      previewKind: 'suggested-cinematic'
+    },
+    {
+      id: 'suggested-poster-wall',
+      screen: 'detailSuggested',
+      name: 'Dense 2-Row Poster Wall',
+      tagline: 'Multi-column 2-row poster wall',
+      description: 'Dense 2-row multi-column poster grid revealing twice as many similar titles at a glance with strict D-pad navigation.',
+      highlights: ['2x visible titles', 'Clean poster wall', 'Strict D-pad move'],
+      previewKind: 'suggested-wall'
+    },
+    {
+      id: 'suggested-spotlight-strip',
+      screen: 'detailSuggested',
+      name: 'Spotlight Banner + Filmstrip',
+      tagline: 'Top spotlight hero + compact bottom rail',
+      description: 'Focused recommendation spotlight banner at top showing backdrop, ratings, and full overview over a compact filmstrip rail.',
+      highlights: ['Top hero spotlight', 'Full overview', 'Compact bottom rail'],
+      previewKind: 'suggested-spotlight'
+    }
+  ],
+  detailCastLayout: [
+    {
+      id: 'cast-portrait-rail',
+      screen: 'detailCast',
+      name: 'Classic Portrait Rail',
+      tagline: 'Vertical cast & crew portrait shelf',
+      description: 'Horizontal rail of 2:3 cast and crew portraits with role labels and quick link to Full Credits.',
+      highlights: ['2:3 portrait cards', 'Role subtitle', 'Full credits tile'],
+      previewKind: 'cast-rail'
+    },
+    {
+      id: 'cast-split-crew',
+      screen: 'detailCast',
+      name: 'Cast Rail + Key Crew Dossier',
+      tagline: 'Left cast portraits + right key crew panel',
+      description: 'Prominent cast portrait rail on the left paired with a structured right Key Crew dossier for Directors, Writers, and Music.',
+      highlights: ['Split cast & crew', 'Focusable crew roles', 'Direct person jump'],
+      previewKind: 'cast-split'
+    },
+    {
+      id: 'cast-avatar-spotlight',
+      screen: 'detailCast',
+      name: 'Circular Avatars + Spotlight',
+      tagline: 'Circular headshots + live person spotlight',
+      description: 'Sleek circular headshot rail above an enlarged live focused-person panel with role, department, and episode count.',
+      highlights: ['Circular avatars', 'Live person dossier', 'Episode count badge'],
+      previewKind: 'cast-avatar'
+    },
+    {
+      id: 'cast-two-row-grid',
+      screen: 'detailCast',
+      name: '2-Row Portrait Grid',
+      tagline: '10-12 cast & crew visible at once',
+      description: 'Dense 2-row portrait grid displaying up to a dozen cast and crew members immediately alongside a See All tile.',
+      highlights: ['10-12 cards visible', '2-row grid', 'Instant scanning'],
+      previewKind: 'cast-grid'
+    },
+    {
+      id: 'cast-directory-list',
+      screen: 'detailCast',
+      name: 'Two-Column Role Directory',
+      tagline: 'Structured 2-col avatar & role list',
+      description: 'Crisp two-column role directory rows with circular avatar, actor name, character or job, and episode count pill.',
+      highlights: ['2-column directory', 'High text clarity', 'Episode count pills'],
+      previewKind: 'cast-directory'
+    },
+    {
+      id: 'cast-editorial-cards',
+      screen: 'detailCast',
+      name: 'Editorial Gradient Cards',
+      tagline: 'Large portraits with dark bottom scrim',
+      description: 'Large vertical portrait cards featuring a bottom dark gradient scrim, bold name, and single-line role pill.',
+      highlights: ['Editorial portraits', 'Gradient overlay', 'Single-line role pill'],
+      previewKind: 'cast-editorial'
+    }
+  ],
+  detailInfoLayout: [
+    {
+      id: 'info-classic-split',
+      screen: 'detailInfo',
+      name: 'Classic Split Facts',
+      tagline: 'Synopsis & ratings left + facts right',
+      description: 'Balanced two-column details section pairing synopsis and ratings with release, duration, genres, and studio links.',
+      highlights: ['Balanced 2-column', 'Clickable studios', 'Clear metadata'],
+      previewKind: 'info-classic'
+    },
+    {
+      id: 'info-bento-grid',
+      screen: 'detailInfo',
+      name: 'Modular Bento Grid',
+      tagline: 'Framed cards for ratings, synopsis & facts',
+      description: 'Modular Bento grid of CinemaPanel cards separating Ratings Scoreboard, Synopsis & Tagline, Production Facts, and Studios.',
+      highlights: ['Bento card grid', 'Ratings scoreboard', 'Studio chip rail'],
+      previewKind: 'info-bento'
+    },
+    {
+      id: 'info-editorial-dossier',
+      screen: 'detailInfo',
+      name: 'Editorial Magazine Dossier',
+      tagline: 'Italic pull-quote + stat pills + studio rail',
+      description: 'Magazine dossier opening with an italic tagline pull-quote, full synopsis, single-line stat pills, and studio logo cards.',
+      highlights: ['Tagline pull-quote', 'Single-line stat strip', 'Prominent studio rail'],
+      previewKind: 'info-editorial'
+    },
+    {
+      id: 'info-three-col-spec',
+      screen: 'detailInfo',
+      name: 'Three-Column Spec Sheet',
+      tagline: 'Overview | Release & Ratings | Creators & Studios',
+      description: 'Three balanced columns keeping overview, release/runtime/ratings, and creators/awards/studios all readable without truncation.',
+      highlights: ['3 balanced columns', 'Zero fact truncation', 'High information scan'],
+      previewKind: 'info-threecol'
+    },
+    {
+      id: 'info-poster-facts',
+      screen: 'detailInfo',
+      name: 'Poster-Anchored Facts',
+      tagline: '2:3 poster left + complete facts & studios right',
+      description: 'Anchors the title 2:3 poster on the left beside full synopsis, ratings bar, awards banner, facts grid, and studio rail.',
+      highlights: ['2:3 poster anchor', 'Awards & ratings bar', 'Complete studio rail'],
+      previewKind: 'info-poster'
+    }
+  ],
+  searchLayout: [
+    {
+      id: 'search-full-dossier',
+      screen: 'search',
+      name: 'Full-Height Right Dossier',
+      tagline: '58% search & grid + 42% full-height details',
+      description: 'Expands the Details panel to span the entire height from top to bottom on the right, eliminating dead space and doubling synopsis room.',
+      highlights: ['Full-height dossier', '2x taller preview', 'Zero top-right dead space'],
+      previewKind: 'search-full-dossier'
+    },
+    {
+      id: 'search-cinema-split',
+      screen: 'search',
+      name: 'Single-Row Header + Cinema Split',
+      tagline: 'Unified top search bar + 55/45 split below',
+      description: 'Combines title, search input, and Titles/Cast/Studios chips on one compact top row to open a huge 55/45 results and details split.',
+      highlights: ['Single-row header', '+110dp vertical space', '55/45 cinema split'],
+      previewKind: 'search-cinema-split'
+    },
+    {
+      id: 'search-top-banner',
+      screen: 'search',
+      name: 'Top Spotlight Banner + Full Grid',
+      tagline: 'Full-width details banner over 6-col grid',
+      description: 'Compact search bar above a spacious full-width horizontal Details Spotlight Banner and a wide 6-column results grid underneath.',
+      highlights: ['Full-width spotlight', '6-column results grid', 'Wide horizontal reading'],
+      previewKind: 'search-top-banner'
+    },
+    {
+      id: 'search-sidebar-studio',
+      screen: 'search',
+      name: 'Left Sidebar Studio',
+      tagline: 'Left controls + middle grid + full-height dossier',
+      description: 'Three-pane studio layout with left search input, mode stack, and quick suggestions, middle results grid, and full-height right dossier.',
+      highlights: ['3-pane studio layout', 'Left quick suggestions', 'Full-height right dossier'],
+      previewKind: 'search-sidebar-studio'
+    },
+    {
+      id: 'search-landscape-list',
+      screen: 'search',
+      name: 'Full-Width Landscape Dossier List',
+      tagline: 'Rich horizontal rows with inline synopsis',
+      description: 'Full-width horizontal result rows displaying poster/backdrop art, rating, runtime, genre pills, offline badge, and 3-line synopsis inline.',
+      highlights: ['Full-width rows', '3-line inline synopsis', 'Zero side panel needed'],
+      previewKind: 'search-landscape-list'
+    },
+    {
+      id: 'search-spotlight-filmstrip',
+      screen: 'search',
+      name: 'Hero Spotlight + Bottom Filmstrip',
+      tagline: 'Focused hero stage + horizontal bottom rail',
+      description: 'Compact search bar above a large focused-title Hero Spotlight with a sleek horizontal results filmstrip along the bottom.',
+      highlights: ['Hero spotlight stage', 'Bottom filmstrip rail', 'Minimal visual clutter'],
+      previewKind: 'search-spotlight-filmstrip'
+    },
+    {
+      id: 'search-classic',
+      screen: 'search',
+      name: 'Classic Stacked Search',
+      tagline: 'Original stacked header with upgraded preview',
+      description: 'Familiar stacked search header and mode chips over a results grid and upgraded right-hand preview panel.',
+      highlights: ['Classic search layout', 'Upgraded preview ratio', 'Familiar D-pad flow'],
+      previewKind: 'search-classic'
+    }
+  ],
+  browseLayout: [
+    ...CATALOG_LIST_OPTIONS.map((opt) => ({ ...opt, screen: 'browse' })),
+    {
+      id: 'browse-left-filters',
+      screen: 'browse',
+      name: 'Left Filter Sidebar + Full Grid',
+      tagline: 'Scrollable left filter rail + full-height grid',
+      description: 'Persistent vertical filter and sort sidebar on the left paired with a full-height poster grid and spacious right details panel.',
+      highlights: ['Persistent filter sidebar', 'Full-height grid', 'Zero modal hopping'],
+      previewKind: 'browse-left-filters'
+    },
+    {
+      id: 'browse-top-spotlight',
+      screen: 'browse',
+      name: 'Filter Strip + Spotlight Hero + Grid',
+      tagline: 'Focused hero banner over wide 6-col grid',
+      description: 'Compact single-line filter strip above a full-width focused title spotlight hero and a wide 6-column poster wall underneath.',
+      highlights: ['Top spotlight hero', '6-column wide grid', 'Compact filter strip'],
+      previewKind: 'browse-top-spotlight'
+    }
+  ],
   myListLayout: CATALOG_LIST_OPTIONS.map((opt) => ({ ...opt, screen: 'myList' })),
   sourcesLayout: [
     {
@@ -379,6 +1079,328 @@ const DESIGN_CATALOG = Object.freeze({
       description: 'Automatically groups available releases into On Drive (Instant Play), 4K UHD, 1080p Full HD, and 720p & Other tiers.',
       highlights: ['Instant Play section first', 'Quality tier headers', 'Zero tier hunting'],
       previewKind: 'sources-grouped'
+    },
+    {
+      id: 'sources-cards-grid',
+      screen: 'sources',
+      name: '2-Column Release Cards Grid',
+      tagline: 'Structured 2-column technical release grid',
+      description: '2-column grid of structured release cards displaying single-line quality/HDR/codec/audio/size/seeders pills and Play/Save actions.',
+      highlights: ['2-column card grid', 'Single-line tech pills', 'Direct Play & Save'],
+      previewKind: 'sources-grid'
+    }
+  ],
+  seasonEpisodesLayout: [
+    {
+      id: 'season-list-classic',
+      screen: 'seasonEpisodes',
+      name: 'Classic Episode Cards',
+      tagline: 'Full-width vertical episode cards',
+      description: 'Classic vertical list of season episodes with still thumbnail, air date, runtime, progress, and overview.',
+      highlights: ['Classic vertical list', 'Full episode cards', 'Quick Play & Watched'],
+      previewKind: 'season-classic'
+    },
+    {
+      id: 'season-split-inspector',
+      screen: 'seasonEpisodes',
+      name: 'Split Episode Inspector',
+      tagline: 'Left episode list + right 16:9 still & controls',
+      description: 'Compact episode list on the left paired with a spacious right 16:9 still, full title, runtime, rating, overview, and Play/Watched buttons.',
+      highlights: ['Spacious 16:9 inspector', 'Right-pane actions', 'Fast episode browsing'],
+      previewKind: 'season-split'
+    },
+    {
+      id: 'season-wide-grid',
+      screen: 'seasonEpisodes',
+      name: 'Wide 2-Column Episode Grid',
+      tagline: '2-column landscape still & overview grid',
+      description: 'Two-column wide landscape episode grid displaying crisp stills, runtime/rating badges, and inline episode overview.',
+      highlights: ['2-column wide grid', 'Inline overview', 'Strict D-pad move'],
+      previewKind: 'season-grid'
+    },
+    {
+      id: 'season-spotlight-strip',
+      screen: 'seasonEpisodes',
+      name: 'Spotlight Stage + Filmstrip',
+      tagline: 'Focused episode hero + bottom horizontal strip',
+      description: 'Large focused episode spotlight hero at the top paired with a horizontal episode filmstrip along the bottom.',
+      highlights: ['Top spotlight stage', 'Horizontal filmstrip', 'Cinema focus'],
+      previewKind: 'season-spotlight'
+    },
+    {
+      id: 'season-accordion-list',
+      screen: 'seasonEpisodes',
+      name: 'Accordion Expandable List',
+      tagline: 'Compact rows expanding in-place on OK',
+      description: 'Clean compact vertical rows; pressing OK expands the episode in-place to show full still, overview, Play, and Mark Watched.',
+      highlights: ['In-place expansion', 'Compact scan', 'Back collapses cleanly'],
+      previewKind: 'season-accordion'
+    }
+  ],
+  fullCreditsLayout: [
+    {
+      id: 'credits-classic',
+      screen: 'fullCredits',
+      name: 'Classic Jump Menu + List',
+      tagline: 'Department jump sidebar + vertical list',
+      description: 'Left department jump menu paired with the classic full cast and crew credits list.',
+      highlights: ['Department jump rail', 'Complete credits', 'Classic list flow'],
+      previewKind: 'credits-classic'
+    },
+    {
+      id: 'credits-portrait-grid',
+      screen: 'fullCredits',
+      name: 'Department Tabs + Portrait Grid',
+      tagline: 'Top department tabs + multi-column portrait wall',
+      description: 'Horizontal department selector tabs across the top driving a multi-column portrait card grid underneath.',
+      highlights: ['Top department tabs', 'Portrait card wall', 'Strict D-pad grid'],
+      previewKind: 'credits-grid'
+    },
+    {
+      id: 'credits-split-spotlight',
+      screen: 'fullCredits',
+      name: 'Split Credits + Person Spotlight',
+      tagline: 'Left credits list + right enlarged portrait dossier',
+      description: 'Scrollable credits list on the left paired with an enlarged portrait, full name, department, role, and episode count panel on the right.',
+      highlights: ['Enlarged portrait pane', 'Live role dossier', 'Episode count badge'],
+      previewKind: 'credits-split'
+    },
+    {
+      id: 'credits-two-col',
+      screen: 'fullCredits',
+      name: 'Dense 2-Column Directory',
+      tagline: 'Two-column role directory with headers',
+      description: 'High-density two-column role directory with crisp department section headers for rapid scanning.',
+      highlights: ['2-column density', 'Department headers', 'Clean typography'],
+      previewKind: 'credits-twocol'
+    }
+  ],
+  personLayout: [
+    {
+      id: 'person-classic',
+      screen: 'person',
+      name: 'Classic Jump Menu + Grid',
+      tagline: 'Left portrait & department rail + poster grid',
+      description: 'Classic person screen with left portrait, department jump menu, and filmography poster grid.',
+      highlights: ['Left department jump', '2:3 poster grid', 'Familiar navigation'],
+      previewKind: 'person-classic'
+    },
+    {
+      id: 'person-hero-rails',
+      screen: 'person',
+      name: 'Hero Portrait + Department Shelves',
+      tagline: 'Top hero banner + horizontal department rails',
+      description: 'Top person portrait and stats banner above horizontal filmography shelves grouped by Acting, Directing, and Writing.',
+      highlights: ['Top portrait banner', 'Department shelves', '40dp edge-aligned rails'],
+      previewKind: 'person-rails'
+    },
+    {
+      id: 'person-split-sidebar',
+      screen: 'person',
+      name: '3-Pane Sidebar + Live Preview',
+      tagline: 'Left portrait rail + grid + right title preview',
+      description: 'Sticky left portrait and department jump sidebar, middle filmography poster grid, and live right focused title preview panel.',
+      highlights: ['3-pane layout', 'Live title preview', 'Sticky portrait sidebar'],
+      previewKind: 'person-split'
+    },
+    {
+      id: 'person-tabs-landscape',
+      screen: 'person',
+      name: 'Department Tabs + 16:9 Grid',
+      tagline: 'Top department tabs + 3-col landscape cards',
+      description: 'Horizontal department tabs across the top over a 3-column 16:9 wide landscape filmography card grid.',
+      highlights: ['Top department tabs', '3-col 16:9 cards', 'Wide backdrop art'],
+      previewKind: 'person-landscape'
+    }
+  ],
+  studioLayout: [
+    {
+      id: 'studio-classic',
+      screen: 'studio',
+      name: 'Classic Studio Grid',
+      tagline: 'Studio header + 2:3 poster wall',
+      description: 'Clean studio header and filter chips above a classic multi-column 2:3 poster grid.',
+      highlights: ['Studio header', '2:3 poster wall', 'Quick filter chips'],
+      previewKind: 'studio-classic'
+    },
+    {
+      id: 'studio-banner-preview',
+      screen: 'studio',
+      name: 'Brand Banner + Live Preview',
+      tagline: 'Studio banner + poster grid + right preview',
+      description: 'Brand header banner paired with a poster grid and spacious right-side Details Preview Panel.',
+      highlights: ['Brand banner', 'Live details pane', 'Split grid layout'],
+      previewKind: 'studio-split'
+    },
+    {
+      id: 'studio-rails',
+      screen: 'studio',
+      name: 'Curated Studio Shelves',
+      tagline: 'Horizontal rails: Top Rated, Films, Series, Recent',
+      description: 'Organizes studio catalog into curated horizontal shelves for Top Rated, Films, TV Series, and Recent Releases.',
+      highlights: ['Curated horizontal rails', '40dp edge alignment', 'Instant genre browsing'],
+      previewKind: 'studio-rails'
+    },
+    {
+      id: 'studio-landscape-grid',
+      screen: 'studio',
+      name: 'Landscape 16:9 Showcase Grid',
+      tagline: '3-column 16:9 backdrop showcase',
+      description: 'Three-column wide 16:9 backdrop showcase grid with crisp rating, year, and media-type pills.',
+      highlights: ['3-col 16:9 backdrops', 'Rating & year pills', 'Rich visual grid'],
+      previewKind: 'studio-landscape'
+    }
+  ],
+  settingsLayout: [
+    {
+      id: 'settings-classic',
+      screen: 'settings',
+      name: 'Classic Vertical + Sticky Preview',
+      tagline: 'Vertical settings stack + sticky subtitle box',
+      description: 'Classic vertical settings list paired with a sticky live subtitle preview box.',
+      highlights: ['Sticky subtitle preview', 'Vertical scroll flow', 'All settings intact'],
+      previewKind: 'settings-classic'
+    },
+    {
+      id: 'settings-sidebar-categories',
+      screen: 'settings',
+      name: 'Left Category Rail',
+      tagline: 'Subtitles | Intro & Tunes | Server | About',
+      description: 'Left vertical category rail paired with a spacious single-category panel and live subtitle preview with zero long scrolling.',
+      highlights: ['Zero long scrolling', 'Category sidebar', 'Dedicated category panel'],
+      previewKind: 'settings-sidebar'
+    },
+    {
+      id: 'settings-top-tabs',
+      screen: 'settings',
+      name: 'Top Category Tabs + 2-Col Controls',
+      tagline: 'Horizontal tabs + spacious 2-column grid',
+      description: 'Horizontal category tabs across the top driving a balanced two-column control layout underneath.',
+      highlights: ['Top category tabs', '2-column controls', 'Balanced viewport'],
+      previewKind: 'settings-tabs'
+    },
+    {
+      id: 'settings-split-preview',
+      screen: 'settings',
+      name: 'Split Settings + Persistent Dock',
+      tagline: 'Left compact list + right live preview & telemetry',
+      description: 'Compact scrollable settings list on the left paired with a persistent right-hand Live Subtitle Preview and Device Telemetry dock.',
+      highlights: ['Persistent preview dock', 'Live telemetry card', 'Fast setting scan'],
+      previewKind: 'settings-split'
+    }
+  ],
+  partyLayout: [
+    {
+      id: 'party-classic',
+      screen: 'party',
+      name: 'Classic Split Info + Keypad',
+      tagline: 'Left instructions + right 3x4 keypad',
+      description: 'Classic Watch Party lobby with explanatory info on the left and 6-digit code keypad on the right.',
+      highlights: ['Classic split lobby', '3x4 numeric keypad', '6-digit code slots'],
+      previewKind: 'party-classic'
+    },
+    {
+      id: 'party-centered-card',
+      screen: 'party',
+      name: 'Centered Cinema Pass Card',
+      tagline: 'Oversized code slots + centered keypad below',
+      description: 'Centered Cinema Pass card featuring oversized 6-digit code slots, crisp 3x4 tactile keypad directly below, and compact step strip.',
+      highlights: ['Centered Cinema Pass', 'Oversized code slots', 'Compact step strip'],
+      previewKind: 'party-centered'
+    },
+    {
+      id: 'party-horizontal-dock',
+      screen: 'party',
+      name: 'Full-Width Horizontal Key Strip',
+      tagline: 'Top 6-slot code + single-row 0-9 key dock',
+      description: 'Full-width top 6-slot code display and Join button above a wide horizontal single-row 0-9 + Backspace + Clear key strip.',
+      highlights: ['Single-row key strip', 'Left/Right D-pad entry', 'Wide code display'],
+      previewKind: 'party-dock'
+    },
+    {
+      id: 'party-split-wide',
+      screen: 'party',
+      name: 'Wide Split Code + Large Keypad',
+      tagline: 'Left oversized code & steps + right large keypad',
+      description: 'Oversized code display and live status/steps panel on the left paired with a generously spaced 3x4 keypad on the right.',
+      highlights: ['Oversized code display', 'Live status panel', 'Spacious 3x4 keypad'],
+      previewKind: 'party-wide'
+    }
+  ],
+  profilesLayout: [
+    {
+      id: 'profiles-classic',
+      screen: 'profiles',
+      name: 'Classic Centered Avatar Grid',
+      tagline: 'Centered profile cards with quick actions',
+      description: 'Classic centered profile avatar grid with Create, Manage, Settings, and Sign Out controls.',
+      highlights: ['Centered avatar grid', 'Quick manage hold', 'Clean greeting'],
+      previewKind: 'profiles-classic'
+    },
+    {
+      id: 'profiles-cinema-row',
+      screen: 'profiles',
+      name: 'Large Cinema Profile Row',
+      tagline: 'Tall rounded horizontal profile showcase cards',
+      description: 'Large tall rounded cinema profile cards arranged horizontally with oversized avatar emblems, names, and active badges.',
+      highlights: ['Tall cinema cards', 'Horizontal row focus', 'Active profile badge'],
+      previewKind: 'profiles-row'
+    },
+    {
+      id: 'profiles-split-list',
+      screen: 'profiles',
+      name: 'Split Greeting + Vertical List',
+      tagline: 'Left greeting & clock + right Up/Down profile list',
+      description: 'Left MediaHub greeting, clock, and status banner paired with a clean vertical profile list for instant D-pad Up/Down selection.',
+      highlights: ['Up/Down list selection', 'Clock & status banner', 'Fast switching'],
+      previewKind: 'profiles-split'
+    },
+    {
+      id: 'profiles-compact-dock',
+      screen: 'profiles',
+      name: 'Minimal Header + Bottom Pill Dock',
+      tagline: 'Sleek bottom-anchored profile pill dock',
+      description: 'Minimal top greeting with a sleek bottom-anchored profile pill dock and quick action buttons.',
+      highlights: ['Bottom profile dock', 'Minimalist top canvas', 'Quick action pills'],
+      previewKind: 'profiles-dock'
+    }
+  ],
+  playerHudLayout: [
+    {
+      id: 'player-classic',
+      screen: 'playerHud',
+      name: 'Classic Cinema HUD',
+      tagline: 'Signature full cinema playback bar',
+      description: 'Classic full-featured MediaHub cinema playback HUD with top title header and bottom transport controls.',
+      highlights: ['Classic transport bar', 'Subtitle & audio pills', 'Full scrub preview'],
+      previewKind: 'player-classic'
+    },
+    {
+      id: 'player-minimal-pill',
+      screen: 'playerHud',
+      name: 'Minimal Floating Pill',
+      tagline: 'Ultra-clean pill bar + edge-to-edge scrubber',
+      description: 'Translucent floating pill control bar paired with a slim edge-to-edge progress scrubber for minimal clutter over video.',
+      highlights: ['Ultra-clean overlay', 'Floating pill controls', 'Edge-to-edge scrubber'],
+      previewKind: 'player-pill'
+    },
+    {
+      id: 'player-split-hud',
+      screen: 'playerHud',
+      name: 'Split Top Header + Bottom Dock',
+      tagline: 'Top title & track pills + low-profile bottom dock',
+      description: 'Crisp top header bar for title, episode, clock, and track pills paired with a sleek low-profile bottom scrubber and transport dock.',
+      highlights: ['Top metadata header', 'Low-profile scrubber', 'Clear video center'],
+      previewKind: 'player-split'
+    },
+    {
+      id: 'player-theater-deck',
+      screen: 'playerHud',
+      name: 'Framed Theater Deck',
+      tagline: 'Structured bottom CinemaPanel deck',
+      description: 'Structured framed CinemaPanel bottom theater deck with clearly separated transport buttons, timecodes, and active audio/subtitle badges.',
+      highlights: ['Framed theater panel', 'Separated transport', 'Active track badges'],
+      previewKind: 'player-deck'
     }
   ]
 });
@@ -408,13 +1430,68 @@ const TV_CONTROL_COMMANDS = new Set([
   'mute'
 ]);
 
+function cloneDefaultDesignConfig() {
+  return {
+    ...DEFAULT_DESIGN_CONFIG,
+    metrics: { ...DEFAULT_DESIGN_METRICS },
+    screenMetrics: {}
+  };
+}
+
+function normalizeMetricValue(key, raw, fallback) {
+  if (raw === null || raw === undefined || raw === '' || typeof raw === 'boolean') {
+    return fallback;
+  }
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return fallback;
+  if (ZERO_ALLOWED_METRICS.has(key)) {
+    if (n < 0) return fallback;
+    return key === 'gridColumns' ? Math.trunc(n) : n;
+  }
+  if (n <= 0) return fallback;
+  return n;
+}
+
+function normalizeMetrics(input, fallback = DEFAULT_DESIGN_METRICS) {
+  const base = fallback && typeof fallback === 'object' ? fallback : DEFAULT_DESIGN_METRICS;
+  const src = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+  const out = {};
+  for (const key of Object.keys(DEFAULT_DESIGN_METRICS)) {
+    const baseVal = normalizeMetricValue(key, base[key], DEFAULT_DESIGN_METRICS[key]);
+    out[key] = normalizeMetricValue(key, src[key], baseVal);
+  }
+  return out;
+}
+
+function normalizePartialMetrics(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const out = {};
+  for (const key of Object.keys(DEFAULT_DESIGN_METRICS)) {
+    if (!Object.prototype.hasOwnProperty.call(input, key)) continue;
+    const val = normalizeMetricValue(key, input[key], undefined);
+    if (val !== undefined) out[key] = val;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
+function normalizeScreenMetricsMap(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {};
+  const out = {};
+  for (const [screenKey, rawMetrics] of Object.entries(input)) {
+    if (!Object.prototype.hasOwnProperty.call(ALLOWED_LAYOUTS, screenKey)) continue;
+    const partial = normalizePartialMetrics(rawMetrics);
+    if (partial) out[screenKey] = partial;
+  }
+  return out;
+}
+
 function normalizeDesignConfig(input, fallback = DEFAULT_DESIGN_CONFIG) {
   const base = fallback && typeof fallback === 'object' ? fallback : DEFAULT_DESIGN_CONFIG;
   const src = input && typeof input === 'object' ? input : {};
   const out = {
     version: Number.isFinite(Number(src.version)) && Number(src.version) > 0
       ? Math.trunc(Number(src.version))
-      : (Number(base.version) || 1)
+      : (Number(base.version) || 2)
   };
   for (const field of Object.keys(ALLOWED_LAYOUTS)) {
     const allowed = ALLOWED_SETS[field];
@@ -427,6 +1504,13 @@ function normalizeDesignConfig(input, fallback = DEFAULT_DESIGN_CONFIG) {
       out[field] = DEFAULT_DESIGN_CONFIG[field];
     }
   }
+  const baseMetrics = normalizeMetrics(base.metrics, DEFAULT_DESIGN_METRICS);
+  out.metrics = normalizeMetrics(src.metrics, baseMetrics);
+  if (Object.prototype.hasOwnProperty.call(src, 'screenMetrics')) {
+    out.screenMetrics = normalizeScreenMetricsMap(src.screenMetrics);
+  } else {
+    out.screenMetrics = normalizeScreenMetricsMap(base.screenMetrics);
+  }
   return out;
 }
 
@@ -438,14 +1522,50 @@ function normalizeDesignOverride(input) {
       override[field] = input[field].trim();
     }
   }
+  const metricsOverride = normalizePartialMetrics(input.metrics);
+  if (metricsOverride) override.metrics = metricsOverride;
+  const screenMetricsOverride = normalizeScreenMetricsMap(input.screenMetrics);
+  if (Object.keys(screenMetricsOverride).length > 0) {
+    override.screenMetrics = screenMetricsOverride;
+  }
   return Object.keys(override).length > 0 ? override : null;
 }
 
 function mergeEffectiveDesign(globalDesign, deviceOverride) {
   const normGlobal = normalizeDesignConfig(globalDesign, DEFAULT_DESIGN_CONFIG);
   const normOverride = normalizeDesignOverride(deviceOverride);
-  if (!normOverride) return normGlobal;
-  return normalizeDesignConfig({ ...normGlobal, ...normOverride }, normGlobal);
+
+  const mergedLayouts = { version: normGlobal.version };
+  for (const field of Object.keys(ALLOWED_LAYOUTS)) {
+    mergedLayouts[field] = (normOverride && normOverride[field]) || normGlobal[field];
+  }
+
+  const mergedMetrics = normalizeMetrics(
+    { ...normGlobal.metrics, ...(normOverride?.metrics || {}) },
+    normGlobal.metrics
+  );
+
+  const allScreenKeys = new Set([
+    ...Object.keys(normGlobal.screenMetrics || {}),
+    ...Object.keys(normOverride?.screenMetrics || {})
+  ]);
+  const mergedScreenMetrics = {};
+  for (const screenKey of allScreenKeys) {
+    mergedScreenMetrics[screenKey] = normalizeMetrics(
+      {
+        ...mergedMetrics,
+        ...(normGlobal.screenMetrics?.[screenKey] || {}),
+        ...(normOverride?.screenMetrics?.[screenKey] || {})
+      },
+      mergedMetrics
+    );
+  }
+
+  return {
+    ...mergedLayouts,
+    metrics: mergedMetrics,
+    screenMetrics: mergedScreenMetrics
+  };
 }
 
 /**
@@ -546,10 +1666,16 @@ function createTvControlPlane(deps = {}) {
        ON CONFLICT (key) DO NOTHING`,
       [JSON.stringify(DEFAULT_DESIGN_CONFIG)]
     );
+
+    await clientOrPool.query(
+      `INSERT INTO system_settings (key, value)
+       VALUES ('tv_control_presets', '[]'::jsonb)
+       ON CONFLICT (key) DO NOTHING`
+    );
   }
 
   async function getGlobalDesignState() {
-    if (!pool) return { globalDesign: { ...DEFAULT_DESIGN_CONFIG }, updatedAt: null };
+    if (!pool) return { globalDesign: cloneDefaultDesignConfig(), updatedAt: null };
     try {
       const { rows } = await pool.query(
         "SELECT value, updated_at FROM system_settings WHERE key = 'tv_control_global_design' LIMIT 1"
@@ -561,7 +1687,49 @@ function createTvControlPlane(deps = {}) {
         };
       }
     } catch (_) {}
-    return { globalDesign: { ...DEFAULT_DESIGN_CONFIG }, updatedAt: null };
+    return { globalDesign: cloneDefaultDesignConfig(), updatedAt: null };
+  }
+
+  function sanitizePresetId(raw) {
+    return String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64);
+  }
+
+  async function getSavedPresets() {
+    if (!pool) return [];
+    try {
+      const { rows } = await pool.query(
+        "SELECT value FROM system_settings WHERE key = 'tv_control_presets' LIMIT 1"
+      );
+      const raw = rows[0]?.value;
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .filter((item) => item && typeof item === 'object' && item.id && item.name)
+        .map((item) => ({
+          id: String(item.id).slice(0, 64),
+          name: String(item.name).slice(0, 80),
+          description: typeof item.description === 'string' ? item.description.slice(0, 240) : '',
+          design: normalizeDesignConfig(item.design, DEFAULT_DESIGN_CONFIG),
+          createdAt: item.createdAt || null,
+          updatedAt: item.updatedAt || null,
+          createdBy: typeof item.createdBy === 'string' ? item.createdBy.slice(0, 64) : ''
+        }));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function persistSavedPresets(presets) {
+    await pool.query(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ('tv_control_presets', $1::jsonb, CURRENT_TIMESTAMP)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
+      [JSON.stringify(presets)]
+    );
   }
 
   async function saveGlobalDesign(designInput, savedBy = 'Admin') {
@@ -770,8 +1938,9 @@ function createTvControlPlane(deps = {}) {
         if (body.adbFallback !== undefined) payload.adbFallback = Boolean(body.adbFallback);
         break;
       case 'navigate':
-        if (body.tab) payload.tab = String(body.tab).slice(0, 32);
-        if (body.screen) payload.screen = String(body.screen).slice(0, 32);
+        if (body.tab) payload.tab = String(body.tab).trim().slice(0, 32);
+        if (body.screen) payload.screen = String(body.screen).trim().slice(0, 48);
+        if (body.detailTab) payload.detailTab = String(body.detailTab).trim().slice(0, 32);
         break;
       case 'switchProfile':
         payload.profileId = Math.max(0, Math.trunc(cleanNum(body.profileId, 0)));
@@ -857,6 +2026,7 @@ function createTvControlPlane(deps = {}) {
     } else if (command === 'navigate') {
       if (payload.tab) next.currentTab = payload.tab;
       if (payload.screen) next.currentScreen = payload.screen;
+      if (payload.detailTab) next.detailTab = payload.detailTab;
     } else if (command === 'openDetails') {
       if (payload.title !== undefined) next.title = payload.title;
       if (payload.tmdbId !== undefined) next.tmdbId = payload.tmdbId;
@@ -877,8 +2047,100 @@ function createTvControlPlane(deps = {}) {
   router.get('/api/tv/control/catalog', requireTvOrWebAuth, (_req, res) => {
     res.json({
       catalog: DESIGN_CATALOG,
-      defaults: DEFAULT_DESIGN_CONFIG
+      defaults: cloneDefaultDesignConfig(),
+      metricsDefaults: { ...DEFAULT_DESIGN_METRICS },
+      metricsSchema: DESIGN_METRICS_SCHEMA,
+      screenGroups: DESIGN_SCREEN_GROUPS,
+      screensMeta: DESIGN_SCREENS_META
     });
+  });
+
+  // Custom saved design presets (admin only)
+  router.get('/api/tv/control/presets', requireAdmin, async (_req, res) => {
+    try {
+      const presets = await getSavedPresets();
+      res.json({ presets });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post('/api/tv/control/presets', requireAdmin, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const name = typeof b.name === 'string' ? b.name.trim().slice(0, 80) : '';
+      if (!name) {
+        return res.status(400).json({ error: 'Preset name is required' });
+      }
+      if (!b.design || typeof b.design !== 'object' || Array.isArray(b.design)) {
+        return res.status(400).json({ error: 'Preset design object is required' });
+      }
+      const description = typeof b.description === 'string' ? b.description.trim().slice(0, 240) : '';
+      const design = normalizeDesignConfig(b.design, DEFAULT_DESIGN_CONFIG);
+      const requestedId = sanitizePresetId(b.id);
+      const derivedId = requestedId || sanitizePresetId(name) || `preset-${Date.now()}`;
+      const nowIso = new Date().toISOString();
+
+      const existing = await getSavedPresets();
+      const idx = existing.findIndex((p) =>
+        (requestedId && p.id === requestedId) ||
+        p.id === derivedId ||
+        p.name.toLowerCase() === name.toLowerCase()
+      );
+
+      let savedPreset;
+      let nextPresets;
+      if (idx >= 0) {
+        const prev = existing[idx];
+        savedPreset = {
+          id: prev.id,
+          name,
+          description,
+          design,
+          createdAt: prev.createdAt || nowIso,
+          updatedAt: nowIso,
+          createdBy: prev.createdBy || req.user?.username || 'Admin'
+        };
+        nextPresets = [...existing];
+        nextPresets[idx] = savedPreset;
+      } else {
+        savedPreset = {
+          id: derivedId,
+          name,
+          description,
+          design,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+          createdBy: req.user?.username || 'Admin'
+        };
+        nextPresets = [savedPreset, ...existing];
+      }
+
+      await persistSavedPresets(nextPresets);
+      await logAuditEvent(req, 'TV_CONTROL_PRESET_SAVE', `Saved TV design preset "${name}"`).catch(() => {});
+      res.json({ ok: true, preset: savedPreset, presets: nextPresets });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.delete('/api/tv/control/presets/:id', requireAdmin, async (req, res) => {
+    try {
+      const targetId = sanitizePresetId(req.params.id) || String(req.params.id || '').trim();
+      if (!targetId) {
+        return res.status(400).json({ error: 'Invalid preset id' });
+      }
+      const existing = await getSavedPresets();
+      const nextPresets = existing.filter((p) => p.id !== targetId);
+      if (nextPresets.length === existing.length) {
+        return res.status(404).json({ error: 'Preset not found' });
+      }
+      await persistSavedPresets(nextPresets);
+      await logAuditEvent(req, 'TV_CONTROL_PRESET_DELETE', `Deleted TV design preset "${targetId}"`).catch(() => {});
+      res.json({ ok: true, presets: nextPresets });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // List fleet devices, global design, recent logs, and profiles
@@ -1470,7 +2732,7 @@ function createTvControlPlane(deps = {}) {
       res.write(
         `data: ${JSON.stringify({
           type: 'control-snapshot',
-          globalDesign: DEFAULT_DESIGN_CONFIG,
+          globalDesign: cloneDefaultDesignConfig(),
           devices: [],
           recentLogs: [],
           serverTime: Date.now()
@@ -1493,6 +2755,8 @@ function createTvControlPlane(deps = {}) {
     ensureSchema,
     normalizeDesignConfig,
     normalizeDesignOverride,
+    normalizeMetrics,
+    normalizeScreenMetricsMap,
     mergeEffectiveDesign,
     isValidLanAdbTarget,
     getGlobalDesignState,
@@ -1505,11 +2769,17 @@ function createTvControlPlane(deps = {}) {
 module.exports = {
   createTvControlPlane,
   DEFAULT_DESIGN_CONFIG,
+  DEFAULT_DESIGN_METRICS,
+  DESIGN_METRICS_SCHEMA,
+  DESIGN_SCREEN_GROUPS,
+  DESIGN_SCREENS_META,
   ALLOWED_LAYOUTS,
   DESIGN_CATALOG,
   TV_CONTROL_COMMANDS,
   normalizeDesignConfig,
   normalizeDesignOverride,
+  normalizeMetrics,
+  normalizeScreenMetricsMap,
   mergeEffectiveDesign,
   isValidLanAdbTarget
 };

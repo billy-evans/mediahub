@@ -68,9 +68,11 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import local.mediahub.tv.ui.components.CinemaPanel
 import local.mediahub.tv.ui.components.LocalTvDesignConfig
+import local.mediahub.tv.ui.components.ProvideScreenMetrics
 import local.mediahub.tv.ui.components.TvLazyRowController
 import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.cinemaPanel
+import local.mediahub.tv.ui.components.currentDesignMetrics
 import local.mediahub.tv.ui.components.rememberTvLazyRowController
 import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvLazyRowItem
@@ -144,7 +146,6 @@ import local.mediahub.tv.ui.components.animatedBorder
 import local.mediahub.tv.ui.components.artworkRequest
 import local.mediahub.tv.ui.components.clipToShape
 import local.mediahub.tv.ui.components.detailLogoDrawSize
-import local.mediahub.tv.ui.components.keepFullyVisibleOnFocus
 import local.mediahub.tv.ui.components.prefetchArtwork
 import local.mediahub.tv.ui.components.rememberArtworkRequest
 import local.mediahub.tv.ui.components.rememberRowContainer
@@ -173,6 +174,7 @@ fun DetailScreen(
 ) {
     var enriched by remember(route.key) { mutableStateOf<EnrichedMediaResponse?>(null) }
     var fullCredits by remember(route.key) { mutableStateOf<TitleCreditsDto?>(null) }
+    var creditsLoaded by remember(route.key) { mutableStateOf(false) }
     var progress by remember(route.key) { mutableStateOf<ProgressResolveDto?>(null) }
     var episodeProgress by remember(route.key) {
         mutableStateOf<Map<Pair<Int, Int>, ProgressDto>>(emptyMap())
@@ -474,9 +476,14 @@ fun DetailScreen(
     }
 
     LaunchedEffect(route.tmdbId, route.mediaType) {
-        fullCredits = runCatching {
-            vm.hub.credits(route.mediaType, route.tmdbId)
-        }.getOrNull()
+        creditsLoaded = false
+        try {
+            fullCredits = runCatching {
+                vm.hub.credits(route.mediaType, route.tmdbId)
+            }.getOrNull()
+        } finally {
+            creditsLoaded = true
+        }
     }
 
     if (!loading && error == null) {
@@ -688,7 +695,12 @@ fun DetailScreen(
                 ?: "Details"
 
             val detailLayout = LocalTvDesignConfig.current.detailLayout
-            val isClassicDetail = detailLayout == "classic-cinematic" || detailLayout.isBlank()
+            val isKnownCustomDetail = detailLayout in setOf(
+                "split-dossier",
+                "compact-actions-first",
+                "tabbed-deck",
+                "floating-glass-card"
+            )
 
             val toggleWatchlistAction: () -> Unit = {
                 busyWatchlist = true
@@ -773,7 +785,7 @@ fun DetailScreen(
                     }
                 }
 
-                !isClassicDetail -> AdaptiveDetailLayout(
+                isKnownCustomDetail -> AdaptiveDetailLayout(
                     layoutId = detailLayout,
                     model = DetailLayoutModel(
                         vm = vm,
@@ -799,6 +811,8 @@ fun DetailScreen(
                         localBadges = localBadges,
                         titleLogoUrl = titleLogoUrl,
                         directors = directors,
+                        crew = fullCredits?.crew.orEmpty(),
+                        creditsLoaded = creditsLoaded,
                         people = people,
                         castCount = castCount,
                         totalCredits = fullCredits?.counts?.total ?: 0,
@@ -846,6 +860,9 @@ fun DetailScreen(
                             vm.quickPlay(route.mediaType, route.tmdbId, selectedSeason, ep.episodeNumber)
                         },
                         onEpisodeLongClick = { ep -> episodeMenuEp = ep },
+                        onToggleEpisodeWatched = { ep, watch ->
+                            if (watch) markWatched(ep) else markUnwatched(ep)
+                        },
                         onFocusSimilar = { item ->
                             focusedSimilar = item
                             vm.prefetchHoverDetails(item)
@@ -885,25 +902,48 @@ fun DetailScreen(
                     )
                 )
 
-                else -> Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = revealed
-                            translationY = (1f - revealed) * 14.dp.toPx()
+                else -> ProvideScreenMetrics("detailLayout") {
+                    val detailMetrics = currentDesignMetrics("detailLayout")
+                    val detailPadH = detailMetrics.safeScreenPaddingH.dp
+                    val episodesFocusHandle = remember(route.key) { SectionFocusHandle() }
+                    val suggestedFocusHandle = remember(route.key) { SectionFocusHandle() }
+                    val castFocusHandle = remember(route.key) { SectionFocusHandle() }
+                    val detailsFocusHandle = remember(route.key) { SectionFocusHandle() }
+
+                    val pendingTab = vm.pendingDetailTab
+                    LaunchedEffect(pendingTab, route.key, sectionKeys, creditsLoaded) {
+                        val raw = pendingTab ?: return@LaunchedEffect
+                        val mapped = mapPendingDetailTab(raw, sectionKeys)
+                        if (mapped != null) {
+                            selectedTab = mapped
+                            inSectionMode = true
+                            vm.consumePendingDetailTab()
+                            delay(140)
+                            runCatching { tabsFocus.requestFocus() }
+                        } else if (creditsLoaded) {
+                            vm.consumePendingDetailTab()
                         }
-                ) {
-                    // ---- Stage 0: Full Disney+ Hero (slides smoothly upward on browse; kept composed so focus stays attached) ----
-                    Column(
+                    }
+
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .height(heroFullHeight)
+                            .fillMaxSize()
                             .graphicsLayer {
-                                translationY = -stage * (heroFullHeight - compactHeaderHeight).toPx()
-                                alpha = (1f - stage * 1.45f).coerceIn(0f, 1f)
+                                alpha = revealed
+                                translationY = (1f - revealed) * 14.dp.toPx()
                             }
-                            .padding(horizontal = TvDimens.ScreenPaddingH)
                     ) {
+                        // ---- Stage 0: Full Disney+ Hero (slides smoothly upward on browse; kept composed so focus stays attached) ----
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(heroFullHeight)
+                                .graphicsLayer {
+                                    translationY = -stage * (heroFullHeight - compactHeaderHeight).toPx()
+                                    alpha = (1f - stage * 1.45f).coerceIn(0f, 1f)
+                                }
+                                .padding(horizontal = detailPadH)
+                        ) {
                             Spacer(Modifier.height(20.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -1097,7 +1137,7 @@ fun DetailScreen(
                                 .fillMaxWidth()
                                 .height(compactHeaderHeight)
                                 .graphicsLayer { alpha = headerAlpha }
-                                .padding(horizontal = TvDimens.ScreenPaddingH),
+                                .padding(horizontal = detailPadH),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -1137,7 +1177,10 @@ fun DetailScreen(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = FontWeight.Bold,
                                             letterSpacing = 0.8.sp
-                                        )
+                                        ),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Spacer(Modifier.width(10.dp))
@@ -1158,15 +1201,11 @@ fun DetailScreen(
                     ) {
                         val enterActiveSection: () -> Boolean = {
                             when (activeSection) {
-                                "Episodes" -> seasonsController.focusRemembered(scope, seasons.size + 1)
-                                "Suggested" -> suggestedController.focusRemembered(scope, similar.size)
-                                "Cast & Crew" -> castController.focusRemembered(scope, people.size + 1)
+                                "Episodes" -> episodesFocusHandle.requestEnter()
+                                "Suggested" -> suggestedFocusHandle.requestEnter()
+                                "Cast & Crew" -> castFocusHandle.requestEnter()
                                 "Collection" -> collectionController.focusRemembered(scope, collectionParts.size)
-                                else -> if (studios.isNotEmpty()) {
-                                    studiosController.focusRemembered(scope, studios.size)
-                                } else {
-                                    false
-                                }
+                                else -> detailsFocusHandle.requestEnter()
                             }
                         }
                         DetailTabs(
@@ -1186,13 +1225,11 @@ fun DetailScreen(
                                 selectedTab = tab
                                 inSectionMode = true
                                 when (tab) {
-                                    "Episodes" -> seasonsController.focusRemembered(scope, seasons.size + 1)
-                                    "Suggested" -> suggestedController.focusRemembered(scope, similar.size)
-                                    "Cast & Crew" -> castController.focusRemembered(scope, people.size + 1)
+                                    "Episodes" -> episodesFocusHandle.requestEnter()
+                                    "Suggested" -> suggestedFocusHandle.requestEnter()
+                                    "Cast & Crew" -> castFocusHandle.requestEnter()
                                     "Collection" -> collectionController.focusRemembered(scope, collectionParts.size)
-                                    else -> if (studios.isNotEmpty()) {
-                                        studiosController.focusRemembered(scope, studios.size)
-                                    }
+                                    else -> detailsFocusHandle.requestEnter()
                                 }
                             }
                         )
@@ -1208,7 +1245,7 @@ fun DetailScreen(
                                 label = "detailSection"
                             ) { section ->
                                 when (section) {
-                                    "Episodes" -> EpisodesSection(
+                                    "Episodes" -> AdaptiveEpisodesSection(
                                         seasons = seasons,
                                         selectedSeason = selectedSeason,
                                         seasonEpisodes = seasonEpisodes,
@@ -1250,10 +1287,15 @@ fun DetailScreen(
                                                 ep.episodeNumber
                                             )
                                         },
-                                        onEpisodeLongClick = { ep -> episodeMenuEp = ep }
+                                        onEpisodeLongClick = { ep -> episodeMenuEp = ep },
+                                        onToggleWatched = { ep, watch ->
+                                            if (watch) markWatched(ep) else markUnwatched(ep)
+                                        },
+                                        onNavigateUp = { runCatching { tabsFocus.requestFocus() } },
+                                        focusHandle = episodesFocusHandle
                                     )
 
-                                    "Suggested" -> SuggestedSection(
+                                    "Suggested" -> AdaptiveSuggestedSection(
                                         similar = similar,
                                         focusedItem = focusedSimilar ?: similar.firstOrNull(),
                                         suggestedController = suggestedController,
@@ -1277,13 +1319,17 @@ fun DetailScreen(
                                                     logoPath = item.logoPath
                                                 )
                                             )
-                                        }
+                                        },
+                                        onNavigateUp = { runCatching { tabsFocus.requestFocus() } },
+                                        focusHandle = suggestedFocusHandle
                                     )
 
-                                    "Cast & Crew" -> CastAndCrewSection(
+                                    "Cast & Crew" -> AdaptiveCastAndCrewSection(
                                         people = people,
                                         castCount = castCount,
                                         totalCredits = fullCredits?.counts?.total ?: 0,
+                                        directors = directors,
+                                        crew = fullCredits?.crew.orEmpty(),
                                         castController = castController,
                                         tabsFocus = tabsFocus,
                                         artDensity = artDensity,
@@ -1299,7 +1345,9 @@ fun DetailScreen(
                                                     posterPath = details?.posterPath ?: route.posterPath
                                                 )
                                             )
-                                        }
+                                        },
+                                        onNavigateUp = { runCatching { tabsFocus.requestFocus() } },
+                                        focusHandle = castFocusHandle
                                     )
 
                                     "Collection" -> CollectionSection(
@@ -1324,7 +1372,7 @@ fun DetailScreen(
                                         }
                                     )
 
-                                    else -> DetailsSection(
+                                    else -> AdaptiveDetailsSection(
                                         title = title,
                                         details = details,
                                         omdb = omdb,
@@ -1332,6 +1380,7 @@ fun DetailScreen(
                                         studios = studios,
                                         studiosController = studiosController,
                                         tabsFocus = tabsFocus,
+                                        artDensity = artDensity,
                                         imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
                                         onFocusStudio = { inSectionMode = true },
                                         onOpenStudio = { studio ->
@@ -1342,12 +1391,15 @@ fun DetailScreen(
                                                     kind = studio.kind
                                                 )
                                             )
-                                        }
+                                        },
+                                        onNavigateUp = { runCatching { tabsFocus.requestFocus() } },
+                                        focusHandle = detailsFocusHandle
                                     )
                                 }
                             }
                         }
                     }
+                }
                 }
             }
         }
@@ -1485,11 +1537,14 @@ internal fun OnServerPill(badges: List<String>) {
     ) {
         Text(
             text = "ON SERVER",
-            color = Color(0xFFDBEAFE),
+            color = MediaHubColors.TextPrimary,
             style = MaterialTheme.typography.labelSmall.copy(
                 fontWeight = FontWeight.Black,
                 letterSpacing = 0.8.sp
             ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .clip(RoundedCornerShape(TvDimens.RadiusPill))
                 .background(MediaHubColors.LocalBlue.copy(alpha = 0.28f))
@@ -1505,9 +1560,12 @@ internal fun OnServerPill(badges: List<String>) {
                 text = tag,
                 color = MediaHubColors.TextPrimary,
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0x28FFFFFF))
+                    .background(MediaHubColors.BorderStrong)
                     .padding(horizontal = 7.dp, vertical = 3.dp)
             )
         }
@@ -1550,6 +1608,7 @@ internal fun DisneyMetaBar(
                 color = MediaHubColors.TextMuted,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f, fill = false)
             )
@@ -1562,7 +1621,9 @@ internal fun DisneyMetaBar(
                 text = "★ ${String.format("%.1f", tmdbScore)}" + (votes?.let { " · $it" } ?: ""),
                 color = MediaHubColors.Success,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -1570,12 +1631,15 @@ internal fun DisneyMetaBar(
         if (imdb != null) {
             Text(
                 text = "IMDb $imdb",
-                color = Color(0xFFFDE68A),
+                color = MediaHubColors.Warning,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0x2EF59E0B))
-                    .border(1.dp, Color(0x66F59E0B), RoundedCornerShape(4.dp))
+                    .background(MediaHubColors.Warning.copy(alpha = 0.18f))
+                    .border(1.dp, MediaHubColors.Warning.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
                     .padding(horizontal = 7.dp, vertical = 2.dp)
             )
         }
@@ -1778,14 +1842,17 @@ internal fun DetailTabs(
                         Text(
                             text = tab,
                             color = when {
-                                focused -> Color(0xFF07080C)
+                                focused -> MediaHubColors.Background
                                 active -> MediaHubColors.TextPrimary
                                 else -> MediaHubColors.TextMuted
                             },
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = if (focused) FontWeight.Bold else if (active) FontWeight.SemiBold else FontWeight.Medium,
                                 fontSize = if (focused) 16.sp else 15.sp
-                            )
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     Spacer(Modifier.height(3.dp))
@@ -1833,9 +1900,14 @@ internal fun EpisodesSection(
     onFocusEpisode: (EpisodeDto) -> Unit,
     onFocusSeason: () -> Unit,
     onEpisodeClick: (EpisodeDto) -> Unit,
-    onEpisodeLongClick: (EpisodeDto) -> Unit
+    onEpisodeLongClick: (EpisodeDto) -> Unit,
+    onNavigateUp: () -> Unit = { runCatching { tabsFocus.requestFocus() } },
+    onNavigateDown: (() -> Unit)? = null
 ) {
     val scope = rememberCoroutineScope()
+    val metrics = currentDesignMetrics("detailEpisodesLayout")
+    val padH = metrics.safeScreenPaddingH.dp
+    val gap = metrics.safeCardGap.dp
     val totalSeasonChips = seasons.size + 1
     Column(
         modifier = Modifier
@@ -1846,7 +1918,7 @@ internal fun EpisodesSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvDimens.ScreenPaddingH),
+                .padding(horizontal = padH),
             verticalAlignment = Alignment.CenterVertically
         ) {
             LazyRow(
@@ -1861,12 +1933,14 @@ internal fun EpisodesSection(
                         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         when (event.key) {
                             Key.DirectionUp -> {
-                                runCatching { tabsFocus.requestFocus() }
+                                onNavigateUp()
                                 true
                             }
                             Key.DirectionDown -> {
                                 if (seasonEpisodes.isNotEmpty()) {
                                     episodesController.focusRemembered(scope, seasonEpisodes.size)
+                                } else {
+                                    onNavigateDown?.invoke()
                                 }
                                 true
                             }
@@ -1911,7 +1985,10 @@ internal fun EpisodesSection(
             Text(
                 text = if (loadingEpisodes) "Loading…" else "${seasonEpisodes.size} episodes",
                 color = MediaHubColors.TextDim,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
@@ -1922,7 +1999,7 @@ internal fun EpisodesSection(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .padding(horizontal = TvDimens.ScreenPaddingH),
+                    .padding(horizontal = padH),
                 contentAlignment = Alignment.CenterStart
             ) {
                 Text(
@@ -1932,10 +2009,11 @@ internal fun EpisodesSection(
                 )
             }
         } else {
+            val epWidth = (EpisodeCardWidth * metrics.safeCardScale).coerceIn(160.dp, 340.dp)
             LazyRow(
                 state = episodesController.listState,
-                contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(horizontal = padH),
+                horizontalArrangement = Arrangement.spacedBy(gap),
                 modifier = Modifier
                     .fillMaxWidth()
                     .focusProperties {
@@ -1949,7 +2027,10 @@ internal fun EpisodesSection(
                                 seasonsController.focusRemembered(scope, totalSeasonChips)
                                 true
                             }
-                            Key.DirectionDown -> true
+                            Key.DirectionDown -> {
+                                onNavigateDown?.invoke()
+                                true
+                            }
                             else -> false
                         }
                     }
@@ -1968,18 +2049,18 @@ internal fun EpisodesSection(
                         episode = ep,
                         imageUrl = imageUrlFor(
                             ep.stillPath,
-                            ArtworkSize.still(EpisodeCardWidth, artDensity)
+                            ArtworkSize.still(epWidth, artDensity)
                         ),
                         progressFraction = if (watched) 0f else fraction,
                         watched = watched,
-                        width = EpisodeCardWidth,
+                        width = epWidth,
                         focusRequester = episodesController.requesterFor(index),
                         modifier = Modifier
                             .tvLazyRowItem(
                                 controller = episodesController,
                                 index = index,
                                 totalCount = seasonEpisodes.size,
-                                blockDown = true,
+                                blockDown = onNavigateDown == null,
                                 onFocused = { onFocusEpisode(ep) }
                             ),
                         onLongClick = { onEpisodeLongClick(ep) },
@@ -2003,8 +2084,8 @@ internal fun EpisodesSection(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TvDimens.ScreenPaddingH)
-                        .cinemaPanel(cornerRadius = TvDimens.Radius, shadow = 14f)
+                        .padding(horizontal = padH)
+                        .cinemaPanel(cornerRadius = metrics.safeCardCornerRadius.dp, shadow = 14f)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
@@ -2087,8 +2168,14 @@ internal fun SuggestedSection(
     resolveItem: (MediaItemDto) -> MediaItemDto,
     imageUrlFor: (String?, String) -> String?,
     onFocusItem: (MediaItemDto) -> Unit,
-    onOpenItem: (MediaItemDto) -> Unit
+    onOpenItem: (MediaItemDto) -> Unit,
+    onNavigateUp: () -> Unit = { runCatching { tabsFocus.requestFocus() } },
+    onNavigateDown: (() -> Unit)? = null
 ) {
+    val metrics = currentDesignMetrics("detailSuggestedLayout")
+    val padH = metrics.safeScreenPaddingH.dp
+    val gap = metrics.safeCardGap.dp
+    val cardWidth = (SuggestedCardWidth * metrics.safeCardScale).coerceIn(170.dp, 360.dp)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2096,20 +2183,21 @@ internal fun SuggestedSection(
     ) {
         Text(
             text = "More like this",
-            modifier = Modifier.padding(horizontal = TvDimens.ScreenPaddingH),
+            modifier = Modifier.padding(horizontal = padH),
             color = MediaHubColors.TextPrimary,
-            style = MaterialTheme.typography.titleLarge
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
         Spacer(Modifier.height(10.dp))
 
         LazyRow(
             state = suggestedController.listState,
-            contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = padH),
+            horizontalArrangement = Arrangement.spacedBy(gap),
             modifier = Modifier
                 .fillMaxWidth()
-                .containDown()
-                .upTo(tabsFocus)
+                .sectionVerticalNav(onNavigateUp = onNavigateUp, onNavigateDown = onNavigateDown)
         ) {
             itemsIndexed(
                 similar,
@@ -2121,16 +2209,16 @@ internal fun SuggestedSection(
                     item = resolved,
                     imageUrl = imageUrlFor(
                         backdrop,
-                        ArtworkSize.backdrop(SuggestedCardWidth, artDensity)
+                        ArtworkSize.backdrop(cardWidth, artDensity)
                     ),
-                    width = SuggestedCardWidth,
+                    width = cardWidth,
                     focusRequester = suggestedController.requesterFor(index),
                     modifier = Modifier
                         .tvLazyRowItem(
                             controller = suggestedController,
                             index = index,
                             totalCount = similar.size,
-                            blockDown = true,
+                            blockDown = onNavigateDown == null,
                             onFocused = { onFocusItem(item) }
                         ),
                     onClick = { onOpenItem(item) }
@@ -2144,8 +2232,8 @@ internal fun SuggestedSection(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = TvDimens.ScreenPaddingH)
-                    .cinemaPanel(cornerRadius = TvDimens.Radius, shadow = 14f)
+                    .padding(horizontal = padH)
+                    .cinemaPanel(cornerRadius = metrics.safeCardCornerRadius.dp, shadow = 14f)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -2218,8 +2306,14 @@ internal fun CastAndCrewSection(
     imageUrlFor: (String?, String) -> String?,
     onFocusPerson: () -> Unit,
     onPersonClick: (Int, String) -> Unit,
-    onSeeAll: () -> Unit
+    onSeeAll: () -> Unit,
+    onNavigateUp: () -> Unit = { runCatching { tabsFocus.requestFocus() } },
+    onNavigateDown: (() -> Unit)? = null
 ) {
+    val metrics = currentDesignMetrics("detailCastLayout")
+    val padH = metrics.safeScreenPaddingH.dp
+    val gap = metrics.safeCardGap.dp
+    val cardWidth = (PersonCardWidth * metrics.safeCardScale).coerceIn(84.dp, 180.dp)
     val totalItems = people.size + 1
     Column(
         modifier = Modifier
@@ -2229,32 +2323,35 @@ internal fun CastAndCrewSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvDimens.ScreenPaddingH),
+                .padding(horizontal = padH),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = "Cast & Crew",
                 color = MediaHubColors.TextPrimary,
-                style = MaterialTheme.typography.titleLarge
+                style = MaterialTheme.typography.titleLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Spacer(Modifier.width(12.dp))
             Text(
                 text = "Select anyone to browse their full filmography",
                 color = MediaHubColors.TextDim,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.height(10.dp))
 
         LazyRow(
             state = castController.listState,
-            contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(horizontal = padH),
+            horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .containDown()
-                .upTo(tabsFocus)
+                .sectionVerticalNav(onNavigateUp = onNavigateUp, onNavigateDown = onNavigateDown)
         ) {
             itemsIndexed(
                 people,
@@ -2264,9 +2361,9 @@ internal fun CastAndCrewSection(
                     if (index == castCount && castCount in 1 until people.size) {
                         Box(
                             modifier = Modifier
-                                .padding(end = 12.dp)
+                                .padding(end = gap)
                                 .width(1.dp)
-                                .height(PersonCardWidth * 1.45f)
+                                .height(cardWidth * 1.45f)
                                 .background(MediaHubColors.BorderStrong)
                         )
                     }
@@ -2275,16 +2372,16 @@ internal fun CastAndCrewSection(
                         role = role,
                         imageUrl = imageUrlFor(
                             person.profilePath,
-                            ArtworkSize.portrait(PersonCardWidth, artDensity)
+                            ArtworkSize.portrait(cardWidth, artDensity)
                         ),
-                        width = PersonCardWidth,
+                        width = cardWidth,
                         focusRequester = castController.requesterFor(index),
                         modifier = Modifier
                             .tvLazyRowItem(
                                 controller = castController,
                                 index = index,
                                 totalCount = totalItems,
-                                blockDown = true,
+                                blockDown = onNavigateDown == null,
                                 onFocused = onFocusPerson
                             ),
                         onClick = { onPersonClick(person.personId, person.name) }
@@ -2294,14 +2391,14 @@ internal fun CastAndCrewSection(
             item(key = "see-all-credits") {
                 SeeAllCreditsCard(
                     total = totalCredits,
-                    width = PersonCardWidth,
+                    width = cardWidth,
                     focusRequester = castController.requesterFor(people.size),
                     modifier = Modifier
                         .tvLazyRowItem(
                             controller = castController,
                             index = people.size,
                             totalCount = totalItems,
-                            blockDown = true,
+                            blockDown = onNavigateDown == null,
                             onFocused = onFocusPerson
                         ),
                     onClick = onSeeAll
@@ -2323,8 +2420,14 @@ internal fun CollectionSection(
     tabsFocus: FocusRequester,
     imageUrlFor: (String?, String) -> String?,
     onFocusItem: () -> Unit,
-    onOpenItem: (MediaItemDto) -> Unit
+    onOpenItem: (MediaItemDto) -> Unit,
+    onNavigateUp: () -> Unit = { runCatching { tabsFocus.requestFocus() } },
+    onNavigateDown: (() -> Unit)? = null
 ) {
+    val metrics = currentDesignMetrics("detailLayout")
+    val padH = metrics.safeScreenPaddingH.dp
+    val gap = metrics.safeCardGap.dp
+    val cardWidth = (CollectionCardWidth * metrics.safeCardScale).coerceIn(90.dp, 190.dp)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2333,7 +2436,7 @@ internal fun CollectionSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvDimens.ScreenPaddingH),
+                .padding(horizontal = padH),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -2348,19 +2451,21 @@ internal fun CollectionSection(
             Text(
                 text = "${parts.size} titles · Chronological order",
                 color = MediaHubColors.TextDim,
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
         Spacer(Modifier.height(10.dp))
 
         LazyRow(
             state = collectionController.listState,
-            contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            contentPadding = PaddingValues(horizontal = padH),
+            horizontalArrangement = Arrangement.spacedBy(gap),
             modifier = Modifier
                 .fillMaxWidth()
-                .containDown()
-                .upTo(tabsFocus)
+                .sectionVerticalNav(onNavigateUp = onNavigateUp, onNavigateDown = onNavigateDown)
         ) {
             itemsIndexed(
                 parts,
@@ -2371,7 +2476,7 @@ internal fun CollectionSection(
                     PosterCard(
                         item = item,
                         imageUrl = imageUrlFor(item.posterPath, "w500"),
-                        width = CollectionCardWidth,
+                        width = cardWidth,
                         page = CoverPage.Title,
                         focusRequester = collectionController.requesterFor(index),
                         modifier = Modifier
@@ -2379,7 +2484,7 @@ internal fun CollectionSection(
                                 controller = collectionController,
                                 index = index,
                                 totalCount = parts.size,
-                                blockDown = true,
+                                blockDown = onNavigateDown == null,
                                 onFocused = onFocusItem
                             ),
                         onClick = { onOpenItem(item) }
@@ -2387,11 +2492,14 @@ internal fun CollectionSection(
                     if (isCurrent) {
                         Text(
                             text = "CURRENT",
-                            color = Color.White,
+                            color = MediaHubColors.TextPrimary,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontWeight = FontWeight.Black,
                                 letterSpacing = 0.6.sp
                             ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(8.dp)
@@ -2420,12 +2528,16 @@ internal fun DetailsSection(
     tabsFocus: FocusRequester,
     imageUrlFor: (String?, String) -> String?,
     onFocusStudio: () -> Unit,
-    onOpenStudio: (StudioDto) -> Unit
+    onOpenStudio: (StudioDto) -> Unit,
+    onNavigateUp: () -> Unit = { runCatching { tabsFocus.requestFocus() } },
+    onNavigateDown: (() -> Unit)? = null
 ) {
+    val metrics = currentDesignMetrics("detailInfoLayout")
+    val padH = metrics.safeScreenPaddingH.dp
     Row(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = TvDimens.ScreenPaddingH, vertical = 14.dp),
+            .padding(horizontal = padH, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(44.dp)
     ) {
         // Left column: Title, full synopsis & all Studios/Networks
@@ -2466,7 +2578,10 @@ internal fun DetailsSection(
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontWeight = FontWeight.Bold,
                         letterSpacing = 1.sp
-                    )
+                    ),
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyRow(
@@ -2474,8 +2589,7 @@ internal fun DetailsSection(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .containDown()
-                        .upTo(tabsFocus)
+                        .sectionVerticalNav(onNavigateUp = onNavigateUp, onNavigateDown = onNavigateDown)
                 ) {
                     itemsIndexed(
                         studios,
@@ -2490,7 +2604,7 @@ internal fun DetailsSection(
                                     controller = studiosController,
                                     index = index,
                                     totalCount = studios.size,
-                                    blockDown = true,
+                                    blockDown = onNavigateDown == null,
                                     onFocused = onFocusStudio
                                 ),
                             onClick = { onOpenStudio(studio) }
@@ -3035,19 +3149,27 @@ internal val PersonCardWidth = 120.dp
 internal val CollectionCardWidth = 132.dp
 private const val MAIN_CAST_COUNT = 20
 
-private fun Modifier.containDown(): Modifier = onPreviewKeyEvent { event ->
-    event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown
-}
-
 @OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.upTo(target: FocusRequester): Modifier = this
-    .focusProperties { up = FocusRequester.Cancel }
+private fun Modifier.sectionVerticalNav(
+    onNavigateUp: () -> Unit,
+    onNavigateDown: (() -> Unit)?
+): Modifier = this
+    .focusProperties {
+        up = FocusRequester.Cancel
+        down = FocusRequester.Cancel
+    }
     .onPreviewKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-            runCatching { target.requestFocus() }
-            true
-        } else {
-            false
+        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+        when (event.key) {
+            Key.DirectionUp -> {
+                onNavigateUp()
+                true
+            }
+            Key.DirectionDown -> {
+                onNavigateDown?.invoke()
+                true
+            }
+            else -> false
         }
     }
 

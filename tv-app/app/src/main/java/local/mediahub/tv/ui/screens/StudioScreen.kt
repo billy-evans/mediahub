@@ -50,6 +50,7 @@ import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.GridKeyAction
 import local.mediahub.tv.ui.components.GridMoveResult
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.PosterCard
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
@@ -100,16 +101,33 @@ fun StudioScreen(
 
     val data = page
     val titles = data?.titles.orEmpty()
+    val layoutId = LocalTvDesignConfig.current.studioLayout
+    var downFromBackAction by remember(layoutId) {
+        mutableStateOf<() -> Unit>({ gridController.focusRemembered(scope, fallbackLayoutIndex = 0) })
+    }
 
-    if (!loading && error == null && titles.isNotEmpty()) {
-        RequestFocusOnAppear(gridController.requesterFor(0))
-    } else {
+    if (loading || error != null || titles.isEmpty()) {
         // Loading, empty or failed: Back is the only control that exists, so
         // it holds the remote rather than leaving the route dead.
         RequestFocusOnAppear(backFocus, "studio-back")
+    } else if (layoutId == "studio-classic" || layoutId.isBlank()) {
+        RequestFocusOnAppear(gridController.requesterFor(0))
     }
 
     ScreenAtmosphere {
+    if (layoutId == "studio-banner-preview" && !loading && error == null && titles.isNotEmpty()) {
+        StudioAdaptiveBody(
+            layoutId = layoutId,
+            page = data,
+            fallbackName = route.name,
+            titles = titles,
+            imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
+            backFocus = backFocus,
+            onBindDownFromBack = { downFromBackAction = it },
+            onClose = onClose,
+            onOpenTitle = onOpenTitle
+        )
+    } else {
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier
@@ -122,7 +140,7 @@ fun StudioScreen(
                     .blockDpadEdges(left = true, right = true, up = true, down = titles.isEmpty())
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && titles.isNotEmpty()) {
-                            gridController.focusRemembered(scope, fallbackLayoutIndex = 0)
+                            downFromBackAction()
                             true
                         } else {
                             false
@@ -183,6 +201,17 @@ fun StudioScreen(
             loading -> LoadingState("Loading their titles…")
             error != null -> ErrorState(error.orEmpty(), onRetry = { retryTick++ })
             titles.isEmpty() -> EmptyState("Nothing here", "No titles are recorded for this studio.")
+            layoutId != "studio-classic" && layoutId.isNotBlank() -> StudioAdaptiveBody(
+                layoutId = layoutId,
+                page = data,
+                fallbackName = route.name,
+                titles = titles,
+                imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
+                backFocus = backFocus,
+                onBindDownFromBack = { downFromBackAction = it },
+                onClose = onClose,
+                onOpenTitle = onOpenTitle
+            )
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(5),
                 state = gridState,
@@ -252,6 +281,7 @@ fun StudioScreen(
                 }
             }
         }
+    }
     }
     }
 }

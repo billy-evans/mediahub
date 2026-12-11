@@ -37,10 +37,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import local.mediahub.tv.core.MediaItemDto
+import local.mediahub.tv.ui.homeGenreNames
 import local.mediahub.tv.ui.hoverLength
 import local.mediahub.tv.ui.minutesLeft
 import local.mediahub.tv.ui.theme.MediaHubColors
@@ -60,7 +62,11 @@ import local.mediahub.tv.ui.theme.TvDimens
 fun DetailPreviewPanel(
     item: MediaItemDto?,
     backdropUrl: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    panelRatio: Float = 0.38f,
+    cornerRadius: Dp? = null,
+    topPadding: Dp = TvDimens.GridTopPadding,
+    bottomPadding: Dp = 24.dp
 ) {
     Box(modifier = modifier.fillMaxSize()) {
         Crossfade(
@@ -71,15 +77,32 @@ fun DetailPreviewPanel(
             if (shown == null) {
                 Spacer(Modifier.fillMaxSize())
             } else {
-                PreviewBody(item = shown, backdropUrl = backdropUrl)
+                PreviewBody(
+                    item = shown,
+                    backdropUrl = backdropUrl,
+                    panelRatio = panelRatio,
+                    cornerRadius = cornerRadius,
+                    topPadding = topPadding,
+                    bottomPadding = bottomPadding
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
+private fun PreviewBody(
+    item: MediaItemDto,
+    backdropUrl: String?,
+    panelRatio: Float = 0.38f,
+    cornerRadius: Dp? = null,
+    topPadding: Dp = TvDimens.GridTopPadding,
+    bottomPadding: Dp = 24.dp
+) {
     var artReady by remember(backdropUrl) { mutableStateOf(false) }
+    val metrics = currentDesignMetrics()
+    val resolvedRadius = cornerRadius ?: metrics.safeCardCornerRadius.dp.coerceAtLeast(8.dp)
+    val textScale = metrics.safeTextScale.coerceIn(0.8f, 1.35f)
 
     // The panel is not focusable, so it can never be scrolled: everything it
     // says has to fit. Measuring the space lets the synopsis take exactly the
@@ -88,25 +111,34 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .padding(top = TvDimens.GridTopPadding, bottom = 24.dp)
-            .cinemaPanel(cornerRadius = 18.dp, shadow = 16f)
+            .padding(top = topPadding, bottom = bottomPadding)
+            .cinemaPanel(cornerRadius = resolvedRadius, shadow = 16f)
     ) {
         val innerWidth = maxWidth
         val panelHeight = maxHeight
-        val spacing = 9.dp
-        val lineHeight = 16.dp
+        val isTallPanel = panelHeight >= 380.dp
+        val isWidePanel = innerWidth >= 320.dp || panelRatio >= 0.40f
+        val spacing = if (isTallPanel) 10.dp else 8.dp
+        val lineHeight = (16f * textScale).dp
+        val genreLabels = item.genres.map { it.name }.ifEmpty { item.homeGenreNames() }
         val hasProgress = item.progressFraction > 0f
-        val otherFixed = 16.dp + spacing + 22.dp + spacing + 22.dp +
-            (if (hasProgress) spacing + 4.dp else 0.dp) + 28.dp
-        val preferredOverview = lineHeight * 3
+        val otherFixed = 24.dp +
+            24.dp + spacing +
+            (if (genreLabels.isNotEmpty()) 24.dp + spacing else 0.dp) +
+            (if (hasProgress) 4.dp + spacing else 0.dp) +
+            20.dp + spacing
+        val minOverviewLines = if (isTallPanel) 4 else 3
+        val preferredOverview = lineHeight * minOverviewLines
+        val maxArtShare = (panelHeight * 0.48f).coerceAtLeast(108.dp)
         val artCeiling = (panelHeight - otherFixed - preferredOverview)
+            .coerceAtMost(maxArtShare)
             .coerceAtLeast(108.dp)
         val artHeight = (innerWidth * 9f / 16f).coerceAtMost(artCeiling)
-        val remainingForOverview = panelHeight - otherFixed - artHeight
+        val remainingForOverview = (panelHeight - otherFixed - artHeight).coerceAtLeast(0.dp)
         val overviewLines = if (item.overview.isBlank()) {
             0
         } else {
-            (remainingForOverview.value / lineHeight.value).toInt().coerceIn(0, 6)
+            (remainingForOverview.value / lineHeight.value).toInt().coerceIn(0, 10)
         }
 
         Column(modifier = Modifier.fillMaxSize()) {
@@ -133,7 +165,7 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Transparent,
-                                0.44f to Color.Transparent,
+                                0.40f to Color.Transparent,
                                 1f to MediaHubColors.Surface
                             )
                         )
@@ -144,7 +176,7 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
                         .align(Alignment.BottomStart)
                         .padding(horizontal = 16.dp, vertical = 10.dp),
                     color = MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (isWidePanel) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.titleLarge,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -153,7 +185,7 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing)
             ) {
                 Row(
@@ -167,8 +199,11 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
                             text = "★ " + String.format("%.1f", rating) +
                                 (voteCountLabel(item.voteCount)?.let { " · $it" } ?: ""),
                             color = MediaHubColors.Success,
-                            fontSize = 11.sp,
+                            fontSize = (11f * textScale).sp,
                             fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(MediaHubColors.Success.copy(alpha = 0.14f))
@@ -176,21 +211,23 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
                                 .padding(horizontal = 7.dp, vertical = 2.dp)
                         )
                     }
-                    if (item.year.isNotEmpty()) MetaText(item.year)
-                    hoverLength(item)?.let { MetaText(it) }
-                    if (item.contentRating.isNotBlank()) MaturityChip(item.contentRating)
-                    if (item.progressFraction > 0f) MetaText(minutesLeft(item))
+                    if (item.year.isNotEmpty()) MetaText(item.year, textScale)
+                    hoverLength(item)?.let { MetaText(it, textScale) }
+                    if (item.contentRating.isNotBlank()) MaturityChip(item.contentRating, textScale)
+                    if (item.progressFraction > 0f) MetaText(minutesLeft(item), textScale)
                 }
 
-                if (item.genres.isNotEmpty()) {
+                if (genreLabels.isNotEmpty()) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item.genres.take(3).forEach { g ->
+                        genreLabels.take(if (isWidePanel) 4 else 3).forEach { g ->
                             Text(
-                                text = g.name,
+                                text = g,
                                 color = MediaHubColors.TextMuted,
-                                fontSize = 10.sp,
+                                fontSize = (10f * textScale).sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(MediaHubColors.Elevated)
@@ -207,7 +244,7 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
                             .fillMaxWidth()
                             .height(4.dp)
                             .clip(RoundedCornerShape(100.dp))
-                            .background(Color(0x33FFFFFF))
+                            .background(MediaHubColors.BorderStrong)
                     ) {
                         Box(
                             modifier = Modifier
@@ -222,7 +259,10 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
                     Text(
                         text = item.overview,
                         color = MediaHubColors.TextMuted,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = (12.5f * textScale).sp,
+                            lineHeight = (16.5f * textScale).sp
+                        ),
                         maxLines = overviewLines,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -230,11 +270,13 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
 
                 Spacer(Modifier.weight(1f))
                 Text(
-                    text = "OK to open  ·  Hold OK for menu",
+                    text = "Press OK to open  ·  Hold OK for menu",
                     color = MediaHubColors.TextDim,
                     style = MaterialTheme.typography.labelMedium,
-                    fontSize = 9.sp,
-                    maxLines = 1
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
@@ -242,26 +284,31 @@ private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
 }
 
 @Composable
-private fun MetaText(text: String) {
+private fun MetaText(text: String, textScale: Float = 1f) {
     Text(
         text = text,
         color = MediaHubColors.TextMuted,
-        fontSize = 11.sp,
+        fontSize = (11f * textScale).sp,
         fontWeight = FontWeight.Medium,
-        maxLines = 1
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis
     )
 }
 
 @Composable
-private fun MaturityChip(text: String) {
+private fun MaturityChip(text: String, textScale: Float = 1f) {
     Text(
         text = text,
         color = MediaHubColors.TextPrimary.copy(alpha = 0.82f),
-        fontSize = 10.sp,
+        fontSize = (10f * textScale).sp,
         fontWeight = FontWeight.Bold,
+        maxLines = 1,
+        softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier
             .clip(RoundedCornerShape(3.dp))
-            .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(3.dp))
+            .border(1.dp, MediaHubColors.BorderStrong, RoundedCornerShape(3.dp))
             .padding(horizontal = 4.dp, vertical = 1.dp)
     )
 }
@@ -300,14 +347,23 @@ fun CatalogGrid(
     // entering the page). The side panel returns to the top-left tile and the
     // grid's cursor goes back to the top, without stealing focus.
     resetKey: Any? = null,
-    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(
-        start = TvDimens.ScreenPaddingH,
-        end = 12.dp,
+    minColumns: Int = 5,
+    previewPanelRatio: Float? = null,
+    showPreviewPanel: Boolean = true,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues? = null
+) {
+    val metrics = currentDesignMetrics()
+    val effectiveRatio = (previewPanelRatio ?: metrics.safePreviewPanelRatio).coerceIn(0.20f, 0.65f)
+    val effectiveMinCols = metrics.safeGridColumns.takeIf { it > 0 } ?: minColumns
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val resolvedPadding = contentPadding ?: androidx.compose.foundation.layout.PaddingValues(
+        start = screenPadH,
+        end = if (showPreviewPanel) 12.dp else screenPadH,
         top = TvDimens.GridTopPadding,
         // Room for the bottom row's title and meta line.
         bottom = 84.dp
     )
-) {
+
     var focused by remember { mutableStateOf<MediaItemDto?>(null) }
     var focusedIndex by remember { mutableStateOf(-1) }
     var resetTick by remember { mutableStateOf(0) }
@@ -339,7 +395,7 @@ fun CatalogGrid(
     }
 
     val navUp = if (onNavigateUp != null) {
-        Modifier.upToNavBar({ onNavigateUp() }, { focusedIndex in 0 until 5 })
+        Modifier.upToNavBar({ onNavigateUp() }, { focusedIndex in 0 until effectiveMinCols })
     } else {
         Modifier
     }
@@ -348,7 +404,7 @@ fun CatalogGrid(
     Row(modifier = Modifier.fillMaxSize()) {
         Box(
             modifier = Modifier
-                .weight(1f)
+                .weight(if (showPreviewPanel) (1f - effectiveRatio).coerceAtLeast(0.30f) else 1f)
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithContent {
                     drawContent()
@@ -375,7 +431,7 @@ fun CatalogGrid(
                 onLongClick = onLongClick,
                 onFocusItem = { focused = it; onFocusItem(it) },
                 onFocusIndex = { focusedIndex = it },
-                minColumns = 5,
+                minColumns = effectiveMinCols,
                 showProgress = showProgress,
                 downloadedIds = downloadedIds,
                 loading = loading,
@@ -385,24 +441,27 @@ fun CatalogGrid(
                 firstFocusRequester = firstFocusRequester,
                 focusTick = focusTick,
                 resetTick = resetTick,
-                contentPadding = contentPadding
+                contentPadding = resolvedPadding
             )
         }
-        val resolved = focused?.let { raw -> resolveItem?.invoke(raw) ?: raw }
-        if (loading && items.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .weight(0.52f)
-                    .padding(start = 18.dp, end = TvDimens.ScreenPaddingH)
-            )
-        } else {
-            DetailPreviewPanel(
-                item = resolved,
-                backdropUrl = resolved?.let(backdropUrlFor),
-                modifier = Modifier
-                    .weight(0.52f)
-                    .padding(start = 18.dp, end = TvDimens.ScreenPaddingH)
-            )
+        if (showPreviewPanel) {
+            val resolved = focused?.let { raw -> resolveItem?.invoke(raw) ?: raw }
+            if (loading && items.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(effectiveRatio)
+                        .padding(start = 18.dp, end = screenPadH)
+                )
+            } else {
+                DetailPreviewPanel(
+                    item = resolved,
+                    backdropUrl = resolved?.let(backdropUrlFor),
+                    panelRatio = effectiveRatio,
+                    modifier = Modifier
+                        .weight(effectiveRatio)
+                        .padding(start = 18.dp, end = screenPadH)
+                )
+            }
         }
     }
     }

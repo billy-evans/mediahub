@@ -43,10 +43,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 import local.mediahub.tv.ui.components.CinemaPanel
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.AppViewModel
@@ -62,14 +65,14 @@ import local.mediahub.tv.ui.components.upToNavBar
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
 
-private const val PARTY_CODE_LENGTH = 6
+internal const val PARTY_CODE_LENGTH = 6
 
 /**
  * The keypad's keys, in the order they are drawn: a phone-style 3x3 with the
  * zero beneath it. Party codes are six digits now, so every key here is one
  * digit and there is nothing a remote cannot reach.
  */
-private val DIGIT_ROWS = listOf(
+internal val DIGIT_ROWS = listOf(
     listOf("1", "2", "3"),
     listOf("4", "5", "6"),
     listOf("7", "8", "9")
@@ -92,12 +95,15 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
     val scrollState = rememberScrollState()
     val scrollController = rememberTvVerticalScrollController(scrollState)
     val joinEnabled = !busy && code.length == PARTY_CODE_LENGTH
+    val layoutId = LocalTvDesignConfig.current.partyLayout
 
-    RequestFocusOnAppear(firstKey)
+    if (layoutId == "party-classic" || layoutId.isBlank()) {
+        RequestFocusOnAppear(firstKey)
+    }
 
     // Down from the top bar lands on the keypad's first key.
     LaunchedEffect(focusTick) {
-        if (focusTick > 0) {
+        if (focusTick > 0 && (layoutId == "party-classic" || layoutId.isBlank())) {
             kotlinx.coroutines.delay(40)
             runCatching { firstKey.requestFocus() }
         }
@@ -144,6 +150,26 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
     }
 
     ScreenAtmosphere {
+    if (layoutId != "party-classic" && layoutId.isNotBlank()) {
+        PartyAdaptiveBody(
+            layoutId = layoutId,
+            code = code,
+            busy = busy,
+            error = error,
+            joinEnabled = joinEnabled,
+            focusTick = focusTick,
+            onAppendDigit = { digit ->
+                if (code.length < PARTY_CODE_LENGTH) {
+                    code += digit
+                    error = null
+                }
+            },
+            onBackspace = { code = code.dropLast(1) },
+            onClear = { code = "" },
+            onJoin = { join() },
+            onNavigateUp = onNavigateUp
+        )
+    } else {
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -375,10 +401,11 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
         }
     }
     }
+    }
 }
 
 @Composable
-private fun PartyStepRow(step: String, text: String) {
+internal fun PartyStepRow(step: String, text: String) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -406,10 +433,12 @@ private fun PartyStepRow(step: String, text: String) {
 }
 
 @Composable
-private fun KeypadKey(
+internal fun KeypadKey(
     label: String,
     modifier: Modifier = Modifier,
     width: Int = 1,
+    keyWidth: Dp = (68 * width).dp,
+    keyHeight: Dp = 46.dp,
     icon: Boolean = false,
     focusRequester: FocusRequester? = null,
     onClick: () -> Unit
@@ -424,7 +453,7 @@ private fun KeypadKey(
     val isDigit = label.length == 1
     Box(
         modifier = modifier
-            .size(width = (68 * width).dp, height = 46.dp)
+            .size(width = keyWidth, height = keyHeight)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
@@ -461,7 +490,10 @@ private fun KeypadKey(
                     fontWeight = FontWeight.Bold,
                     // A word on a key needs to fit the key.
                     fontSize = if (isDigit) 24.sp else 14.sp
-                )
+                ),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

@@ -72,6 +72,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import local.mediahub.tv.core.MediaItemDto
 import local.mediahub.tv.core.RowDto
+import local.mediahub.tv.core.TvDesignMetricsDto
 import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.CinemaPanel
@@ -95,6 +96,7 @@ import local.mediahub.tv.ui.components.TvMaturityTag
 import local.mediahub.tv.ui.components.animatedBorder
 import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.clipToShape
+import local.mediahub.tv.ui.components.currentDesignMetrics
 import local.mediahub.tv.ui.components.gridMetrics
 import local.mediahub.tv.ui.components.logoDrawSize
 import local.mediahub.tv.ui.components.prefetchArtwork
@@ -125,6 +127,7 @@ internal fun AdaptiveHomeLayout(
     onNavigateUp: () -> Unit
 ) {
     val rowMemory = rememberRowFocusMemory()
+    val metrics = currentDesignMetrics("homeLayout")
     androidx.compose.runtime.CompositionLocalProvider(LocalRowFocusMemory provides rowMemory) {
         when (layoutId) {
             "compact-shelves-first" -> CompactShelvesFirstHomeLayout(
@@ -132,6 +135,7 @@ internal fun AdaptiveHomeLayout(
                 vm = vm,
                 downloadedIds = downloadedIds,
                 focusTick = focusTick,
+                metrics = metrics,
                 onOpenItem = onOpenItem,
                 onItemMenu = onItemMenu,
                 onNavigateUp = onNavigateUp
@@ -141,6 +145,7 @@ internal fun AdaptiveHomeLayout(
                 vm = vm,
                 downloadedIds = downloadedIds,
                 focusTick = focusTick,
+                metrics = metrics,
                 onOpenItem = onOpenItem,
                 onItemMenu = onItemMenu,
                 onNavigateUp = onNavigateUp
@@ -150,6 +155,7 @@ internal fun AdaptiveHomeLayout(
                 vm = vm,
                 downloadedIds = downloadedIds,
                 focusTick = focusTick,
+                metrics = metrics,
                 onOpenItem = onOpenItem,
                 onItemMenu = onItemMenu,
                 onNavigateUp = onNavigateUp
@@ -159,6 +165,17 @@ internal fun AdaptiveHomeLayout(
                 vm = vm,
                 downloadedIds = downloadedIds,
                 focusTick = focusTick,
+                metrics = metrics,
+                onOpenItem = onOpenItem,
+                onItemMenu = onItemMenu,
+                onNavigateUp = onNavigateUp
+            )
+            "home-editorial-stack" -> EditorialStackHomeLayout(
+                rows = rows,
+                vm = vm,
+                downloadedIds = downloadedIds,
+                focusTick = focusTick,
+                metrics = metrics,
                 onOpenItem = onOpenItem,
                 onItemMenu = onItemMenu,
                 onNavigateUp = onNavigateUp
@@ -175,6 +192,7 @@ private fun CompactShelvesFirstHomeLayout(
     vm: AppViewModel,
     downloadedIds: Set<String>,
     focusTick: Int,
+    metrics: TvDesignMetricsDto,
     onOpenItem: (MediaItemDto, String) -> Unit,
     onItemMenu: (MediaItemDto) -> Unit,
     onNavigateUp: () -> Unit
@@ -188,6 +206,8 @@ private fun CompactShelvesFirstHomeLayout(
     }
     var activeRow by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val headerHeight = (210f * metrics.safeHeaderHeightScale).dp.coerceIn(136.dp, 300.dp)
 
     LaunchedEffect(rows.isNotEmpty(), vm.homeWarming) {
         if (rows.isNotEmpty() && !vm.homeWarming && rowControllers.isNotEmpty()) {
@@ -209,11 +229,11 @@ private fun CompactShelvesFirstHomeLayout(
             .fillMaxSize()
             .background(MediaHubColors.Background)
     ) {
-        // Slim 210dp top banner (nav bar takes 58dp, banner fills 152dp under it = 210dp total top area)
+        // Slim top banner
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(210.dp)
+                .height(headerHeight)
         ) {
             if (shown != null) {
                 Backdrop(
@@ -252,8 +272,8 @@ private fun CompactShelvesFirstHomeLayout(
                         .align(Alignment.BottomStart)
                         .fillMaxWidth(0.68f)
                         .padding(
-                            start = TvDimens.ScreenPaddingH,
-                            end = TvDimens.ScreenPaddingH,
+                            start = screenPadH,
+                            end = screenPadH,
                             top = TvDimens.TopBarHeight + 4.dp,
                             bottom = 12.dp
                         ),
@@ -275,7 +295,7 @@ private fun CompactShelvesFirstHomeLayout(
             }
         }
 
-        // 70%+ vertical viewport dedicated to shelves (2.5+ rows visible at once)
+        // 70%+ vertical viewport dedicated to shelves
         HomeVerticalShelvesList(
             rows = rows,
             vm = vm,
@@ -283,6 +303,7 @@ private fun CompactShelvesFirstHomeLayout(
             colState = colState,
             colController = colController,
             rowControllers = rowControllers,
+            metrics = metrics,
             onRowFocused = { r, item ->
                 activeRow = r
                 focusedItem = item
@@ -303,6 +324,7 @@ private fun SplitHeroRailsHomeLayout(
     vm: AppViewModel,
     downloadedIds: Set<String>,
     focusTick: Int,
+    metrics: TvDesignMetricsDto,
     onOpenItem: (MediaItemDto, String) -> Unit,
     onItemMenu: (MediaItemDto) -> Unit,
     onNavigateUp: () -> Unit
@@ -316,6 +338,10 @@ private fun SplitHeroRailsHomeLayout(
     }
     var activeRow by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(6.dp)
+    val heroWeight = (0.46f * metrics.safeHeaderHeightScale).coerceIn(0.28f, 0.62f)
+    val shelvesWeight = (1f - heroWeight).coerceAtLeast(0.35f)
 
     LaunchedEffect(rows.isNotEmpty(), vm.homeWarming) {
         if (rows.isNotEmpty() && !vm.homeWarming && rowControllers.isNotEmpty()) {
@@ -338,17 +364,17 @@ private fun SplitHeroRailsHomeLayout(
             .background(MediaHubColors.Background)
             .padding(top = TvDimens.TopBarHeight)
     ) {
-        // Top 48% split: 44% structured title dossier left + 56% crisp rounded 16:9 still right
+        // Top split: structured title dossier left + crisp rounded 16:9 still right
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(0.46f)
-                .padding(horizontal = TvDimens.ScreenPaddingH, vertical = 8.dp),
+                .weight(heroWeight)
+                .padding(horizontal = screenPadH, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(20.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             CinemaPanel(
-                cornerRadius = TvDimens.RadiusLarge,
+                cornerRadius = cornerRadius,
                 modifier = Modifier
                     .weight(0.44f)
                     .fillMaxHeight()
@@ -377,7 +403,7 @@ private fun SplitHeroRailsHomeLayout(
                 }
             }
 
-            val stillShape = RoundedCornerShape(TvDimens.RadiusLarge)
+            val stillShape = RoundedCornerShape(cornerRadius)
             Box(
                 modifier = Modifier
                     .weight(0.56f)
@@ -407,7 +433,7 @@ private fun SplitHeroRailsHomeLayout(
             }
         }
 
-        // Bottom 52% horizontal shelves
+        // Bottom horizontal shelves
         HomeVerticalShelvesList(
             rows = rows,
             vm = vm,
@@ -415,6 +441,7 @@ private fun SplitHeroRailsHomeLayout(
             colState = colState,
             colController = colController,
             rowControllers = rowControllers,
+            metrics = metrics,
             onRowFocused = { r, item ->
                 activeRow = r
                 focusedItem = item
@@ -422,7 +449,7 @@ private fun SplitHeroRailsHomeLayout(
             onOpenItem = onOpenItem,
             onItemMenu = onItemMenu,
             onNavigateUp = onNavigateUp,
-            modifier = Modifier.weight(0.54f)
+            modifier = Modifier.weight(shelvesWeight)
         )
     }
 }
@@ -435,6 +462,7 @@ private fun MagazineSpotlightHomeLayout(
     vm: AppViewModel,
     downloadedIds: Set<String>,
     focusTick: Int,
+    metrics: TvDesignMetricsDto,
     onOpenItem: (MediaItemDto, String) -> Unit,
     onItemMenu: (MediaItemDto) -> Unit,
     onNavigateUp: () -> Unit
@@ -449,6 +477,12 @@ private fun MagazineSpotlightHomeLayout(
     }
     var activeRow by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cardGap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
+    val sectionGap = metrics.safeSectionSpacing.dp.coerceAtLeast(8.dp)
+    val spotlightWidth = (268f * metrics.safeCardScale).dp.coerceIn(190.dp, 360.dp)
+    val posterWidth = (108f * metrics.safeCardScale).dp.coerceIn(76.dp, 168.dp)
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(4.dp)
 
     LaunchedEffect(rows.isNotEmpty(), vm.homeWarming) {
         if (rows.isNotEmpty() && !vm.homeWarming && rowControllers.isNotEmpty()) {
@@ -475,14 +509,14 @@ private fun MagazineSpotlightHomeLayout(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = TvDimens.ScreenPaddingH, vertical = 8.dp),
+                .padding(horizontal = screenPadH, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Box(
                 modifier = Modifier
                     .width(4.dp)
-                    .height(34.dp)
+                    .height((34f * metrics.safeHeaderHeightScale).dp.coerceIn(24.dp, 54.dp))
                     .clip(RoundedCornerShape(100.dp))
                     .background(MediaHubColors.Accent)
             )
@@ -494,7 +528,9 @@ private fun MagazineSpotlightHomeLayout(
                         fontWeight = FontWeight.Black,
                         letterSpacing = 1.2.sp
                     ),
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
                 if (shown != null) {
                     Text(
@@ -516,7 +552,7 @@ private fun MagazineSpotlightHomeLayout(
             state = colState,
             modifier = Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(sectionGap)
         ) {
             itemsIndexed(rows, key = { idx, r -> "mag-${r.id}:$idx" }) { rowIndex, row ->
                 val rowCtrl = rowControllers[rowIndex]
@@ -525,22 +561,25 @@ private fun MagazineSpotlightHomeLayout(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = TvDimens.ScreenPaddingH),
+                            .padding(horizontal = screenPadH),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = row.title,
                             color = MediaHubColors.TextPrimary,
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         if (row.count > 0) CountPill(text = "${row.count}")
                     }
                     Spacer(Modifier.height(8.dp))
                     LazyRow(
                         state = rowCtrl.listState,
-                        contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = screenPadH),
+                        horizontalArrangement = Arrangement.spacedBy(cardGap),
                         modifier = Modifier
                             .fillMaxWidth()
                             .onPreviewKeyEvent { event ->
@@ -601,8 +640,10 @@ private fun MagazineSpotlightHomeLayout(
                                     item = detailed,
                                     imageUrl = vm.api.imageUrl(
                                         detailed.backdropPath ?: item.backdropPath ?: item.posterPath,
-                                        ArtworkSize.backdrop(268.dp, artDensity)
+                                        ArtworkSize.backdrop(spotlightWidth, artDensity)
                                     ),
+                                    width = spotlightWidth,
+                                    cornerRadius = cornerRadius,
                                     focusRequester = rowCtrl.requesterFor(itemIdx),
                                     modifier = mod,
                                     onClick = { onOpenItem(item, row.id) },
@@ -613,9 +654,9 @@ private fun MagazineSpotlightHomeLayout(
                                     item = detailed,
                                     imageUrl = vm.api.imageUrl(
                                         item.posterPath,
-                                        ArtworkSize.poster(108.dp, artDensity)
+                                        ArtworkSize.poster(posterWidth, artDensity)
                                     ),
-                                    width = 108.dp,
+                                    width = posterWidth,
                                     subtitleOverride = if (row.type == "local-progress") {
                                         continueWatchingSubtitle(detailed)
                                     } else null,
@@ -645,6 +686,7 @@ private fun PosterGridHomeLayout(
     vm: AppViewModel,
     downloadedIds: Set<String>,
     focusTick: Int,
+    metrics: TvDesignMetricsDto,
     onOpenItem: (MediaItemDto, String) -> Unit,
     onItemMenu: (MediaItemDto) -> Unit,
     onNavigateUp: () -> Unit
@@ -661,6 +703,8 @@ private fun PosterGridHomeLayout(
     val scope = rememberCoroutineScope()
     val artDensity = LocalDensity.current.density
     var inGrid by remember { mutableStateOf(true) }
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val gap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
 
     LaunchedEffect(rows.isNotEmpty(), vm.homeWarming) {
         if (rows.isNotEmpty() && !vm.homeWarming) {
@@ -688,7 +732,7 @@ private fun PosterGridHomeLayout(
         // Horizontal shelf/category selector chip bar across the top
         LazyRow(
             state = chipsState,
-            contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = screenPadH, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -736,13 +780,14 @@ private fun PosterGridHomeLayout(
         Spacer(Modifier.height(6.dp))
 
         BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            val metrics = gridMetrics(
+            val gm = gridMetrics(
                 availableWidth = maxWidth,
                 availableHeight = maxHeight,
-                horizontalPadding = TvDimens.ScreenPaddingH * 2,
-                minColumns = 5
+                horizontalPadding = screenPadH * 2,
+                minColumns = metrics.safeGridColumns.takeIf { it > 0 } ?: 5
             )
-            val cols = metrics.columns
+            val cols = gm.columns
+            val cardWidth = (gm.cardWidth * metrics.safeCardScale).coerceIn(72.dp, 200.dp)
             val lastRow = ((items.size - 1).coerceAtLeast(0)) / cols
 
             if (items.isEmpty()) {
@@ -758,13 +803,13 @@ private fun PosterGridHomeLayout(
                     columns = GridCells.Fixed(cols),
                     state = gridState,
                     contentPadding = PaddingValues(
-                        start = TvDimens.ScreenPaddingH,
-                        end = TvDimens.ScreenPaddingH,
+                        start = screenPadH,
+                        end = screenPadH,
                         top = 12.dp,
                         bottom = 48.dp
                     ),
-                    horizontalArrangement = Arrangement.spacedBy(metrics.horizontalGap),
-                    verticalArrangement = Arrangement.spacedBy(metrics.rowGap),
+                    horizontalArrangement = Arrangement.spacedBy(gap),
+                    verticalArrangement = Arrangement.spacedBy(gap),
                     modifier = Modifier.fillMaxSize()
                 ) {
                     gridItemsIndexed(
@@ -778,9 +823,9 @@ private fun PosterGridHomeLayout(
                             item = detailed,
                             imageUrl = vm.api.imageUrl(
                                 item.posterPath,
-                                ArtworkSize.poster(metrics.cardWidth, artDensity)
+                                ArtworkSize.poster(cardWidth, artDensity)
                             ),
-                            width = metrics.cardWidth,
+                            width = cardWidth,
                             showProgress = activeRow?.type == "local-progress",
                             downloaded = "${item.mediaType}:${item.tmdbId.takeIf { it > 0 } ?: item.id}" in downloadedIds,
                             page = CoverPage.Home,
@@ -841,6 +886,263 @@ private fun PosterGridHomeLayout(
     }
 }
 
+/* ----------------------------------------------------------- 5. Editorial Stack (Asymmetric Hero + Dual-Density Shelves) */
+
+@Composable
+private fun EditorialStackHomeLayout(
+    rows: List<RowDto>,
+    vm: AppViewModel,
+    downloadedIds: Set<String>,
+    focusTick: Int,
+    metrics: TvDesignMetricsDto,
+    onOpenItem: (MediaItemDto, String) -> Unit,
+    onItemMenu: (MediaItemDto) -> Unit,
+    onNavigateUp: () -> Unit
+) {
+    var focusedItem by remember(rows) { mutableStateOf(rows.firstOrNull()?.items?.firstOrNull()) }
+    var focusedRowTitle by remember(rows) { mutableStateOf(rows.firstOrNull()?.title.orEmpty()) }
+    val artDensity = LocalDensity.current.density
+    val colState = rememberLazyListState()
+    val colController = rememberTvLazyColumnController(colState)
+    val rowControllers = remember(rows.size) {
+        List(rows.size) { TvLazyRowController(LazyListState()) }
+    }
+    var activeRow by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cardGap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
+    val sectionGap = metrics.safeSectionSpacing.dp.coerceAtLeast(8.dp)
+    val cornerRadius = metrics.safeCardCornerRadius.dp.coerceAtLeast(6.dp)
+    val heroHeight = (192f * metrics.safeHeaderHeightScale).dp.coerceIn(130.dp, 270.dp)
+    val wideCardWidth = (268f * metrics.safeCardScale).dp.coerceIn(190.dp, 360.dp)
+    val posterCardWidth = (106f * metrics.safeCardScale).dp.coerceIn(76.dp, 168.dp)
+
+    LaunchedEffect(rows.isNotEmpty(), vm.homeWarming) {
+        if (rows.isNotEmpty() && !vm.homeWarming && rowControllers.isNotEmpty()) {
+            delay(60)
+            rowControllers[0].focusRemembered(scope, rows[0].items.size)
+        }
+    }
+    LaunchedEffect(focusTick) {
+        if (focusTick > 0 && rows.isNotEmpty()) {
+            val target = activeRow.coerceIn(0, rows.lastIndex)
+            rowControllers[target].focusRemembered(scope, rows[target].items.size)
+        }
+    }
+
+    val shown = focusedItem?.let { vm.hoverDetailsFor(it) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MediaHubColors.Background)
+            .padding(top = TvDimens.TopBarHeight)
+    ) {
+        // Asymmetric editorial hero card with prominent wordmark, metadata pills, synopsis & side-cropped still
+        CinemaPanel(
+            cornerRadius = cornerRadius,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(heroHeight)
+                .padding(horizontal = screenPadH, vertical = 6.dp)
+        ) {
+            if (shown != null) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    Column(
+                        modifier = Modifier
+                            .weight(0.54f)
+                            .fillMaxHeight()
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text(
+                                text = (focusedRowTitle.ifBlank { "FEATURED" }).uppercase(),
+                                color = MediaHubColors.Accent,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Black,
+                                    letterSpacing = 1.1.sp
+                                ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            HeroLogoOrTitle(item = shown, vm = vm, logoHeight = 40.dp, fontSize = 26.sp)
+                            CompactFactsLine(item = shown)
+                        }
+
+                        if (shown.overview.isNotBlank()) {
+                            Text(
+                                text = shown.overview,
+                                color = MediaHubColors.TextMuted,
+                                style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 16.sp),
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(0.46f)
+                            .fillMaxHeight()
+                            .background(MediaHubColors.Elevated)
+                    ) {
+                        Backdrop(
+                            vm.api.imageUrl(
+                                shown.backdropPath ?: shown.posterPath,
+                                ArtworkSize.billboard(artDensity)
+                            )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.horizontalGradient(
+                                        0f to MediaHubColors.Surface,
+                                        0.38f to Color.Transparent,
+                                        1f to Color.Transparent
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        // Dual-density shelves: Row 0 wide landscape cards, rows 1+ crisp poster cards
+        LazyColumn(
+            state = colState,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(top = 4.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(sectionGap)
+        ) {
+            itemsIndexed(rows, key = { idx, r -> "edstack-${r.id}:$idx" }) { rowIndex, row ->
+                val rowCtrl = rowControllers[rowIndex]
+                val isWideRow = rowIndex == 0
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = screenPadH),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = row.title,
+                            color = MediaHubColors.TextPrimary,
+                            style = MaterialTheme.typography.titleLarge,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (row.count > 0) CountPill(text = "${row.count}")
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    LazyRow(
+                        state = rowCtrl.listState,
+                        contentPadding = PaddingValues(horizontal = screenPadH),
+                        horizontalArrangement = Arrangement.spacedBy(cardGap),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionUp -> {
+                                        if (rowIndex == 0) {
+                                            onNavigateUp()
+                                        } else {
+                                            val prev = rowIndex - 1
+                                            activeRow = prev
+                                            colController.centerItem(prev, prev == 0, false, scope)
+                                            rowControllers[prev].focusRemembered(scope, rows[prev].items.size)
+                                        }
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        if (rowIndex < rows.lastIndex) {
+                                            val next = rowIndex + 1
+                                            activeRow = next
+                                            colController.centerItem(next, false, next == rows.lastIndex, scope)
+                                            rowControllers[next].focusRemembered(scope, rows[next].items.size)
+                                        }
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            }
+                    ) {
+                        itemsIndexed(
+                            row.items,
+                            key = { itemIdx, item -> "eds-$rowIndex-${item.mediaType}-${item.id}-$itemIdx" }
+                        ) { itemIdx, item ->
+                            val detailed = vm.hoverDetailsFor(item)
+                            val mod = Modifier.tvLazyRowItem(
+                                controller = rowCtrl,
+                                index = itemIdx,
+                                totalCount = row.items.size,
+                                blockDown = rowIndex == rows.lastIndex,
+                                onFocused = {
+                                    activeRow = rowIndex
+                                    focusedItem = item
+                                    focusedRowTitle = row.title
+                                    vm.prefetchHoverDetails(item)
+                                    colController.centerItem(
+                                        layoutIndex = rowIndex,
+                                        isTopItem = rowIndex == 0,
+                                        isBottomItem = rowIndex == rows.lastIndex,
+                                        scope = scope
+                                    )
+                                    if (itemIdx >= row.items.size - 5 && vm.rowHasMore(row)) {
+                                        vm.loadMoreRow(row)
+                                    }
+                                }
+                            )
+                            if (isWideRow) {
+                                SpotlightLandscapeCard(
+                                    item = detailed,
+                                    imageUrl = vm.api.imageUrl(
+                                        detailed.backdropPath ?: item.backdropPath ?: item.posterPath,
+                                        ArtworkSize.backdrop(wideCardWidth, artDensity)
+                                    ),
+                                    width = wideCardWidth,
+                                    cornerRadius = cornerRadius,
+                                    focusRequester = rowCtrl.requesterFor(itemIdx),
+                                    modifier = mod,
+                                    onClick = { onOpenItem(item, row.id) },
+                                    onLongClick = { onItemMenu(item) }
+                                )
+                            } else {
+                                PosterCard(
+                                    item = detailed,
+                                    imageUrl = vm.api.imageUrl(
+                                        item.posterPath,
+                                        ArtworkSize.poster(posterCardWidth, artDensity)
+                                    ),
+                                    width = posterCardWidth,
+                                    subtitleOverride = if (row.type == "local-progress") {
+                                        continueWatchingSubtitle(detailed)
+                                    } else null,
+                                    showProgress = row.type == "local-progress",
+                                    downloaded = "${item.mediaType}:${item.tmdbId.takeIf { it > 0 } ?: item.id}" in downloadedIds,
+                                    page = CoverPage.Home,
+                                    focusRequester = rowCtrl.requesterFor(itemIdx),
+                                    modifier = mod,
+                                    onClick = { onOpenItem(item, row.id) },
+                                    onLongClick = { onItemMenu(item) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 /* ----------------------------------------------------------- Shared Home Helpers */
 
 @Composable
@@ -851,6 +1153,7 @@ private fun HomeVerticalShelvesList(
     colState: LazyListState,
     colController: TvLazyColumnController,
     rowControllers: List<TvLazyRowController>,
+    metrics: TvDesignMetricsDto,
     onRowFocused: (Int, MediaItemDto) -> Unit,
     onOpenItem: (MediaItemDto, String) -> Unit,
     onItemMenu: (MediaItemDto) -> Unit,
@@ -859,12 +1162,16 @@ private fun HomeVerticalShelvesList(
 ) {
     val scope = rememberCoroutineScope()
     val artDensity = LocalDensity.current.density
+    val screenPadH = metrics.safeScreenPaddingH.dp
+    val cardGap = metrics.safeCardGap.dp.coerceAtLeast(6.dp)
+    val sectionGap = metrics.safeSectionSpacing.dp.coerceAtLeast(6.dp)
+    val posterWidth = (104f * metrics.safeCardScale).dp.coerceIn(72.dp, 168.dp)
 
     LazyColumn(
         state = colState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(top = 6.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(sectionGap)
     ) {
         itemsIndexed(rows, key = { idx, r -> "home-row-${r.id}:$idx" }) { rowIndex, row ->
             val rowCtrl = rowControllers[rowIndex]
@@ -872,22 +1179,25 @@ private fun HomeVerticalShelvesList(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = TvDimens.ScreenPaddingH),
+                        .padding(horizontal = screenPadH),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
                         text = row.title,
                         color = MediaHubColors.TextPrimary,
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                     if (row.count > 0) CountPill(text = "${row.count}")
                 }
                 Spacer(Modifier.height(6.dp))
                 LazyRow(
                     state = rowCtrl.listState,
-                    contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(horizontal = screenPadH),
+                    horizontalArrangement = Arrangement.spacedBy(cardGap),
                     modifier = Modifier
                         .fillMaxWidth()
                         .onPreviewKeyEvent { event ->
@@ -924,9 +1234,9 @@ private fun HomeVerticalShelvesList(
                             item = detailed,
                             imageUrl = vm.api.imageUrl(
                                 item.posterPath,
-                                ArtworkSize.poster(104.dp, artDensity)
+                                ArtworkSize.poster(posterWidth, artDensity)
                             ),
-                            width = 104.dp,
+                            width = posterWidth,
                             subtitleOverride = if (row.type == "local-progress") {
                                 continueWatchingSubtitle(detailed)
                             } else null,
@@ -1025,7 +1335,9 @@ private fun CompactFactsLine(item: MediaItemDto) {
                 text = "★ ${String.format("%.1f", item.voteAverage)}",
                 color = MediaHubColors.Success,
                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
             )
         }
         val facts = buildList {
@@ -1045,7 +1357,9 @@ private fun CompactFactsLine(item: MediaItemDto) {
                 color = MediaHubColors.TextPrimary.copy(alpha = 0.86f),
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false)
             )
         }
         if (item.contentRating.isNotBlank()) TvMaturityTag(item.contentRating)
@@ -1058,6 +1372,8 @@ private fun SpotlightLandscapeCard(
     imageUrl: String?,
     focusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    width: Dp = 268.dp,
+    cornerRadius: Dp = TvDimens.Radius,
     onClick: () -> Unit,
     onLongClick: () -> Unit
 ) {
@@ -1072,11 +1388,11 @@ private fun SpotlightLandscapeCard(
         animationSpec = tween(Motion.FastMs),
         label = "spotlightRing"
     )
-    val shape = RoundedCornerShape(TvDimens.Radius)
+    val shape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = modifier
-            .width(268.dp)
+            .width(width)
             .aspectRatio(16f / 9f)
             .graphicsLayer {
                 scaleX = scale
@@ -1088,7 +1404,7 @@ private fun SpotlightLandscapeCard(
             }
             .clipToShape(shape)
             .background(MediaHubColors.Elevated)
-            .animatedBorder(if (focused) 2.dp else 1.dp, ringColor, TvDimens.Radius)
+            .animatedBorder(if (focused) 2.dp else 1.dp, ringColor, cornerRadius)
             .tvClickable(
                 focusRequester = focusRequester,
                 onFocusChanged = { focused = it },
@@ -1135,7 +1451,9 @@ private fun SpotlightLandscapeCard(
                     text = meta,
                     color = MediaHubColors.TextMuted,
                     style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

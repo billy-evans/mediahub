@@ -25,6 +25,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.unit.dp
 import local.mediahub.tv.core.ProfileDto
 import local.mediahub.tv.ui.AppViewModel
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.MediaHubBrandMark
 import local.mediahub.tv.ui.components.ProfileCard
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
@@ -49,9 +50,12 @@ fun ProfileGate(
     var creating by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
     val firstFocus = remember { FocusRequester() }
+    val layoutId = LocalTvDesignConfig.current.profilesLayout
 
     // The remote must land inside the gate, not stay on the chip behind it.
-    RequestFocusOnAppear(firstFocus, profiles.size)
+    if (layoutId == "profiles-classic" || layoutId.isBlank()) {
+        RequestFocusOnAppear(firstFocus, profiles.size)
+    }
 
     if (creating || editing != null) {
         androidx.activity.compose.BackHandler { creating = false; editing = null }
@@ -96,6 +100,41 @@ private fun ProfileGateBody(
     onSettings: (() -> Unit)?
 ) {
     ScreenAtmosphere {
+        val layoutId = LocalTvDesignConfig.current.profilesLayout
+        if (layoutId != "profiles-classic" && layoutId.isNotBlank()) {
+            val actions = buildList {
+                add(ProfileActionItem("Add profile", TvButtonStyle.Primary, onCreate))
+                add(ProfileActionItem(if (managing) "Done" else "Manage profiles", TvButtonStyle.Secondary, onToggleManage))
+                if (onSettings != null) add(ProfileActionItem("Settings", TvButtonStyle.Ghost, onSettings))
+                if (allowDismiss) add(ProfileActionItem("Cancel", TvButtonStyle.Secondary, onDismiss))
+                add(ProfileActionItem("Sign out", TvButtonStyle.Danger) { vm.signOut() })
+            }
+            ProfileAdaptiveBody(
+                layoutId = layoutId,
+                model = ProfileSurfaceModel(
+                    title = "Who's watching?",
+                    subtitle = if (managing) "Choose a profile to edit. Hold OK also works."
+                    else "Hold OK on a profile to rename or delete it.",
+                    footerHint = "",
+                    profiles = profiles,
+                    activeId = vm.profiles?.activeProfileId ?: 0,
+                    managing = managing,
+                    focusTick = 0,
+                    actions = actions
+                ),
+                callbacks = ProfileSurfaceCallbacks(
+                    onProfileClick = { profile ->
+                        if (managing) {
+                            onEdit(profile)
+                        } else {
+                            vm.switchProfile(profile.id)
+                            onDismiss()
+                        }
+                    },
+                    onProfileLongClick = { profile -> onEdit(profile) }
+                )
+            )
+        } else {
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -189,6 +228,7 @@ private fun ProfileGateBody(
                     onClick = { vm.signOut() }
                 )
             }
+        }
         }
     }
 }

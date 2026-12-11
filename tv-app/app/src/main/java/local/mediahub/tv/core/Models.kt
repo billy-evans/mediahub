@@ -1149,16 +1149,66 @@ data class IntroManifestDto(
 
 @Immutable
 @Serializable
+data class TvDesignMetricsDto(
+    val buttonScale: Float = 1.0f,
+    val buttonPaddingH: Float = 18f,
+    val buttonPaddingV: Float = 10f,
+    val chipScale: Float = 1.0f,
+    val cardScale: Float = 1.0f,
+    val cardGap: Float = 14f,
+    val cardCornerRadius: Float = 10f,
+    val textScale: Float = 1.0f,
+    val previewPanelRatio: Float = 0.42f,
+    val sectionSpacing: Float = 16f,
+    val screenPaddingH: Float = 40f,
+    val headerHeightScale: Float = 1.0f,
+    val gridColumns: Int = 0
+) {
+    val safeButtonScale: Float get() = if (buttonScale.isFinite() && buttonScale > 0.05f) buttonScale else 1.0f
+    val safeButtonPaddingH: Float get() = if (buttonPaddingH.isFinite() && buttonPaddingH >= 0f) buttonPaddingH else 18f
+    val safeButtonPaddingV: Float get() = if (buttonPaddingV.isFinite() && buttonPaddingV >= 0f) buttonPaddingV else 10f
+    val safeChipScale: Float get() = if (chipScale.isFinite() && chipScale > 0.05f) chipScale else 1.0f
+    val safeCardScale: Float get() = if (cardScale.isFinite() && cardScale > 0.05f) cardScale else 1.0f
+    val safeCardGap: Float get() = if (cardGap.isFinite() && cardGap >= 0f) cardGap else 14f
+    val safeCardCornerRadius: Float get() = if (cardCornerRadius.isFinite() && cardCornerRadius >= 0f) cardCornerRadius else 10f
+    val safeTextScale: Float get() = if (textScale.isFinite() && textScale > 0.05f) textScale else 1.0f
+    val safePreviewPanelRatio: Float get() = if (previewPanelRatio.isFinite()) previewPanelRatio.coerceIn(0.18f, 0.78f) else 0.42f
+    val safeSectionSpacing: Float get() = if (sectionSpacing.isFinite() && sectionSpacing >= 0f) sectionSpacing else 16f
+    val safeScreenPaddingH: Float get() = if (screenPaddingH.isFinite() && screenPaddingH >= 0f) screenPaddingH else 40f
+    val safeHeaderHeightScale: Float get() = if (headerHeightScale.isFinite() && headerHeightScale > 0.05f) headerHeightScale else 1.0f
+    val safeGridColumns: Int get() = if (gridColumns > 0) gridColumns else 0
+}
+
+
+@Immutable
+@Serializable
 data class TvDesignConfigDto(
-    val version: Int = 1,
+    val version: Int = 2,
     val downloadsLayout: String = "accordion-expand",
     val navShellLayout: String = "classic-topbar",
     val homeLayout: String = "classic-billboard",
     val detailLayout: String = "classic-cinematic",
+    val detailEpisodesLayout: String = "episodes-rail",
+    val detailSuggestedLayout: String = "suggested-backdrop-rail",
+    val detailCastLayout: String = "cast-portrait-rail",
+    val detailInfoLayout: String = "info-classic-split",
+    val searchLayout: String = "search-full-dossier",
     val browseLayout: String = "classic-grid",
     val myListLayout: String = "classic-grid",
-    val sourcesLayout: String = "enhanced-list"
-)
+    val sourcesLayout: String = "enhanced-list",
+    val seasonEpisodesLayout: String = "season-list-classic",
+    val fullCreditsLayout: String = "credits-classic",
+    val personLayout: String = "person-classic",
+    val studioLayout: String = "studio-classic",
+    val settingsLayout: String = "settings-classic",
+    val partyLayout: String = "party-classic",
+    val profilesLayout: String = "profiles-classic",
+    val playerHudLayout: String = "player-classic",
+    val metrics: TvDesignMetricsDto = TvDesignMetricsDto(),
+    val screenMetrics: Map<String, TvDesignMetricsDto> = emptyMap()
+) {
+    fun metricsFor(screenKey: String): TvDesignMetricsDto = screenMetrics[screenKey] ?: metrics
+}
 
 
 @Immutable
