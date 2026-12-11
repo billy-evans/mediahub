@@ -1,0 +1,2275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/shared.css" />
+  <title>Watching — MediaHub</title>
+  <style id="dynamicSubStyle">
+    :root {
+      --accent: #e50914;
+      --accent-hover: #ff1420;
+      --local-blue: #3b82f6;
+      --remux-purple: #8b5cf6;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: rgba(255, 255, 255, 0.14);
+      --sub-font-size: 22px;
+      --sub-color: #ffffff;
+      --sub-bg: rgba(0, 0, 0, 0.75);
+    }
+    video::cue {
+      font-size: var(--sub-font-size);
+      color: var(--sub-color);
+      background-color: var(--sub-bg);
+    }
+  </style>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: #000;
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      height: 100vh;
+      overflow: hidden;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .hidden { display: none !important; }
+
+    .player-container {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: row;
+      background: #000;
+    }
+
+    .video-main-area {
+      position: relative;
+      flex: 1;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      background: #000;
+    }
+
+    .video-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      cursor: none;
+    }
+
+    .player-container.controls-active .video-stage {
+      cursor: default;
+    }
+
+    video#mhVideo {
+      width: 100%;
+      height: 100%;
+      max-height: 100vh;
+      object-fit: contain;
+      background: #000;
+    }
+
+    /* Custom subtitle overlay: sits above the control bar when visible, near the screen bottom when hidden */
+    .subtitle-overlay {
+      position: absolute;
+      left: 50%;
+      bottom: 28px;
+      transform: translateX(-50%);
+      width: 92%;
+      max-width: 980px;
+      z-index: 25;
+      text-align: center;
+      pointer-events: none;
+      transition: bottom 0.28s ease;
+      font-size: var(--sub-font-size);
+      color: var(--sub-color);
+      line-height: 1.45;
+      font-weight: 500;
+    }
+    .subtitle-overlay.is-empty { display: none; }
+    .subtitle-overlay .sub-line {
+      display: inline-block;
+      background: var(--sub-bg);
+      padding: 0.1em 0.45em;
+      margin: 0.05em 0;
+      border-radius: 4px;
+      white-space: pre-wrap;
+    }
+
+    .player-top-bar, .player-bottom-controls {
+      position: absolute;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      transition: opacity 0.28s ease;
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .player-container.controls-active .player-top-bar,
+    .player-container.controls-active .player-bottom-controls {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .player-top-bar {
+      top: 0;
+      padding: clamp(1rem, 2vw, 1.5rem) clamp(1rem, 2.5vw, 2rem) 3rem;
+      background: linear-gradient(to bottom, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.55) 60%, transparent 100%);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .top-left-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    #playerTitleLabel { min-width: 0; overflow-wrap: anywhere; }
+
+    .swarm-badge {
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      padding: 0.16rem 0.6rem;
+      border-radius: 99px;
+      font-weight: 700;
+      font-size: clamp(0.7rem, 1.5vw, 0.82rem);
+      font-variant-numeric: tabular-nums;
+    }
+    .swarm-badge.is-remuxing {
+      background: rgba(139, 92, 246, 0.2);
+      border-color: rgba(139, 92, 246, 0.55);
+      color: #ddd6fe;
+    }
+
+    .player-bottom-controls {
+      bottom: 0;
+      padding: 3rem clamp(1rem, 2.5vw, 2rem) clamp(1rem, 2vw, 1.5rem);
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.95) 0%, rgba(0, 0, 0, 0.7) 65%, transparent 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 0.85rem;
+    }
+
+    .seek-slider {
+      width: 100%;
+      accent-color: var(--accent);
+      cursor: pointer;
+      height: 24px;
+      background: transparent;
+      border-radius: 99px;
+      appearance: none;
+      outline: none;
+      padding: 0;
+    }
+    .seek-slider::-webkit-slider-runnable-track {
+      height: 5px;
+      background: rgba(255, 255, 255, 0.28);
+      border-radius: 99px;
+    }
+    .seek-slider::-moz-range-track {
+      height: 5px;
+      background: rgba(255, 255, 255, 0.28);
+      border-radius: 99px;
+    }
+
+    .seek-slider::-webkit-slider-thumb {
+      appearance: none;
+      width: clamp(28px, 5vw, 36px);
+      height: clamp(12px, 2vw, 16px);
+      margin-top: -5px;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+    .seek-slider::-moz-range-thumb {
+      width: clamp(28px, 5vw, 36px);
+      height: clamp(12px, 2vw, 16px);
+      border: none;
+      border-radius: 50%;
+      background: var(--accent);
+      cursor: pointer;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+    }
+
+    .controls-group {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .volume-slider {
+      width: clamp(70px, 15vw, 78px);
+      min-height: 24px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.55rem 0.95rem;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 18, 25, 0.82);
+      color: #fff;
+      font-weight: 600;
+      font-size: clamp(0.78rem, 1.8vw, 0.88rem);
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, transform 0.1s;
+      text-decoration: none;
+      backdrop-filter: blur(10px);
+      min-height: 44px;
+    }
+    .btn:hover { background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.32); }
+    .btn:active { transform: scale(0.98); }
+    .btn-icon { width: clamp(36px, 6vw, 44px); height: clamp(34px, 5vw, 44px); padding: 0; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); }
+    .btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+    .btn-sm { padding: 0.4rem 0.7rem; font-size: clamp(0.72rem, 1.5vw, 0.8rem); min-height: 38px; border-radius: 6px; }
+
+    .control-group-box {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(15, 18, 25, 0.88);
+      border: 1px solid var(--border-color);
+      border-radius: 7px;
+      padding: 0.15rem 0.48rem;
+      gap: 0.35rem;
+    }
+
+    .control-label {
+      font-size: clamp(0.7rem, 1.2vw, 0.78rem);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      font-weight: 700;
+    }
+
+    .filter-select {
+      padding: 0.32rem 0.45rem;
+      border-radius: 5px;
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      outline: none;
+      cursor: pointer;
+      font-size: clamp(0.8rem, 1.5vw, 0.88rem);
+      font-weight: 600;
+      max-width: clamp(120px, 25vw, 160px);
+    }
+    .filter-select option {
+      background: #0f1219;
+      color: #fff;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      background: rgba(15, 18, 25, 0.88);
+      border: 1px solid var(--border-color);
+      padding: 0.24rem 0.5rem;
+      border-radius: 7px;
+      font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+    }
+
+    .sync-pill button {
+      background: rgba(255, 255, 255, 0.12);
+      border: none;
+      color: #fff;
+      padding: 0.15rem 0.42rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: clamp(0.75rem, 1.6vw, 0.82rem);
+      min-height: 32px;
+      min-width: 40px;
+    }
+    .sync-pill button:hover { background: var(--accent); }
+    .sync-pill button { display: inline-flex; align-items: center; gap: 0.2rem; }
+    .sync-pill .sync-reset {
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+    .sync-pill .sync-reset:hover { background: var(--local-blue); color: #fff; }
+    .sync-pill.is-shifted #subOffsetLabel { color: var(--accent); }
+    @media (max-width: 900px) {
+      .sync-pill button span { display: none; }
+      .sync-pill #subOffsetLabel { min-width: 44px; }
+    }
+
+    /* Watch Party Sidebar */
+    .party-sidebar {
+      width: clamp(280px, 26vw, 340px);
+      height: 100%;
+      background: #0b0e15;
+      border-left: 1px solid var(--border-color);
+      display: flex;
+      flex-direction: column;
+      z-index: 35;
+    }
+
+    .party-header {
+      padding: 1rem;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .party-header > div:first-child { min-width: 0; }
+    #partyRoomCodeDisplay { overflow-wrap: anywhere; }
+
+    .party-members {
+      padding: 0.6rem 1rem;
+      border-bottom: 1px solid var(--border-color);
+      font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+
+    .member-tag {
+      background: rgba(229, 9, 20, 0.18);
+      border: 1px solid rgba(229, 9, 20, 0.5);
+      color: #fff;
+      padding: clamp(0.14rem, 0.8vw, 0.18rem) clamp(0.4rem, 1vw, 0.54rem);
+      border-radius: 99px;
+      font-weight: 700;
+      font-size: clamp(0.72rem, 1.5vw, 0.8rem);
+    }
+
+    .party-chat-log {
+      flex: 1;
+      padding: 0.85rem;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      font-size: clamp(0.84rem, 1.6vw, 0.9rem);
+    }
+
+    .party-chat-input {
+      padding: 0.75rem;
+      border-top: 1px solid var(--border-color);
+      display: flex;
+      gap: 0.4rem;
+    }
+
+    .party-chat-input input {
+      flex: 1;
+      min-width: 0;
+      background: #06070b;
+      border: 1px solid var(--border-color);
+      color: #fff;
+      padding: 0.5rem 0.7rem;
+      border-radius: 6px;
+      outline: none;
+      font-size: clamp(0.84rem, 1.6vw, 0.9rem);
+    }
+
+    .next-ep-prompt {
+      position: absolute;
+      bottom: 115px;
+      right: 28px;
+      z-index: 32;
+      background: rgba(15, 18, 25, 0.96);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.15rem 1.4rem;
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.85);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      max-width: clamp(220px, 28vw, 340px);
+      backdrop-filter: blur(12px);
+    }
+
+    /* Keyboard Shortcuts Overlay Modal (?) */
+    .shortcuts-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(5, 6, 9, 0.84);
+      backdrop-filter: blur(12px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+    }
+
+    .shortcuts-card {
+      background: #0f1219;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      width: 100%;
+      max-width: 440px;
+      padding: 1.5rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9);
+    }
+
+    .shortcut-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 0.55rem 0;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: clamp(0.84rem, 1.6vw, 0.98rem);
+    }
+    .shortcut-row:last-child { border-bottom: none; }
+
+    .kbd-tag {
+      background: #171c28;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: clamp(0.18rem, 1vw, 0.22rem) clamp(0.4rem, 1vw, 0.55rem);
+      border-radius: 5px;
+      font-family: monospace;
+      font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+      font-weight: 700;
+      color: #fff;
+    }
+
+    /* Non-Blocking Stream Status Overlay (Leaves Top/Bottom Controls Accessible!) */
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      background: rgba(0, 0, 0, 0.68);
+      backdrop-filter: blur(6px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0.95rem;
+      pointer-events: auto;
+    }
+
+    .spinner {
+      width: 38px;
+      height: 38px;
+      border: 3px solid rgba(255, 255, 255, 0.14);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* --- RESPONSIVE PLAYER: TABLET / PHONE / FOLDABLE --- */
+    @media (max-width: 900px) {
+      .party-sidebar {
+        position: absolute;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(88vw, 340px);
+        height: 100%;
+        box-shadow: -14px 0 42px rgba(0, 0, 0, 0.8);
+      }
+      .player-top-bar {
+        padding: 0.75rem 0.85rem 2.4rem;
+        gap: 0.5rem;
+      }
+      .player-bottom-controls {
+        padding: 2.4rem 0.85rem max(0.85rem, env(safe-area-inset-bottom));
+        gap: 0.6rem;
+      }
+      .control-label { display: none; }
+      .filter-select { max-width: clamp(96px, 24vw, 150px); }
+      .top-left-meta { gap: 0.5rem; }
+      .player-top-bar > div:last-child { flex-wrap: wrap; }
+    }
+
+    @media (max-width: 640px) {
+      .player-top-bar { padding: 0.55rem 0.6rem 1.9rem; }
+      .player-bottom-controls { padding: 1.9rem 0.6rem max(0.6rem, env(safe-area-inset-bottom)); gap: 0.5rem; }
+      .btn { padding: 0.48rem 0.7rem; font-size: 0.8rem; min-height: 44px; }
+      .btn-icon { width: 44px; height: 44px; min-width: 44px; }
+      #playerTitleLabel {
+        max-width: 48vw;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #playerSubLabel { display: none; }
+      .volume-slider { display: none; }
+      #playerTimeDisplay { margin-left: 0; font-size: 0.78rem; }
+      .controls-row { gap: 0.45rem; }
+      .controls-group { gap: 0.35rem; }
+      .party-sidebar { width: min(94vw, 340px); }
+      .party-header { padding: 0.75rem; gap: 0.5rem; flex-wrap: wrap; }
+      .party-chat-input { padding: 0.55rem; }
+      .party-chat-input input { min-height: 44px; font-size: 16px; }
+      .next-ep-prompt { right: 0.75rem; bottom: 150px; max-width: min(92vw, 340px); padding: 0.9rem 1rem; }
+      .shortcuts-overlay { padding: 0.6rem; }
+      .shortcuts-card { padding: 1rem; max-height: 92dvh; overflow-y: auto; }
+      .shortcut-row { font-size: 0.84rem; gap: 0.6rem; }
+    }
+
+    @media (max-width: 480px) {
+      .player-top-bar > div:last-child { gap: 0.35rem; }
+      .player-top-bar .btn { padding: 0.42rem 0.6rem; font-size: 0.76rem; }
+      /* Shortcuts is a keyboard feature; hide the button where there is no keyboard */
+      .player-top-bar > div:last-child > button:first-child { display: none; }
+      .control-group-box:has(#speedSelect) { display: none; }
+      .control-group-box { padding: 0.1rem 0.3rem; }
+      .filter-select { max-width: clamp(84px, 30vw, 130px); font-size: 0.78rem; }
+      .player-top-bar { padding: 0.5rem 0.5rem 1.6rem; }
+      .player-bottom-controls { padding: 1.6rem 0.5rem max(0.5rem, env(safe-area-inset-bottom)); }
+      .btn { padding: 0.42rem 0.55rem; font-size: 0.76rem; }
+      .btn-icon { width: 44px; height: 44px; }
+      #playerTimeDisplay { font-size: 0.74rem; }
+      .party-sidebar { width: 100%; max-width: 100%; }
+      .subtitle-overlay { bottom: 20px; width: 96%; font-size: min(var(--sub-font-size), 18px); line-height: 1.35; }
+      .loading-overlay { padding: 0.75rem; text-align: center; }
+      #loadingFallbackActions { width: 100%; }
+      #loadingFallbackActions .btn { flex: 1 1 auto; }
+    }
+
+    @media (max-width: 360px) {
+      #playerTitleLabel { max-width: 42vw; font-size: 0.9rem !important; }
+      .controls-group .btn { padding: 0.4rem 0.45rem; }
+      .filter-select { max-width: 96px; }
+      #playerTimeDisplay { font-size: 0.7rem; }
+      /* Keep multi-line captions inside the small video area */
+      .subtitle-overlay { font-size: min(var(--sub-font-size), 16px); line-height: 1.3; }
+    }
+
+    @media (max-height: 430px) {
+      .player-top-bar { padding: 0.35rem 0.6rem 1rem; }
+      .player-bottom-controls { padding: 1rem 0.6rem max(0.35rem, env(safe-area-inset-bottom)); gap: 0.35rem; }
+      .btn { min-height: 38px; padding: 0.3rem 0.55rem; font-size: 0.76rem; }
+      .btn-icon { width: 38px; height: 38px; min-width: 38px; }
+      .control-label, .sync-pill, .volume-slider, #playerSubLabel { display: none; }
+      .seek-slider { height: 24px; }
+      .next-ep-prompt { bottom: 90px; }
+    }
+
+    @media (max-height: 430px) and (min-width: 600px) {
+      /* Short landscape: keep part of the video visible beside the drawer */
+      .party-sidebar { width: min(70vw, 320px); }
+    }
+
+    @media (max-width: 260px) {
+      /* Tiny flip-phone / split-screen: prioritise video height and core controls */
+      .player-top-bar { padding: 0.4rem 0.4rem 1.1rem; gap: 0.35rem; }
+      .player-top-bar > div:last-child { flex-wrap: nowrap; gap: 0.3rem; }
+      .top-left-meta { gap: 0.35rem; flex-wrap: nowrap; }
+      #playerTitleLabel { max-width: 40vw; font-size: 0.86rem !important; }
+      #swarmStatusBadge, #audioModeBadge, #playerSubLabel { display: none !important; }
+      #partyToggleBtn { padding: 0.3rem 0.4rem; font-size: 0.7rem; min-height: 38px; }
+      .player-bottom-controls { padding: 1.25rem 0.4rem max(0.4rem, env(safe-area-inset-bottom)); gap: 0.3rem; }
+      .controls-row, .controls-group { gap: 0.25rem; }
+      .controls-group .btn { padding: 0.32rem 0.42rem; }
+      .btn-icon { width: 38px; height: 38px; min-width: 38px; }
+      #playerTimeDisplay { font-size: 0.68rem; margin-left: 0; }
+      #muteToggleBtn, .controls-group > button[title="Cast to Device"] { display: none; }
+      .subtitle-overlay { font-size: min(var(--sub-font-size), 14px); line-height: 1.25; width: 98%; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="playerContainer" class="player-container controls-active">
+    <!-- Keyboard Shortcuts Overlay Modal (inside playerContainer so it works in fullscreen) -->
+    <div id="shortcutsModal" class="shortcuts-overlay hidden" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts" onclick="if(event.target===this) toggleShortcutsModal(false)">
+      <div class="shortcuts-card">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
+          <strong style="font-size: clamp(1.0rem, 1.8vw, 1.1rem);">Keyboard Shortcuts</strong>
+          <button type="button" class="btn" style="padding: 0.25rem 0.6rem;" onclick="toggleShortcutsModal(false)">Close</button>
+        </div>
+        <div class="shortcut-row"><span>Play / Pause</span><span class="kbd-tag">Space</span></div>
+        <div class="shortcut-row"><span>Toggle Fullscreen</span><span class="kbd-tag">F</span></div>
+        <div class="shortcut-row"><span>Mute / Unmute</span><span class="kbd-tag">M</span></div>
+        <div class="shortcut-row"><span>Skip Backward / Forward 10s</span><span class="kbd-tag">← / →</span></div>
+        <div class="shortcut-row"><span>Subtitle Sync Offset (-0.1s / +0.1s)</span><span class="kbd-tag">[ / ]</span></div>
+        <div class="shortcut-row"><span>Toggle Shortcuts Guide</span><span class="kbd-tag">?</span></div>
+        <div class="shortcut-row"><span>Exit Fullscreen / Player</span><span class="kbd-tag">Esc</span></div>
+      </div>
+    </div>
+
+    <div class="video-main-area">
+      <!-- Top Bar (Always above loading overlay so you can exit or switch modes anytime) -->
+      <div class="player-top-bar" id="topBar">
+        <div class="top-left-meta">
+          <button type="button" class="btn btn-icon" onclick="exitPlayer()" title="Back to Browse" aria-label="Back to Browse">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
+          </button>
+          <strong id="playerTitleLabel" style="font-size: clamp(1rem, 1.5vw, 1.2rem);">Loading...</strong>
+          <span id="playerSubLabel" style="color: var(--text-muted); font-size: clamp(0.84rem, 1.6vw, 0.98rem);"></span>
+          <span id="audioModeBadge" class="member-tag hidden">FFmpeg Transcode Bridge</span>
+          <span id="swarmStatusBadge" class="swarm-badge hidden">Connecting to Swarm...</span>
+        </div>
+        <div style="display: flex; gap: 0.5rem;">
+          <button type="button" class="btn" onclick="toggleShortcutsModal()" title="Keyboard Shortcuts (?)">Shortcuts (?)</button>
+          <button type="button" id="partyToggleBtn" class="btn" onclick="startOrToggleWatchParty()">Watch Party</button>
+        </div>
+      </div>
+
+      <div class="video-stage" id="videoStage" onclick="handleVideoStageClick(event)">
+        <video id="mhVideo" playsinline crossorigin="anonymous"></video>
+
+        <!-- Non-Blocking Stream Buffer / Transcode Overlay -->
+        <div id="loadingOverlay" class="loading-overlay" onclick="event.stopPropagation()">
+          <div class="spinner"></div>
+          <div id="loadingText" style="color: var(--text-main); font-size: 0.9rem; font-weight: 600; text-align: center; max-width: 420px;">
+            Preparing stream & inspecting codecs...
+          </div>
+          <div id="loadingFallbackActions" class="hidden" style="display: flex; gap: 0.55rem; margin-top: 0.35rem; flex-wrap: wrap; justify-content: center;">
+            <button type="button" class="btn btn-primary" onclick="forceTranscodeBridgeNow()">Force Compatibility Transcode (HEVC/MKV)</button>
+            <button type="button" class="btn" onclick="document.getElementById('loadingOverlay').classList.add('hidden')">Dismiss Overlay</button>
+          </div>
+        </div>
+
+        <!-- Shown when the browser refuses to autoplay a party that is already playing -->
+        <div id="partySyncPrompt" class="loading-overlay hidden" style="background: rgba(0, 0, 0, 0.6); z-index: 28;" onclick="event.stopPropagation()">
+          <div style="font-weight: 600; font-size: clamp(0.9rem, 1.5vw, 0.95rem);">The watch party is already playing</div>
+          <button type="button" class="btn btn-primary" onclick="resumePartyPlayback()">Click to watch in sync</button>
+        </div>
+
+        <div id="nextEpisodePrompt" class="next-ep-prompt hidden" onclick="event.stopPropagation()">
+          <div id="nextEpCountdownText" style="font-size: clamp(0.84rem, 1.6vw, 0.98rem); color: var(--text-muted); font-weight: 500;">
+            Next episode ready
+          </div>
+          <div style="display: flex; gap: 0.55rem;">
+            <button class="btn btn-primary" onclick="playNextEpisodeNow()">Next Episode</button>
+            <button id="cancelNextCountdownBtn" class="btn" onclick="cancelNextEpisodeCountdown('Autoplay cancelled')">Stay Here</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="subtitleOverlay" class="subtitle-overlay is-empty" aria-live="off"></div>
+
+      <!-- Bottom Controls (Always accessible even while buffering) -->
+      <div class="player-bottom-controls" id="bottomControls" onclick="event.stopPropagation()">
+        <input
+          type="range"
+          id="playerSeekSlider"
+          class="seek-slider"
+          aria-label="Playback seek timeline"
+          min="0"
+          max="100"
+          step="0.1"
+          value="0"
+          oninput="handleManualSeek(this.value)"
+        />
+
+        <div class="controls-row">
+          <div class="controls-group">
+            <button type="button" id="playPauseBtn" class="btn btn-icon" onclick="togglePlayPause()" title="Play / Pause" aria-label="Play or pause"></button>
+            <button type="button" class="btn" onclick="skipSeconds(-10)" title="Rewind 10 seconds" aria-label="Rewind 10 seconds">-10s</button>
+            <button type="button" class="btn" onclick="skipSeconds(10)" title="Forward 10 seconds" aria-label="Forward 10 seconds">+10s</button>
+
+            <button type="button" id="muteToggleBtn" class="btn btn-icon" onclick="toggleMuteState()" title="Mute / Unmute" aria-label="Mute or unmute"></button>
+            <input
+              type="range"
+              id="volumeSlider"
+              class="volume-slider"
+              aria-label="Volume"
+              min="0"
+              max="1"
+              step="0.05"
+              value="1"
+              oninput="handleVolumeSlider(this.value)"
+            />
+
+            <span id="playerTimeDisplay" style="font-size: clamp(0.8rem, 1.6vw, 0.94rem); color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: 0.35rem;">
+              00:00 / 00:00
+            </span>
+          </div>
+
+          <div class="controls-group">
+            <div class="control-group-box">
+              <span class="control-label">Stream / Audio</span>
+              <select id="audioTrackSelect" class="filter-select" aria-label="Stream and audio track" onchange="changeAudioTrack(this.value)">
+                <option value="native">Direct Play</option>
+                <option value="transcode:0">Compatibility Transcode (H.264/AAC)</option>
+              </select>
+            </div>
+
+            <div class="control-group-box">
+              <span class="control-label">Speed</span>
+              <select id="speedSelect" class="filter-select" aria-label="Playback speed" onchange="changePlaybackSpeed(this.value)" style="max-width: clamp(68px, 14vw, 72px);">
+                <option value="0.5">0.5x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2.0x</option>
+              </select>
+            </div>
+
+            <div class="control-group-box">
+              <span class="control-label">Subtitles</span>
+              <select id="subtitleSelect" class="filter-select" aria-label="Subtitle track" onchange="changeSubtitleTrack(this.value)">
+                <option value="-1">Off</option>
+              </select>
+            </div>
+
+            <div class="sync-pill" id="subtitleSyncPill" title="Subtitle Sync Offset (100 ms steps)">
+              <span class="control-label">Sync</span>
+              <button type="button" id="subOffsetMinus" onclick="adjustSubtitleOffset(-0.1)" aria-label="Subtitle earlier by 100 milliseconds" title="Subtitle 100 ms earlier">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <span>100ms</span>
+              </button>
+              <span id="subOffsetLabel" role="status" aria-live="polite" style="min-width: 52px; text-align: center; font-variant-numeric: tabular-nums;">0ms</span>
+              <button type="button" id="subOffsetPlus" onclick="adjustSubtitleOffset(0.1)" aria-label="Subtitle later by 100 milliseconds" title="Subtitle 100 ms later">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                <span>+100ms</span>
+              </button>
+              <button type="button" id="subOffsetReset" class="sync-reset" onclick="resetSubtitleOffset()" aria-label="Reset subtitle sync offset to zero" title="Reset sync">Reset</button>
+            </div>
+
+            <button type="button" class="btn" onclick="triggerLocalCast()" title="Cast to Device">Cast</button>
+            <button type="button" class="btn btn-icon" onclick="toggleFullscreenMode()" title="Fullscreen" aria-label="Toggle fullscreen">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <aside id="partySidebar" class="party-sidebar hidden" onclick="event.stopPropagation()">
+      <div class="party-header">
+        <div>
+          <strong style="font-size: clamp(0.9rem, 1.5vw, 0.95rem);">Watch Party</strong>
+          <div id="partyRoomCodeDisplay" style="font-size: clamp(0.74rem, 1.5vw, 0.82rem); color: var(--accent); font-family: monospace;"></div>
+        </div>
+        <div style="display: flex; gap: 0.35rem;">
+          <button type="button" class="btn" style="padding: 0.25rem 0.55rem; font-size: clamp(0.7rem, 1.5vw, 0.82rem);" onclick="copyPartyInviteLink(this)">Copy Link</button>
+          <button type="button" class="btn" style="padding: 0.25rem 0.55rem; font-size: clamp(0.7rem, 1.5vw, 0.82rem);" onclick="document.getElementById('partySidebar').classList.add('hidden')">Hide</button>
+        </div>
+      </div>
+      <div id="partyMembersList" class="party-members"></div>
+      <div id="partyChatLog" class="party-chat-log"></div>
+      <form class="party-chat-input" onsubmit="sendPartyChatMessage(event)">
+        <input type="text" id="partyChatInput" placeholder="Send message..." aria-label="Watch party chat message" autocomplete="off" />
+        <button type="submit" class="btn btn-primary">Send</button>
+      </form>
+    </aside>
+  </div>
+
+  <script src="/util.js"></script>
+  <script src="/web-v2.js" defer></script>
+  <script>
+    const SVG_PLAY = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>`;
+    const SVG_PAUSE = `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16"></rect><rect x="14" y="4" width="4" height="16"></rect></svg>`;
+    const SVG_VOL_ON = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>`;
+    const SVG_VOL_OFF = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line></svg>`;
+
+    let activePlaySession = null;
+    function setActivePlaySession(sess) {
+      activePlaySession = sess;
+      window.activePlaySession = sess;
+    }
+    window.getActivePlaySession = () => activePlaySession;
+
+    let stageClickTimer = null;
+    let shortcutsReleaseFocus = null;
+    let progressSyncTimer = null;
+    let swarmTelemetryTimer = null;
+    let loadingFallbackTimer = null;
+    let chapterMeta = { hasCreditsChapter: false, creditsStartSec: null, audioTracks: [], needsAudioTranscode: false, needsVideoTranscode: false };
+
+    let nextEpCountdownTimer = null;
+    let nextEpSecondsRemaining = 10;
+    let nextEpCountdownCancelled = false;
+    let nextEpPromptShown = false;
+    let controlsTimeout = null;
+
+    let isTranscodingAudio = false;
+    let transcodeStartOffsetSec = 0;
+    let selectedAudioTrackIndex = 0;
+    let totalDurationKnownSec = 0;
+    let subtitleOffsetSec = 0;
+    let autoFallbackTriggered = false;
+
+    let activePartyRoomId = null;
+    let partyEventSource = null;
+    let suppressPartyBroadcast = false;
+    let activeShareToken = null;
+
+    // Watch party sync state
+    const partyClientId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+    let partyIsHost = false;          // only the host's account records "continue watching" progress
+    let partyGuestMode = false;       // true from the moment we load a party we don't own
+    let partyStateReady = true;       // false while a joiner waits for the room's current playhead
+    let partySkipFirstState = false;  // the creator already has the playhead
+    let partyHeartbeatTimer = null;
+    let partySuppressTimer = null;
+    let partyLastState = null;        // { isPlaying, currentTimeSec, at } = what we last knew about the room
+    let partyMediaUpdatePending = false;
+
+    // Subtitle overlay state (paddings come from the user's account preferences)
+    let subPadShownPx = 16;
+    let subPadHiddenPx = 28;
+    let activeSubtitleTrack = null;
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      document.getElementById('playPauseBtn').innerHTML = SVG_PAUSE;
+      document.getElementById('muteToggleBtn').innerHTML = SVG_VOL_ON;
+      setupKeyboardAndMediaKeys();
+      setupInactivityTimer();
+      setupSubtitleOverlay();
+      await loadUserSubtitleStyling();
+      await initializePlayerFromUrl();
+
+      // Double-click on video: fullscreen on fine-pointer (cursor) devices only.
+      // Preserve play/pause state across the fullscreen toggle.
+      try {
+        const video = document.getElementById('mhVideo');
+        if (video && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+          video.addEventListener('dblclick', (ev) => {
+            // Cancel any pending single-click play/pause toggle so dblclick only toggles fullscreen.
+            if (stageClickTimer) {
+              clearTimeout(stageClickTimer);
+              stageClickTimer = null;
+            }
+            // Prevent other handlers from interfering and default browser behavior
+            ev.stopPropagation();
+            ev.preventDefault();
+
+            // Record whether the video was playing before entering fullscreen
+            const wasPlaying = !video.paused;
+
+            // Prefer making the player container fullscreen so controls remain visible.
+            const goFullscreen = async () => {
+              const container = document.getElementById('playerContainer');
+              try {
+                if (!document.fullscreenElement) {
+                  if (container && typeof container.requestFullscreen === 'function') {
+                    await container.requestFullscreen();
+                  } else if (typeof video.requestFullscreen === 'function') {
+                    await video.requestFullscreen();
+                  } else {
+                    await document.documentElement.requestFullscreen();
+                  }
+                } else {
+                  await document.exitFullscreen();
+                }
+              } catch (err) {
+                // Last-resort fallback to the existing helper
+                try { toggleFullscreenMode(); } catch (_) {}
+              }
+            };
+
+            goFullscreen();
+
+            // After the fullscreenchange settles, restore play state to what it was before
+            const handler = () => {
+              try {
+                // Wake controls and reposition subtitles in the new fullscreen state
+                try { triggerControlsWake(true); } catch (_) {}
+                try { updateSubtitleOverlayPosition(); } catch (_) {}
+
+                if (wasPlaying) {
+                  // Ensure playback continues in fullscreen
+                  video.play().catch(() => {});
+                } else {
+                  // Keep paused if it was paused before
+                  video.pause();
+                }
+              } finally {
+                document.removeEventListener('fullscreenchange', handler);
+              }
+            };
+            document.addEventListener('fullscreenchange', handler);
+          });
+        }
+      } catch (e) {
+        console.error('dblclick fullscreen setup failed', e);
+      }
+    });
+
+    async function apiFetch(url, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      if (activeShareToken) headers['X-Share-Token'] = activeShareToken;
+      const res = await fetch(url, {
+        credentials: 'include',
+        ...options,
+        headers
+      });
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+      return data;
+    }
+    window.apiFetch = apiFetch;
+
+    // Client-side timeout wrapper so no network call can ever freeze the player boot sequence
+    function apiFetchWithTimeout(url, timeoutMs = 2600) {
+      return Promise.race([
+        apiFetch(url),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Probe timeout')), timeoutMs))
+      ]);
+    }
+
+    function toggleShortcutsModal(forceState) {
+      const modal = document.getElementById('shortcutsModal');
+      if (!modal) return;
+      const shouldOpen = typeof forceState === 'boolean' ? forceState : modal.classList.contains('hidden');
+      if (shouldOpen) {
+        modal.classList.remove('hidden');
+        if (typeof window.mhRegisterOverlay === 'function') {
+          window.mhRegisterOverlay('shortcutsModal', () => toggleShortcutsModal(false));
+        }
+        if (window.MHUtil && typeof window.MHUtil.trapFocus === 'function') {
+          if (typeof shortcutsReleaseFocus === 'function') shortcutsReleaseFocus({ restore: false });
+          shortcutsReleaseFocus = window.MHUtil.trapFocus(modal, {
+            initialFocus: modal.querySelector('button'),
+            onEscape: () => toggleShortcutsModal(false)
+          });
+        }
+      } else {
+        modal.classList.add('hidden');
+        if (typeof window.mhUnregisterOverlay === 'function') {
+          window.mhUnregisterOverlay('shortcutsModal');
+        }
+        if (typeof shortcutsReleaseFocus === 'function') {
+          shortcutsReleaseFocus();
+          shortcutsReleaseFocus = null;
+        }
+      }
+    }
+
+    function handleVideoStageClick() {
+      const isFinePointer = Boolean(window.matchMedia && window.matchMedia('(pointer: fine)').matches);
+      if (!isFinePointer) {
+        triggerControlsWake();
+        togglePlayPause();
+        return;
+      }
+      if (stageClickTimer) clearTimeout(stageClickTimer);
+      stageClickTimer = setTimeout(() => {
+        stageClickTimer = null;
+        togglePlayPause();
+      }, 220);
+    }
+
+    async function loadUserSubtitleStyling() {
+      try {
+        const me = await apiFetch('/api/auth/me');
+        const prefs = me.user?.subPrefs;
+        if (prefs) {
+          document.documentElement.style.setProperty('--sub-font-size', prefs.fontSize || '22px');
+          document.documentElement.style.setProperty('--sub-color', prefs.color || '#ffffff');
+          const op = parseFloat(prefs.bgOpacity ?? 0.75);
+          document.documentElement.style.setProperty('--sub-bg', `rgba(0, 0, 0, ${op})`);
+
+          const padShown = parseInt(prefs.padShownPx, 10);
+          const padHidden = parseInt(prefs.padHiddenPx, 10);
+          if (!Number.isNaN(padShown)) subPadShownPx = Math.max(0, Math.min(120, padShown));
+          if (!Number.isNaN(padHidden)) subPadHiddenPx = Math.max(0, Math.min(120, padHidden));
+          updateSubtitleOverlayPosition();
+        }
+      } catch (_) {}
+    }
+
+    // --- SUBTITLE OVERLAY (rides above the control bar) ---
+    function updateSubtitleOverlayPosition() {
+      const overlay = document.getElementById('subtitleOverlay');
+      const container = document.getElementById('playerContainer');
+      const slider = document.getElementById('playerSeekSlider');
+      if (!overlay || !container || !slider || !overlay.parentElement) return;
+
+      let bottomPx = subPadHiddenPx;
+      if (container.classList.contains('controls-active')) {
+        const areaBottom = overlay.parentElement.getBoundingClientRect().bottom;
+        bottomPx = (areaBottom - slider.getBoundingClientRect().top) + subPadShownPx;
+      }
+      overlay.style.bottom = `${Math.max(0, Math.round(bottomPx))}px`;
+    }
+
+    function setupSubtitleOverlay() {
+      const container = document.getElementById('playerContainer');
+      const controls = document.getElementById('bottomControls');
+      if (container) new MutationObserver(updateSubtitleOverlayPosition).observe(container, { attributes: true, attributeFilter: ['class'] });
+      if (controls && 'ResizeObserver' in window) new ResizeObserver(updateSubtitleOverlayPosition).observe(controls);
+      window.addEventListener('resize', updateSubtitleOverlayPosition);
+      document.addEventListener('fullscreenchange', updateSubtitleOverlayPosition);
+      updateSubtitleOverlayPosition();
+    }
+
+    function sanitizeCueHtml(text) {
+      return String(text || '')
+        .replace(/<(?!\/?(?:i|b|u)>)[^>]*>/gi, '')
+        .split(/(<\/?(?:i|b|u)>)/gi)
+        .map(part => /^<\/?(?:i|b|u)>$/i.test(part)
+          ? part.toLowerCase()
+          : part.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+        .join('');
+    }
+
+    function renderSubtitleOverlay() {
+      const overlay = document.getElementById('subtitleOverlay');
+      if (!overlay) return;
+      overlay.innerHTML = '';
+      const cues = activeSubtitleTrack && activeSubtitleTrack.activeCues ? Array.from(activeSubtitleTrack.activeCues) : [];
+      if (!cues.length) {
+        overlay.classList.add('is-empty');
+        return;
+      }
+      cues.forEach(cue => {
+        String(cue.text || '').replace(/\r/g, '').split('\n').forEach(line => {
+          if (!line.trim()) return;
+          const div = document.createElement('div');
+          div.className = 'sub-line';
+          div.innerHTML = sanitizeCueHtml(line);
+          overlay.appendChild(div);
+        });
+      });
+      overlay.classList.toggle('is-empty', !overlay.childNodes.length);
+      updateSubtitleOverlayPosition();
+    }
+
+    async function initializePlayerFromUrl() {
+      const params = new URLSearchParams(window.location.search);
+      const tmdbId = params.get('tmdb');
+      const mediaType = params.get('type');
+      const season = parseInt(params.get('season') || '1', 10);
+      const episode = parseInt(params.get('episode') || '1', 10);
+      const partyCode = params.get('party');
+      const shareToken = params.get('share');
+
+      if (shareToken) {
+        activeShareToken = shareToken;
+        try {
+          let shareData;
+          try {
+            shareData = await apiFetch(`/api/share/verify/${shareToken}`, { method: 'POST', body: JSON.stringify({}) });
+          } catch (_) {
+            const pw = prompt('This shared stream is password-protected. Enter password:');
+            if (!pw) return exitPlayer();
+            shareData = await apiFetch(`/api/share/verify/${shareToken}`, { method: 'POST', body: JSON.stringify({ password: pw }) });
+          }
+          setActivePlaySession({
+            tmdbId: shareData.tmdbId,
+            mediaType: shareData.mediaType,
+            seasonNumber: shareData.seasonNumber,
+            episodeNumber: shareData.episodeNumber,
+            title: shareData.title,
+            infoHash: shareData.infoHash,
+            isLocal: shareData.isLocal,
+            resumeSec: 0
+          });
+          document.getElementById('playerTitleLabel').textContent = shareData.title;
+          document.getElementById('playerSubLabel').textContent = 'Shared Stream (24h Link)';
+          await inspectAudioAndLaunch();
+          return;
+        } catch (err) {
+          alert(err.message);
+          return exitPlayer();
+        }
+      }
+
+      // A party link plays whatever the room is playing, whoever opens it. No discovery redirect, no personal history lookup.
+      if (partyCode) {
+        const handled = await initializeFromParty(partyCode, { tmdbId, mediaType, season, episode });
+        if (handled) return;
+      }
+
+      if (!tmdbId || !mediaType) return exitPlayer();
+
+      try {
+        let resolveQs = '';
+        if (mediaType === 'tv') resolveQs = `?season=${season}&episode=${episode}`;
+
+        const [tmdbDetails, resolveData] = await Promise.all([
+          apiFetch(`/api/tmdb/${mediaType}/${tmdbId}`).catch(() => ({ title: 'MediaHub Stream' })),
+          apiFetch(`/api/progress/resolve/${mediaType}/${tmdbId}${resolveQs}`)
+        ]);
+
+        const title = tmdbDetails.title || tmdbDetails.name || 'Untitled';
+        const posterPath = tmdbDetails.poster_path;
+        const backdropPath = tmdbDetails.backdrop_path;
+
+        let hashToUse = resolveData.preferredHash;
+        let isLocal = resolveData.isLocalReady;
+
+        if (!hashToUse) {
+          try {
+            const cache = JSON.parse(localStorage.getItem(`mh_stream_${mediaType}_${tmdbId}`));
+            if (cache && cache.infoHash) {
+              hashToUse = cache.infoHash;
+              isLocal = cache.isLocal;
+            }
+          } catch (_) {}
+        }
+
+        if (!hashToUse) {
+          let fallbackUrl = `/?open=${mediaType}:${tmdbId}`;
+          if (mediaType === 'tv') fallbackUrl += `:${season}:${episode}`;
+          window.location.href = fallbackUrl;
+          return;
+        }
+
+        setActivePlaySession({
+          tmdbId: parseInt(tmdbId, 10),
+          mediaType,
+          seasonNumber: mediaType === 'tv' ? season : 0,
+          episodeNumber: mediaType === 'tv' ? episode : 0,
+          title,
+          posterPath,
+          backdropPath,
+          infoHash: hashToUse,
+          isLocal,
+          resumeSec: resolveData.currentTimeSec || 0
+        });
+
+        document.getElementById('playerTitleLabel').textContent = title;
+        document.getElementById('playerSubLabel').textContent =
+          mediaType === 'tv' ? `Season ${season} • Episode ${episode}` : (tmdbDetails.release_date || '').slice(0, 4);
+
+        await inspectAudioAndLaunch();
+
+        if (partyCode) {
+          // Reaching here means the host picked new media (e.g. next episode), or the room has no stream attached
+          connectToWatchParty(partyCode, { isHost: partyIsHost, takeRoomState: !partyIsHost });
+          if (partyMediaUpdatePending) announcePartyMedia();
+        }
+      } catch (err) {
+        document.getElementById('loadingText').textContent = `Failed to load: ${err.message}`;
+        document.getElementById('loadingFallbackActions').classList.remove('hidden');
+      }
+    }
+
+    // Returns true when the party flow fully handled loading, false to fall back to the normal resolve flow.
+    async function initializeFromParty(partyCode, urlHint) {
+      let room;
+      try {
+        room = await apiFetch(`/api/party/${encodeURIComponent(partyCode)}`);
+      } catch (err) {
+        showPlayerFatal(err.message || 'This watch party has ended or does not exist.');
+        return true;
+      }
+
+      partyIsHost = Boolean(room.isHost);
+      partyGuestMode = !partyIsHost;
+
+      const hasUrlMedia = Boolean(urlHint.tmdbId && urlHint.mediaType);
+
+      // The host moved on (e.g. next episode): load their own pick, then tell the room about it
+      const hostPickedNewMedia = partyIsHost && hasUrlMedia && (
+        String(room.tmdbId) !== String(urlHint.tmdbId) ||
+        room.mediaType !== urlHint.mediaType ||
+        (urlHint.mediaType === 'tv' && (Number(room.season) !== urlHint.season || Number(room.episode) !== urlHint.episode))
+      );
+      if (hostPickedNewMedia) {
+        partyMediaUpdatePending = true;
+        return false;
+      }
+
+      if (!room.infoHash) {
+        if (hasUrlMedia) return false;
+        showPlayerFatal('This watch party has no stream attached yet. Ask the host to start it again.');
+        return true;
+      }
+
+      let details = {};
+      try { details = await apiFetch(`/api/tmdb/${room.mediaType}/${room.tmdbId}`); } catch (_) {}
+
+      const isTv = room.mediaType === 'tv';
+      const title = details.title || details.name || room.title || 'Watch Party';
+      setActivePlaySession({
+        tmdbId: parseInt(room.tmdbId, 10),
+        mediaType: room.mediaType,
+        seasonNumber: isTv ? (Number(room.season) || 1) : 0,
+        episodeNumber: isTv ? (Number(room.episode) || 1) : 0,
+        title,
+        posterPath: details.poster_path,
+        backdropPath: details.backdrop_path,
+        infoHash: room.infoHash,
+        isLocal: Boolean(room.isLocal),
+        resumeSec: room.currentTimeSec || 0
+      });
+
+      document.getElementById('playerTitleLabel').textContent = title;
+      document.getElementById('playerSubLabel').textContent = isTv
+        ? `Season ${activePlaySession.seasonNumber} • Episode ${activePlaySession.episodeNumber}`
+        : (details.release_date || '').slice(0, 4);
+
+      await inspectAudioAndLaunch();
+      connectToWatchParty(partyCode, { isHost: partyIsHost, takeRoomState: true });
+      return true;
+    }
+
+    async function inspectAudioAndLaunch() {
+      const qs = activePlaySession.mediaType === 'tv'
+        ? `?season=${activePlaySession.seasonNumber}&episode=${activePlaySession.episodeNumber}`
+        : '';
+
+      try {
+        chapterMeta = await apiFetchWithTimeout(`/api/stream/meta/${activePlaySession.infoHash}${qs}`, 2600);
+      } catch (_) {
+        chapterMeta = { hasCreditsChapter: false, creditsStartSec: null, audioTracks: [], needsAudioTranscode: false, needsVideoTranscode: false };
+      }
+
+      if (chapterMeta.durationSec) {
+        totalDurationKnownSec = chapterMeta.durationSec;
+      }
+
+      const audioSel = document.getElementById('audioTrackSelect');
+      audioSel.innerHTML = '';
+
+      if (chapterMeta.audioTracks && chapterMeta.audioTracks.length > 0) {
+        chapterMeta.audioTracks.forEach((t, idx) => {
+          const opt = document.createElement('option');
+          opt.value = (t.requiresTranscode || chapterMeta.needsVideoTranscode) ? `transcode:${idx}` : (idx === 0 ? 'native' : `transcode:${idx}`);
+          opt.textContent = `${t.label || t.language}${(t.requiresTranscode || chapterMeta.needsVideoTranscode) ? ' (Transcode)' : ' (Direct)'}`;
+          audioSel.appendChild(opt);
+        });
+      } else {
+        audioSel.innerHTML = `
+          <option value="native">Direct Play</option>
+          <option value="transcode:0">Compatibility Transcode (H.264/AAC)</option>
+        `;
+      }
+
+      if (chapterMeta.needsAudioTranscode || chapterMeta.needsVideoTranscode) {
+        isTranscodingAudio = true;
+        selectedAudioTrackIndex = 0;
+        audioSel.value = 'transcode:0';
+        document.getElementById('audioModeBadge').classList.remove('hidden');
+      } else {
+        isTranscodingAudio = false;
+        document.getElementById('audioModeBadge').classList.add('hidden');
+      }
+
+      launchVideoPlayback(activePlaySession.resumeSec || 0);
+      loadSubtitlesForSession();
+      startSwarmTelemetryPolling();
+    }
+
+    function forceTranscodeBridgeNow() {
+      const curPos = getEffectiveCurrentTime() || activePlaySession?.resumeSec || 0;
+      isTranscodingAudio = true;
+      selectedAudioTrackIndex = 0;
+      document.getElementById('audioModeBadge').classList.remove('hidden');
+      const audioSel = document.getElementById('audioTrackSelect');
+      if (audioSel) audioSel.value = 'transcode:0';
+      document.getElementById('loadingText').textContent = 'Starting live H.264/AAC Compatibility Transcode Bridge...';
+      launchVideoPlayback(curPos);
+    }
+
+    // --- LIVE SWARM BANDWIDTH & AUTO-REMUX TELEMETRY ---
+    function startSwarmTelemetryPolling() {
+      if (swarmTelemetryTimer) clearInterval(swarmTelemetryTimer);
+      pollSwarmTelemetry();
+      swarmTelemetryTimer = setInterval(pollSwarmTelemetry, 2500);
+    }
+
+    async function pollSwarmTelemetry() {
+      if (!activePlaySession?.infoHash) return;
+      const badge = document.getElementById('swarmStatusBadge');
+      try {
+        const data = await apiFetch(`/api/stream/swarm/${activePlaySession.infoHash}`);
+        badge.classList.remove('hidden');
+
+        if (data.remuxStatus === 'remuxing') {
+          badge.classList.add('is-remuxing');
+          badge.textContent = `Auto-Remuxing to MP4 (${data.remuxProgressPct || 1}%)`;
+        } else if (data.source === 'local') {
+          badge.classList.remove('is-remuxing');
+          badge.textContent = data.remuxStatus === 'ready' ? 'Local Disk Ready (Remuxed MP4)' : 'Local Disk Ready (100%)';
+        } else if (data.active) {
+          badge.classList.remove('is-remuxing');
+          const dlText = data.downloadSpeedBytes > 0 ? ` • ${formatBytes(data.downloadSpeedBytes)}/s` : '';
+          badge.textContent = `${data.peers || 0} Peers${dlText}`;
+        } else {
+          badge.classList.remove('is-remuxing');
+          badge.textContent = 'Direct Stream';
+        }
+      } catch (_) {}
+    }
+
+    function launchVideoPlayback(startAtSec = 0) {
+      const video = document.getElementById('mhVideo');
+      video.muted = false;
+      updateMuteIcon();
+
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+      document.getElementById('loadingFallbackActions').classList.add('hidden');
+      if (loadingFallbackTimer) clearTimeout(loadingFallbackTimer);
+
+      // If stream takes >3.5s to fire loadedmetadata, expose manual Force Transcode / Dismiss buttons
+      loadingFallbackTimer = setTimeout(() => {
+        document.getElementById('loadingFallbackActions').classList.remove('hidden');
+      }, 3500);
+
+      if (isTranscodingAudio) {
+        transcodeStartOffsetSec = Math.max(0, startAtSec || 0);
+        const params = new URLSearchParams({
+          audioTrack: String(selectedAudioTrackIndex),
+          start: String(Math.floor(transcodeStartOffsetSec))
+        });
+        if (activePlaySession.mediaType === 'tv') {
+          params.set('season', String(activePlaySession.seasonNumber));
+          params.set('episode', String(activePlaySession.episodeNumber));
+        }
+        if (activeShareToken) params.set('share', activeShareToken);
+        video.src = `/api/stream/transcode/${activePlaySession.infoHash}?${params.toString()}`;
+      } else {
+        transcodeStartOffsetSec = 0;
+        const baseRoute = activePlaySession.isLocal
+          ? `/api/stream/local/${activePlaySession.infoHash}`
+          : `/api/stream/${activePlaySession.infoHash}`;
+        const params = new URLSearchParams();
+        if (activePlaySession.mediaType === 'tv') {
+          params.set('season', String(activePlaySession.seasonNumber));
+          params.set('episode', String(activePlaySession.episodeNumber));
+        }
+        if (activeShareToken) params.set('share', activeShareToken);
+        const qs = params.toString() ? `?${params.toString()}` : '';
+        video.src = `${baseRoute}${qs}`;
+      }
+
+      video.onloadedmetadata = () => {
+        if (loadingFallbackTimer) clearTimeout(loadingFallbackTimer);
+        document.getElementById('loadingOverlay').classList.add('hidden');
+        if (!isTranscodingAudio && startAtSec > 5) {
+          const maxSafe = Math.max(0, (video.duration || 0) - 10);
+          video.currentTime = Math.min(startAtSec, maxSafe || startAtSec);
+        }
+        // In a party, a paused room stays paused when a stream (re)loads
+        const partyWantsPause = Boolean(activePartyRoomId && partyLastState && partyLastState.isPlaying === false);
+        if (!partyWantsPause) video.play().catch(() => {});
+        updateMediaSessionMetadata();
+        triggerControlsWake();
+      };
+
+      video.oncanplay = () => {
+        if (loadingFallbackTimer) clearTimeout(loadingFallbackTimer);
+        document.getElementById('loadingOverlay').classList.add('hidden');
+      };
+
+      // Automatic Codec Fallback: If browser rejects native MKV/HEVC playback, switch to FFmpeg Transcode Bridge automatically!
+      video.onerror = () => {
+        if (!isTranscodingAudio && !autoFallbackTriggered) {
+          autoFallbackTriggered = true;
+          forceTranscodeBridgeNow();
+        } else {
+          document.getElementById('loadingFallbackActions').classList.remove('hidden');
+        }
+      };
+
+      video.ontimeupdate = () => {
+        updatePlayerTimelineUI();
+        evaluateTvCreditsOrThreshold();
+      };
+
+      video.onpause = () => {
+        document.getElementById('playPauseBtn').innerHTML = SVG_PLAY;
+        syncWatchProgressNow('Paused');
+        triggerControlsWake(true);
+        broadcastPartyAction('pause');
+      };
+
+      video.onplay = () => {
+        document.getElementById('playPauseBtn').innerHTML = SVG_PAUSE;
+        document.getElementById('loadingOverlay').classList.add('hidden');
+        hidePartySyncPrompt();
+        syncWatchProgressNow('Watching');
+        triggerControlsWake();
+        broadcastPartyAction('play');
+      };
+
+      if (progressSyncTimer) clearInterval(progressSyncTimer);
+      progressSyncTimer = setInterval(() => syncWatchProgressNow('Watching'), 5000);
+    }
+
+    function getEffectiveCurrentTime() {
+      const video = document.getElementById('mhVideo');
+      return (video.currentTime || 0) + (isTranscodingAudio ? transcodeStartOffsetSec : 0);
+    }
+    window.getEffectiveCurrentTime = getEffectiveCurrentTime;
+
+    function getEffectiveDuration() {
+      const video = document.getElementById('mhVideo');
+      if (totalDurationKnownSec && totalDurationKnownSec > 0) return totalDurationKnownSec;
+      return video.duration || 0;
+    }
+
+    function changeAudioTrack(val) {
+      const currentPos = getEffectiveCurrentTime();
+      if (val === 'native') {
+        isTranscodingAudio = false;
+        document.getElementById('audioModeBadge').classList.add('hidden');
+      } else {
+        const parts = val.split(':');
+        isTranscodingAudio = true;
+        selectedAudioTrackIndex = parseInt(parts[1] || '0', 10);
+        document.getElementById('audioModeBadge').classList.remove('hidden');
+      }
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+      document.getElementById('loadingText').textContent = 'Switching stream pipeline...';
+      launchVideoPlayback(currentPos);
+    }
+
+    function changePlaybackSpeed(val) {
+      const video = document.getElementById('mhVideo');
+      video.playbackRate = parseFloat(val) || 1.0;
+    }
+
+    async function loadSubtitlesForSession() {
+      const params = new URLSearchParams({
+        tmdbId: String(activePlaySession.tmdbId),
+        mediaType: activePlaySession.mediaType
+      });
+      if (activePlaySession.mediaType === 'tv') {
+        params.set('season', String(activePlaySession.seasonNumber));
+        params.set('episode', String(activePlaySession.episodeNumber));
+      }
+      if (activeShareToken) params.set('share', activeShareToken);
+
+      try {
+        const subRes = await apiFetch(`/api/subtitles/${activePlaySession.infoHash}?${params.toString()}`);
+        const video = document.getElementById('mhVideo');
+        const subSelect = document.getElementById('subtitleSelect');
+
+        video.querySelectorAll('track').forEach(t => t.remove());
+        subSelect.innerHTML = '<option value="-1">Off</option>';
+        activeSubtitleTrack = null;
+        subtitleCueOrig = new WeakMap();
+        restoreSubtitleOffset();
+        renderSubtitleOverlay();
+
+        (subRes.tracks || []).forEach((t, idx) => {
+          const trackEl = document.createElement('track');
+          trackEl.kind = 'subtitles';
+          trackEl.label = t.label;
+          trackEl.srclang = t.srclang || 'en';
+          const sep = String(t.url || '').includes('?') ? '&' : '?';
+          trackEl.src = activeShareToken ? `${t.url}${sep}share=${encodeURIComponent(activeShareToken)}` : t.url;
+          // HTMLTrackElement emits 'load' (not TextTrack) when VTT cues finish loading.
+          trackEl.addEventListener('load', () => {
+            applySubtitleOffsetToCues();
+          });
+          video.appendChild(trackEl);
+
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          opt.textContent = t.label;
+          subSelect.appendChild(opt);
+        });
+      } catch (_) {}
+    }
+
+    function changeSubtitleTrack(selectedIdx) {
+      const video = document.getElementById('mhVideo');
+      const idx = parseInt(selectedIdx, 10);
+
+      if (activeSubtitleTrack) activeSubtitleTrack.oncuechange = null;
+      activeSubtitleTrack = null;
+
+      const trackEls = video.querySelectorAll('track');
+      // 'hidden' keeps cues loading/firing without the browser drawing them; our overlay does the drawing
+      for (let i = 0; i < video.textTracks.length; i++) {
+        const track = video.textTracks[i];
+        if (i === idx) {
+          track.mode = 'hidden';
+          activeSubtitleTrack = track;
+          track.oncuechange = renderSubtitleOverlay;
+          const trackEl = trackEls[i];
+          if (trackEl && trackEl.readyState !== 2) {
+            trackEl.addEventListener('load', () => {
+              applySubtitleOffsetToCues();
+            }, { once: true });
+          }
+        } else {
+          track.mode = 'disabled';
+        }
+      }
+      applySubtitleOffsetToCues();
+      updateSubtitleOffsetLabel();
+      renderSubtitleOverlay();
+    }
+
+    // Original cue timings keyed by each individual VTTCue object, captured once
+    // so repeated +/-100ms steps AND off/on track toggles never double-shift.
+    let subtitleCueOrig = new WeakMap();
+
+    function subtitleOffsetStorageKey() {
+      if (!activePlaySession) return null;
+      const s = activePlaySession;
+      return [
+        'mh_sub_offset',
+        s.mediaType || 'movie',
+        s.tmdbId || 0,
+        s.seasonNumber || 0,
+        s.episodeNumber || 0,
+        (s.infoHash || '').slice(0, 16)
+      ].join(':');
+    }
+
+    function persistSubtitleOffset() {
+      const key = subtitleOffsetStorageKey();
+      if (!key) return;
+      try { localStorage.setItem(key, String(subtitleOffsetSec)); } catch (_) {}
+    }
+
+    function restoreSubtitleOffset() {
+      const key = subtitleOffsetStorageKey();
+      subtitleOffsetSec = 0;
+      if (key) {
+        try {
+          const saved = parseFloat(localStorage.getItem(key) || '0');
+          if (Number.isFinite(saved) && Math.abs(saved) <= 30) subtitleOffsetSec = saved;
+        } catch (_) {}
+      }
+      updateSubtitleOffsetLabel();
+      applySubtitleOffsetToCues();
+    }
+
+    function updateSubtitleOffsetLabel() {
+      const label = document.getElementById('subOffsetLabel');
+      const pill = document.getElementById('subtitleSyncPill');
+      if (!label) return;
+      const ms = Math.round(subtitleOffsetSec * 1000);
+      label.textContent = `${ms > 0 ? '+' : ''}${ms}ms`;
+      if (pill) pill.classList.toggle('is-shifted', ms !== 0);
+    }
+
+    function applySubtitleOffsetToCues() {
+      const video = document.getElementById('mhVideo');
+      if (!video) return;
+      for (let i = 0; i < video.textTracks.length; i++) {
+        const track = video.textTracks[i];
+        if (!track.cues || !track.cues.length) continue;
+
+        for (let j = 0; j < track.cues.length; j++) {
+          const cue = track.cues[j];
+          let orig = subtitleCueOrig.get(cue);
+          if (!orig) {
+            orig = { start: cue.startTime, end: cue.endTime };
+            subtitleCueOrig.set(cue, orig);
+          }
+          const start = orig.start + subtitleOffsetSec;
+          const end = orig.end + subtitleOffsetSec;
+          cue.startTime = Math.max(0, start);
+          cue.endTime = Math.max(cue.startTime + 0.05, end);
+        }
+      }
+      renderSubtitleOverlay();
+    }
+
+    function adjustSubtitleOffset(deltaSec) {
+      const next = Math.max(-30, Math.min(30, subtitleOffsetSec + deltaSec));
+      // 100 ms steps with 1 ms precision: guard against float creep.
+      subtitleOffsetSec = Math.round(next * 1000) / 1000;
+      applySubtitleOffsetToCues();
+      updateSubtitleOffsetLabel();
+      persistSubtitleOffset();
+    }
+
+    function resetSubtitleOffset() {
+      subtitleOffsetSec = 0;
+      applySubtitleOffsetToCues();
+      updateSubtitleOffsetLabel();
+      persistSubtitleOffset();
+    }
+
+    async function syncWatchProgressNow(rpcState = 'Watching') {
+      if (activeShareToken) return;
+      const cur = getEffectiveCurrentTime();
+      const dur = getEffectiveDuration();
+      if (!activePlaySession || cur < 2) return;
+
+      const jobs = [];
+
+      // "Continue watching" belongs to the party host only; guests just follow along
+      if (!partyGuestMode) {
+        jobs.push(apiFetch('/api/progress', {
+          method: 'POST',
+          body: JSON.stringify({
+            tmdbId: activePlaySession.tmdbId,
+            mediaType: activePlaySession.mediaType,
+            seasonNumber: activePlaySession.seasonNumber,
+            episodeNumber: activePlaySession.episodeNumber,
+            title: activePlaySession.title,
+            posterPath: activePlaySession.posterPath,
+            backdropPath: activePlaySession.backdropPath,
+            currentTimeSec: cur,
+            totalDurationSec: dur,
+            lastInfoHash: activePlaySession.infoHash
+          })
+        }));
+      }
+
+      jobs.push(apiFetch('/api/discord/rpc', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: activePlaySession.title,
+          state: rpcState,
+          currentTimeSec: cur,
+          totalDurationSec: dur
+        })
+      }));
+
+      try {
+        await Promise.all(jobs);
+      } catch (_) {}
+    }
+
+    // --- WATCH TOGETHER / PARTY ROOM SYNC ---
+    async function startOrToggleWatchParty() {
+      const sidebar = document.getElementById('partySidebar');
+      if (!activePlaySession) {
+        alert('Player not ready yet — please wait for the stream to load before starting a Watch Party.');
+        return;
+      }
+      if (activePartyRoomId) {
+        sidebar.classList.toggle('hidden');
+        return;
+      }
+      try {
+        const video = document.getElementById('mhVideo');
+        const res = await apiFetch('/api/party/create', {
+          method: 'POST',
+          body: JSON.stringify({
+            tmdbId: activePlaySession.tmdbId,
+            mediaType: activePlaySession.mediaType,
+            season: activePlaySession.seasonNumber,
+            episode: activePlaySession.episodeNumber,
+            title: activePlaySession.title,
+            infoHash: activePlaySession.infoHash,
+            isLocal: Boolean(activePlaySession.isLocal),
+            currentTimeSec: getEffectiveCurrentTime(),
+            isPlaying: !video.paused
+          })
+        });
+        partyIsHost = true;
+        partyGuestMode = false;
+        connectToWatchParty(res.roomId, { isHost: true, takeRoomState: false });
+      } catch (err) {
+        alert('Could not create Watch Party: ' + err.message);
+      }
+    }
+
+    // takeRoomState: joiners adopt the room's playhead; the creator already holds it
+    function connectToWatchParty(roomId, opts = {}) {
+      const { isHost = false, takeRoomState = true } = opts;
+      activePartyRoomId = roomId;
+      partyIsHost = isHost;
+      partyStateReady = !takeRoomState;
+      partySkipFirstState = !takeRoomState;
+
+      document.getElementById('partySidebar').classList.remove('hidden');
+      document.getElementById('partyRoomCodeDisplay').textContent = `Room: ${roomId}`;
+
+      const url = new URL(window.location.href);
+      url.searchParams.set('party', roomId);
+      window.history.replaceState({}, '', url.toString());
+
+      if (partyEventSource) partyEventSource.close();
+      partyEventSource = new EventSource(`/api/party/${encodeURIComponent(roomId)}/events`);
+
+      partyEventSource.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data);
+          if (data.type === 'presence') {
+            const mBox = document.getElementById('partyMembersList');
+            mBox.innerHTML = (data.members || []).map(m => `<span class="member-tag">${escapeHtml(m)}</span>`).join('');
+          } else if (data.type === 'chat') {
+            appendPartyChatLog(`<strong>${escapeHtml(data.sender)}</strong> <span style="color:var(--text-muted);font-size: clamp(0.7rem, 1.5vw, 0.82rem);">${escapeHtml(data.timestamp)}</span><br/>${escapeHtml(data.message)}`);
+          } else if (data.type === 'state') {
+            handlePartyState(data);
+          } else if (data.type === 'media') {
+            handlePartyMedia(data);
+          } else if (data.type === 'closed') {
+            // The host ended the party from the hub's admin page. Nothing is
+            // broken; the room simply is not there any more.
+            stopPartyHeartbeat();
+            if (partyEventSource) {
+              partyEventSource.close();
+              partyEventSource = null;
+            }
+            activePartyRoomId = null;
+            appendPartyChatLog('<em style="color:var(--text-muted);">The host ended the watch party.</em>');
+          } else if (data.type === 'kicked') {
+            // Removed by the host. The film keeps playing locally.
+            stopPartyHeartbeat();
+            if (partyEventSource) {
+              partyEventSource.close();
+              partyEventSource = null;
+            }
+            activePartyRoomId = null;
+            document.getElementById('partySidebar')?.classList.add('hidden');
+            appendPartyChatLog('<em style="color:var(--text-muted);">You were removed from the watch party.</em>');
+          } else if (['play', 'pause', 'seek', 'sync'].includes(data.type)) {
+            applyRemotePartyState(data);
+          }
+        } catch (_) {}
+      };
+
+      partyEventSource.onerror = () => {
+        // A closed stream (not a transient reconnect) means the room is gone, e.g. the server restarted
+        if (partyEventSource && partyEventSource.readyState === EventSource.CLOSED) {
+          stopPartyHeartbeat();
+          appendPartyChatLog('<em style="color:var(--text-muted);">The watch party connection ended.</em>');
+        }
+      };
+
+      if (isHost) startPartyHeartbeat();
+    }
+
+    // The host's clock is the tie-breaker: a light heartbeat lets everyone else correct drift and buffering stalls
+    function startPartyHeartbeat() {
+      stopPartyHeartbeat();
+      partyHeartbeatTimer = setInterval(() => {
+        const video = document.getElementById('mhVideo');
+        if (!activePartyRoomId || !partyIsHost || !partyStateReady || video.paused || video.seeking) return;
+        apiFetch(`/api/party/${encodeURIComponent(activePartyRoomId)}/action`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'sync', currentTimeSec: getEffectiveCurrentTime(), isPlaying: true, clientId: partyClientId })
+        }).catch(() => {});
+      }, 4000);
+    }
+
+    function stopPartyHeartbeat() {
+      if (partyHeartbeatTimer) clearInterval(partyHeartbeatTimer);
+      partyHeartbeatTimer = null;
+    }
+
+    function whenVideoHasMetadata(fn) {
+      const video = document.getElementById('mhVideo');
+      if (video.readyState >= 1) fn();
+      else video.addEventListener('loadedmetadata', fn, { once: true });
+    }
+
+    // Where the room's playhead is right now, based on the last thing we heard
+    function livePartyTimeSec() {
+      if (!partyLastState) return getEffectiveCurrentTime();
+      if (!partyLastState.isPlaying) return partyLastState.currentTimeSec;
+      return partyLastState.currentTimeSec + (Date.now() - partyLastState.at) / 1000;
+    }
+
+    function applyPartyPlayhead(data, { hardSeek = false, threshold = 1.5 } = {}) {
+      const video = document.getElementById('mhVideo');
+
+      partyLastState = { isPlaying: Boolean(data.isPlaying), currentTimeSec: Number(data.currentTimeSec) || 0, at: Date.now() };
+
+      const target = partyLastState.currentTimeSec;
+      const needsSeek = hardSeek || Math.abs(getEffectiveCurrentTime() - target) > threshold;
+      const needsPlay = Boolean(data.isPlaying) && video.paused;
+      const needsPause = !data.isPlaying && !video.paused;
+
+      // Nothing to change (e.g. a heartbeat while already in sync): leave local controls fully responsive
+      if (!needsSeek && !needsPlay && !needsPause) return;
+
+      // our own programmatic play/pause/seek must not echo back to the room
+      suppressPartyBroadcast = true;
+      clearTimeout(partySuppressTimer);
+      partySuppressTimer = setTimeout(() => { suppressPartyBroadcast = false; }, 800);
+
+      if (needsSeek) seekToEffectiveSecond(target, false);
+
+      if (needsPlay) {
+        video.play().then(hidePartySyncPrompt).catch(showPartySyncPrompt);
+      } else if (needsPause) {
+        video.pause();
+      }
+    }
+
+    // First message after connecting (and after any reconnect): the room's current playhead
+    function handlePartyState(data) {
+      partyLastState = { isPlaying: Boolean(data.isPlaying), currentTimeSec: Number(data.currentTimeSec) || 0, at: Date.now() };
+      if (partySkipFirstState) {
+        partySkipFirstState = false;
+        partyStateReady = true;
+        return;
+      }
+      whenVideoHasMetadata(() => {
+        applyPartyPlayhead(data, { hardSeek: false, threshold: 1.5 });
+        partyStateReady = true;
+      });
+    }
+
+    function applyRemotePartyState(data) {
+      if (data.clientId && data.clientId === partyClientId) return; // our own action echoed back
+
+      if (!partyStateReady) {
+        // still waiting for the initial state; just remember the latest
+        partyLastState = { isPlaying: Boolean(data.isPlaying), currentTimeSec: Number(data.currentTimeSec) || 0, at: Date.now() };
+        return;
+      }
+
+      const isHeartbeat = data.type === 'sync';
+      applyPartyPlayhead(data, { hardSeek: data.type === 'seek', threshold: isHeartbeat ? 2.5 : 1.5 });
+
+      if (!isHeartbeat) {
+        const verb = data.type === 'pause' ? 'paused at' : data.type === 'play' ? 'pressed play at' : 'jumped to';
+        appendPartyChatLog(`<em style="color:var(--text-muted);">${escapeHtml(data.sender)} ${verb} ${formatTime(data.currentTimeSec)}</em>`);
+      }
+    }
+
+    // The host changed what is playing (e.g. next episode): everyone else reloads into the room's new stream
+    function handlePartyMedia(data) {
+      if (data.clientId && data.clientId === partyClientId) return;
+      if (!activePartyRoomId) return;
+      window.location.href = `/watch.html?party=${encodeURIComponent(activePartyRoomId)}`;
+    }
+
+    async function announcePartyMedia() {
+      partyMediaUpdatePending = false;
+      if (!activePartyRoomId || !partyIsHost || !activePlaySession) return;
+      try {
+        await apiFetch(`/api/party/${encodeURIComponent(activePartyRoomId)}/action`, {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'media',
+            tmdbId: activePlaySession.tmdbId,
+            mediaType: activePlaySession.mediaType,
+            season: activePlaySession.seasonNumber,
+            episode: activePlaySession.episodeNumber,
+            title: activePlaySession.title,
+            infoHash: activePlaySession.infoHash,
+            isLocal: Boolean(activePlaySession.isLocal),
+            clientId: partyClientId
+          })
+        });
+        // the room restarts paused at 0:00 — tell it where the host really is
+        const video = document.getElementById('mhVideo');
+        broadcastPartyAction(video.paused ? 'pause' : 'play');
+      } catch (_) {}
+    }
+
+    function showPartySyncPrompt() {
+      document.getElementById('partySyncPrompt').classList.remove('hidden');
+    }
+
+    function hidePartySyncPrompt() {
+      document.getElementById('partySyncPrompt').classList.add('hidden');
+    }
+
+    // Runs from a real click, so the browser allows playback
+    function resumePartyPlayback() {
+      hidePartySyncPrompt();
+      const video = document.getElementById('mhVideo');
+      const target = livePartyTimeSec();
+      suppressPartyBroadcast = true;
+      clearTimeout(partySuppressTimer);
+      if (Math.abs(getEffectiveCurrentTime() - target) > 1.5) seekToEffectiveSecond(target, false);
+      video.play().catch(() => {});
+      partySuppressTimer = setTimeout(() => { suppressPartyBroadcast = false; }, 800);
+    }
+
+    async function broadcastPartyAction(action) {
+      if (!activePartyRoomId || suppressPartyBroadcast || !partyStateReady) return;
+      const video = document.getElementById('mhVideo');
+      const isPlaying = action === 'play' ? true : action === 'pause' ? false : !video.paused;
+      const currentTimeSec = getEffectiveCurrentTime();
+      partyLastState = { isPlaying, currentTimeSec, at: Date.now() };
+      try {
+        await apiFetch(`/api/party/${encodeURIComponent(activePartyRoomId)}/action`, {
+          method: 'POST',
+          body: JSON.stringify({ action, currentTimeSec, isPlaying, clientId: partyClientId })
+        });
+      } catch (_) {}
+    }
+
+    async function sendPartyChatMessage(e) {
+      e.preventDefault();
+      if (!activePartyRoomId) return;
+      const input = document.getElementById('partyChatInput');
+      const msg = input.value.trim();
+      if (!msg) return;
+      input.value = '';
+      try {
+        await apiFetch(`/api/party/${encodeURIComponent(activePartyRoomId)}/action`, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'chat', message: msg })
+        });
+      } catch (err) {
+        input.value = msg;
+        if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+          window.MHUtil.toast(`Could not send message: ${err.message}`, 'error');
+        } else {
+          appendPartyChatLog(`<em style="color:#fca5a5;">Failed to send: ${escapeHtml(err.message)}</em>`);
+        }
+      }
+    }
+
+    function appendPartyChatLog(html) {
+      const log = document.getElementById('partyChatLog');
+      const div = document.createElement('div');
+      div.style.background = 'rgba(255,255,255,0.05)';
+      div.style.padding = '0.45rem 0.6rem';
+      div.style.borderRadius = '6px';
+      div.innerHTML = html;
+      log.appendChild(div);
+      log.scrollTop = log.scrollHeight;
+    }
+
+    // navigator.clipboard only exists on secure origins (https/localhost); plain-http LAN addresses need the execCommand fallback
+    function legacyCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
+      (document.fullscreenElement || document.body).appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+      return ok;
+    }
+
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => legacyCopyText(text));
+      }
+      return Promise.resolve(legacyCopyText(text));
+    }
+
+    function copyPartyInviteLink(btn) {
+      const original = btn ? (btn.dataset.label || (btn.dataset.label = btn.textContent)) : '';
+      // Short invite link: the room itself knows what is playing
+      const link = activePartyRoomId
+        ? `${window.location.origin}/watch.html?party=${encodeURIComponent(activePartyRoomId)}`
+        : window.location.href;
+      copyTextToClipboard(link).then(ok => {
+        if (!btn) return;
+        btn.textContent = ok ? 'Copied' : 'Copy failed';
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => { btn.textContent = original; }, 1800);
+      });
+    }
+
+    // --- NEXT EPISODE LOGIC ---
+    function evaluateTvCreditsOrThreshold() {
+      if (!activePlaySession || activePlaySession.mediaType !== 'tv') return;
+      if (partyGuestMode) return; // guests follow the host to the next episode instead of advancing on their own
+      const cur = getEffectiveCurrentTime();
+      const dur = getEffectiveDuration();
+      if (!dur || dur < 60) return;
+
+      if (chapterMeta.hasCreditsChapter && chapterMeta.creditsStartSec > 0) {
+        if (cur >= chapterMeta.creditsStartSec && !nextEpPromptShown) {
+          showNextEpisodePrompt(true);
+        }
+        return;
+      }
+
+      if (!chapterMeta.hasCreditsChapter && cur / dur >= 0.90 && !nextEpPromptShown) {
+        showNextEpisodePrompt(false);
+      }
+    }
+
+    function showNextEpisodePrompt(startCountdown) {
+      nextEpPromptShown = true;
+      const promptBox = document.getElementById('nextEpisodePrompt');
+      const textEl = document.getElementById('nextEpCountdownText');
+      const cancelBtn = document.getElementById('cancelNextCountdownBtn');
+      promptBox.classList.remove('hidden');
+
+      if (!startCountdown) {
+        nextEpCountdownCancelled = true;
+        textEl.textContent = 'Up Next: Ready when you are';
+        cancelBtn.classList.add('hidden');
+        return;
+      }
+
+      nextEpSecondsRemaining = 10;
+      nextEpCountdownCancelled = false;
+      cancelBtn.classList.remove('hidden');
+      textEl.textContent = `Next episode starting in ${nextEpSecondsRemaining}s...`;
+
+      nextEpCountdownTimer = setInterval(() => {
+        if (nextEpCountdownCancelled) {
+          clearInterval(nextEpCountdownTimer);
+          return;
+        }
+        nextEpSecondsRemaining -= 1;
+        if (nextEpSecondsRemaining <= 0) {
+          clearInterval(nextEpCountdownTimer);
+          playNextEpisodeNow();
+        } else {
+          textEl.textContent = `Next episode starting in ${nextEpSecondsRemaining}s...`;
+        }
+      }, 1000);
+    }
+
+    function cancelNextEpisodeCountdown(reasonText) {
+      nextEpCountdownCancelled = true;
+      if (nextEpCountdownTimer) {
+        clearInterval(nextEpCountdownTimer);
+        nextEpCountdownTimer = null;
+      }
+      document.getElementById('nextEpCountdownText').textContent = reasonText || 'Next Episode Ready';
+      document.getElementById('cancelNextCountdownBtn').classList.add('hidden');
+    }
+
+    async function playNextEpisodeNow() {
+      if (!activePlaySession || activePlaySession.mediaType !== 'tv') return;
+      await syncWatchProgressNow('Completed');
+
+      const nextEp = activePlaySession.episodeNumber + 1;
+      const params = new URLSearchParams({
+        type: 'tv',
+        tmdb: activePlaySession.tmdbId,
+        season: activePlaySession.seasonNumber,
+        episode: nextEp
+      });
+      if (activePartyRoomId) params.set('party', activePartyRoomId);
+      window.location.href = `/watch.html?${params.toString()}`;
+    }
+
+    function cleanupPlayerResources() {
+      stopPartyHeartbeat();
+      if (partyEventSource) {
+        partyEventSource.close();
+        partyEventSource = null;
+      }
+      if (progressSyncTimer) { clearInterval(progressSyncTimer); progressSyncTimer = null; }
+      if (swarmTelemetryTimer) { clearInterval(swarmTelemetryTimer); swarmTelemetryTimer = null; }
+      if (nextEpCountdownTimer) { clearInterval(nextEpCountdownTimer); nextEpCountdownTimer = null; }
+      if (loadingFallbackTimer) { clearTimeout(loadingFallbackTimer); loadingFallbackTimer = null; }
+      if (controlsTimeout) { clearTimeout(controlsTimeout); controlsTimeout = null; }
+      if (stageClickTimer) { clearTimeout(stageClickTimer); stageClickTimer = null; }
+      if (partySuppressTimer) { clearTimeout(partySuppressTimer); partySuppressTimer = null; }
+    }
+    window.addEventListener('pagehide', cleanupPlayerResources);
+    window.addEventListener('beforeunload', cleanupPlayerResources);
+
+    function setupInactivityTimer() {
+      const onActivity = () => {
+        triggerControlsWake();
+        if (nextEpPromptShown && !nextEpCountdownCancelled && nextEpCountdownTimer) {
+          cancelNextEpisodeCountdown('Countdown paused');
+        }
+      };
+      document.addEventListener('mousemove', onActivity);
+      document.addEventListener('touchstart', onActivity, { passive: true });
+      document.addEventListener('pointerdown', onActivity, { passive: true });
+    }
+
+    function triggerControlsWake(forceKeepAwake = false) {
+      const container = document.getElementById('playerContainer');
+      const video = document.getElementById('mhVideo');
+      container.classList.add('controls-active');
+      clearTimeout(controlsTimeout);
+      if (!forceKeepAwake && !video.paused) {
+        controlsTimeout = setTimeout(() => {
+          container.classList.remove('controls-active');
+        }, 3200);
+      }
+    }
+
+    function togglePlayPause() {
+      const video = document.getElementById('mhVideo');
+      if (video.paused) video.play().catch(() => {});
+      else video.pause();
+    }
+
+    function seekToEffectiveSecond(targetSec, shouldBroadcast = true) {
+      const video = document.getElementById('mhVideo');
+      const dur = getEffectiveDuration();
+      const clamped = Math.max(0, dur ? Math.min(dur, targetSec) : targetSec);
+
+      if (isTranscodingAudio) {
+        launchVideoPlayback(clamped);
+      } else {
+        video.currentTime = clamped;
+      }
+      if (shouldBroadcast) broadcastPartyAction('seek');
+    }
+
+    function skipSeconds(delta) {
+      seekToEffectiveSecond(getEffectiveCurrentTime() + delta);
+      triggerControlsWake();
+    }
+
+    function handleManualSeek(pctVal) {
+      const dur = getEffectiveDuration();
+      if (!dur) return;
+      const targetSec = (parseFloat(pctVal) / 100) * dur;
+      seekToEffectiveSecond(targetSec);
+    }
+
+    function updatePlayerTimelineUI() {
+      const slider = document.getElementById('playerSeekSlider');
+      const timeLabel = document.getElementById('playerTimeDisplay');
+      const cur = getEffectiveCurrentTime();
+      const dur = getEffectiveDuration();
+      if (!dur) return;
+
+      slider.value = String(Math.min(100, (cur / dur) * 100));
+      timeLabel.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+    }
+
+    function toggleMuteState() {
+      const video = document.getElementById('mhVideo');
+      video.muted = !video.muted;
+      updateMuteIcon();
+    }
+
+    function handleVolumeSlider(val) {
+      const video = document.getElementById('mhVideo');
+      video.volume = parseFloat(val);
+      if (video.volume > 0 && video.muted) video.muted = false;
+      updateMuteIcon();
+    }
+
+    function updateMuteIcon() {
+      const video = document.getElementById('mhVideo');
+      const btn = document.getElementById('muteToggleBtn');
+      btn.innerHTML = video.muted || video.volume === 0 ? SVG_VOL_OFF : SVG_VOL_ON;
+    }
+
+    function toggleFullscreenMode() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      } else {
+        document.exitFullscreen().catch(() => {});
+      }
+    }
+
+    function triggerLocalCast() {
+      const video = document.getElementById('mhVideo');
+      if (video.remote && typeof video.remote.prompt === 'function') {
+        video.remote.prompt().catch(() => alert('No compatible Cast or AirPlay device detected.'));
+      } else if (typeof video.webkitShowPlaybackTargetPicker === 'function') {
+        video.webkitShowPlaybackTargetPicker();
+      } else {
+        alert('Use your browser Cast menu to stream this tab to your TV.');
+      }
+    }
+
+    async function exitPlayer() {
+      // Never let a slow progress save trap the user in the player
+      await Promise.race([
+        syncWatchProgressNow('Idle').catch(() => {}),
+        new Promise(resolve => setTimeout(resolve, 1500))
+      ]);
+      window.location.href = '/';
+    }
+
+    function setupKeyboardAndMediaKeys() {
+      window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+        if (document.getElementById('mhPalette')?.classList.contains('open')) return;
+        triggerControlsWake();
+
+        if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
+          e.preventDefault();
+          toggleShortcutsModal();
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          togglePlayPause();
+        } else if (e.key === 'f' || e.key === 'F') {
+          e.preventDefault();
+          toggleFullscreenMode();
+        } else if (e.key === 'm' || e.key === 'M') {
+          e.preventDefault();
+          toggleMuteState();
+        } else if (e.code === 'ArrowLeft') {
+          e.preventDefault();
+          skipSeconds(-10);
+        } else if (e.code === 'ArrowRight') {
+          e.preventDefault();
+          skipSeconds(10);
+        } else if (e.key === '[') {
+          e.preventDefault();
+          adjustSubtitleOffset(-0.1);
+        } else if (e.key === ']') {
+          e.preventDefault();
+          adjustSubtitleOffset(0.1);
+        } else if (e.key === 'Escape') {
+          if (typeof window.mhDismissTopOverlay === 'function' && window.mhDismissTopOverlay()) {
+            e.preventDefault();
+            return;
+          }
+          const sModal = document.getElementById('shortcutsModal');
+          if (sModal && !sModal.classList.contains('hidden')) {
+            toggleShortcutsModal(false);
+          } else if (document.fullscreenElement) {
+            document.exitFullscreen().catch(() => {});
+          } else {
+            exitPlayer();
+          }
+        }
+      });
+    }
+
+    function updateMediaSessionMetadata() {
+      if (!('mediaSession' in navigator) || !activePlaySession) return;
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: activePlaySession.title,
+        artist: activePlaySession.mediaType === 'tv'
+          ? `S${activePlaySession.seasonNumber}E${activePlaySession.episodeNumber}`
+          : 'MediaHub Film'
+      });
+      navigator.mediaSession.setActionHandler('play', () => togglePlayPause());
+      navigator.mediaSession.setActionHandler('pause', () => togglePlayPause());
+      navigator.mediaSession.setActionHandler('seekbackward', () => skipSeconds(-10));
+      navigator.mediaSession.setActionHandler('seekforward', () => skipSeconds(10));
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+    }
+
+    function showPlayerFatal(message) {
+      const text = document.getElementById('loadingText');
+      if (text) text.textContent = message;
+      const spinner = document.querySelector('#loadingOverlay .spinner');
+      if (spinner) spinner.style.display = 'none';
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+    }
+
+    function formatTime(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const hrs = Math.floor(s / 3600);
+      const mins = Math.floor((s % 3600) / 60);
+      const rem = s % 60;
+      if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+      return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+
+    function formatBytes(bytes) {
+      const b = parseInt(bytes, 10) || 0;
+      if (b === 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(b) / Math.log(1024));
+      return `${(b / Math.pow(1024, i)).toFixed(i > 1 ? 2 : 0)} ${units[i]}`;
+    }
+  </script>
+</body>
+</html>

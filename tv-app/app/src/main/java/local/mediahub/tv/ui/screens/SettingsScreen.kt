@@ -1,0 +1,720 @@
+package local.mediahub.tv.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.MovieFilter
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
+import local.mediahub.tv.intro.IntroCatalogue
+import local.mediahub.tv.ui.IntroTracks
+import local.mediahub.tv.ui.components.CinemaPanel
+import local.mediahub.tv.ui.components.CountPill
+import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.RequestFocusOnAppear
+import local.mediahub.tv.ui.components.ScreenAtmosphere
+import local.mediahub.tv.ui.components.cinemaPanel
+import local.mediahub.tv.ui.components.rememberRowContainer
+import local.mediahub.tv.ui.components.rememberRowFocusMemory
+import local.mediahub.tv.ui.components.rememberRowItem
+import local.mediahub.tv.BuildConfig
+import local.mediahub.tv.core.SubPrefsDto
+import local.mediahub.tv.ui.AppViewModel
+import local.mediahub.tv.ui.components.TvButton
+import local.mediahub.tv.ui.components.TvButtonStyle
+import local.mediahub.tv.ui.components.tvClickable
+import local.mediahub.tv.ui.theme.MediaHubColors
+import local.mediahub.tv.ui.theme.TvDimens
+
+/**
+ * Device settings.
+ *
+ * Subtitle size and colour live on the account (the same fields the web app
+ * writes), so a change here follows you to the phone and back. The server
+ * address is device-local and is the escape hatch if the hub moves.
+ */
+@Composable
+fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
+    var url by remember { mutableStateOf(vm.serverUrl) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var prefs by remember { mutableStateOf(vm.me?.user?.subPrefs ?: SubPrefsDto()) }
+    var savingPrefs by remember { mutableStateOf(false) }
+    var editingServer by remember { mutableStateOf(false) }
+    var introOn by remember { mutableStateOf(vm.introWanted ?: true) }
+    var introId by remember { mutableStateOf(vm.introId) }
+    var tracksStatus by remember { mutableStateOf("") }
+    // What the server can see, and what the app actually played last time.
+    var trackNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pinnedTrack by remember { mutableStateOf("") }
+    var lastPlayed by remember { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    suspend fun loadTrackListing() {
+        runCatching { vm.hub.introTracks() }
+            .onSuccess {
+                trackNames = it.tracks.map { t -> t.name }
+                pinnedTrack = it.pick
+            }
+        lastPlayed = IntroTracks.lastPlayed(context)
+    }
+
+    LaunchedEffect(Unit) { loadTrackListing() }
+    val firstChipFocus = remember { FocusRequester() }
+    // Every choice row and button row on this page remembers its own position,
+    // so walking down the page and back does not land on a different option.
+    val rowMemory = rememberRowFocusMemory()
+    val fieldFocus = remember { FocusRequester() }
+    val saveFocus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+
+    LaunchedEffect(editingServer) {
+        if (editingServer) {
+            kotlinx.coroutines.delay(120)
+            keyboard?.show()
+        }
+    }
+
+    androidx.activity.compose.BackHandler(enabled = editingServer) {
+        keyboard?.hide()
+        editingServer = false
+    }
+
+    // Landing on Settings should show the settings, not a keyboard: focus the
+    // first choice row, and only open the IME when OK is pressed on the field.
+    RequestFocusOnAppear(firstChipFocus)
+
+    fun persistPrefs(next: SubPrefsDto) {
+        prefs = next
+        savingPrefs = true
+        scope.launch {
+            val error = runCatching { vm.hub.saveSubPrefs(next) }.exceptionOrNull()
+            savingPrefs = false
+            if (error == null) {
+                vm.refreshMe()
+            } else {
+                message = error.message ?: "Could not save subtitle settings"
+            }
+        }
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(LocalRowFocusMemory provides rowMemory) {
+    ScreenAtmosphere {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 64.dp, vertical = 34.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                BackButton(onClick = onClose)
+                Text(
+                    text = "Settings",
+                    color = MediaHubColors.TextPrimary,
+                    style = MaterialTheme.typography.headlineLarge
+                )
+                Spacer(Modifier.weight(1f))
+                CountPill(text = "v${BuildConfig.VERSION_NAME}")
+            }
+
+            // ---- Card 1: Subtitles + Live Preview ----
+            CinemaPanel(
+                cornerRadius = TvDimens.RadiusLarge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(22.dp)) {
+                    SectionHeader(
+                        icon = Icons.Rounded.Subtitles,
+                        title = "Subtitles",
+                        subtitle = if (savingPrefs) "Saving changes…" else "Shared with your other devices."
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    SubtitleLivePreview(prefs = prefs)
+                    Spacer(Modifier.height(14.dp))
+
+                    ChoiceRow(
+                        rowId = "settings-size", label = "Size",
+                        description = "How large the subtitle text is drawn.",
+                        options = listOf(
+                            "12px" to "Tiny", "14px" to "Small", "18px" to "Medium",
+                            "22px" to "Large", "28px" to "Huge"
+                        ),
+                        selected = prefs.fontSize,
+                        firstChipFocus = firstChipFocus,
+                        onSelect = { persistPrefs(prefs.copy(fontSize = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-colour", label = "Colour",
+                        description = "The colour of the subtitle text itself.",
+                        options = listOf(
+                            "#ffffff" to "White", "#ffe082" to "Yellow", "#8fd6ff" to "Blue",
+                            "#a5e6a5" to "Green", "#ffb3d9" to "Rose"
+                        ),
+                        selected = prefs.color,
+                        onSelect = { persistPrefs(prefs.copy(color = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-background", label = "Background",
+                        description = "The plate drawn behind the words so they stay readable.",
+                        options = listOf("0.0" to "Off", "0.45" to "Soft", "0.75" to "Solid", "0.9" to "Heavy"),
+                        selected = prefs.bgOpacity,
+                        onSelect = { persistPrefs(prefs.copy(bgOpacity = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-backdrop", label = "Backdrop",
+                        description = "How dark that plate is.",
+                        options = listOf("#000000" to "Black", "#1f232b" to "Graphite", "#0b1e3a" to "Navy", "#3a1010" to "Wine"),
+                        selected = prefs.bgColor,
+                        onSelect = { persistPrefs(prefs.copy(bgColor = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-weight", label = "Weight",
+                        description = "How heavy the text looks.",
+                        options = listOf("normal" to "Normal", "semibold" to "Medium", "bold" to "Bold"),
+                        selected = prefs.weight,
+                        onSelect = { persistPrefs(prefs.copy(weight = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-edge", label = "Edge",
+                        description = "An outline around the letters, for bright scenes.",
+                        options = listOf("none" to "None", "shadow" to "Shadow", "outline" to "Outline"),
+                        selected = prefs.edge,
+                        onSelect = { persistPrefs(prefs.copy(edge = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-position", label = "Position",
+                        description = "Where the subtitles sit on the screen.",
+                        options = listOf("low" to "Low", "normal" to "Normal", "high" to "High"),
+                        selected = prefs.position,
+                        onSelect = { persistPrefs(prefs.copy(position = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-font", label = "Font",
+                        description = "The typeface subtitles are drawn in.",
+                        options = listOf("sans" to "Sans", "serif" to "Serif", "mono" to "Mono"),
+                        selected = prefs.font,
+                        onSelect = { persistPrefs(prefs.copy(font = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-start", label = "Start",
+                        description = "Whether subtitles turn on automatically when playback starts.",
+                        options = listOf("off" to "Off", "auto" to "Auto", "on" to "On"),
+                        selected = prefs.defaultOn,
+                        onSelect = { persistPrefs(prefs.copy(defaultOn = it)) }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-lines", label = "Lines",
+                        description = "The most lines shown at once.",
+                        options = listOf(
+                            "1" to "1 line", "2" to "2 lines", "3" to "3 lines", "0" to "Any"
+                        ),
+                        selected = prefs.maxLines,
+                        onSelect = { persistPrefs(prefs.copy(maxLines = it)) }
+                    )
+                }
+            }
+
+            // ---- Card 2: Profiles ----
+            CinemaPanel(
+                cornerRadius = TvDimens.RadiusLarge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(22.dp)) {
+                    SectionHeader(
+                        icon = Icons.Rounded.Group,
+                        title = "Profiles",
+                        subtitle = "Add, rename or remove the profiles on this account."
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton(
+                            text = "Manage profiles",
+                            style = TvButtonStyle.Secondary,
+                            onClick = {
+                                vm.openProfileGate()
+                                onClose()
+                            }
+                        )
+                    }
+                }
+            }
+
+            // ---- Card 3: Launch ----
+            CinemaPanel(
+                cornerRadius = TvDimens.RadiusLarge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(22.dp)) {
+                    SectionHeader(
+                        icon = Icons.Rounded.MovieFilter,
+                        title = "Launch",
+                        subtitle = "The branded intro that plays when the app starts."
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    ChoiceRow(
+                        rowId = "settings-intro", label = "Intro",
+                        description = "Play the branded MediaHub intro when the app opens.",
+                        options = listOf("on" to "Play", "off" to "Skip"),
+                        selected = if (introOn) "on" else "off",
+                        onSelect = {
+                            introOn = it == "on"
+                            vm.setIntroEnabled(introOn)
+                        }
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    ChoiceRow(
+                        rowId = "settings-style", label = "Style",
+                        description = "The look of the intro's title card.",
+                        options = IntroCatalogue.all.map { it.id to it.name },
+                        selected = introId,
+                        onSelect = {
+                            introId = it
+                            vm.chooseIntro(it)
+                        }
+                    )
+                    Text(
+                        text = IntroCatalogue.byId(introId).description,
+                        modifier = Modifier.padding(start = 130.dp, top = 6.dp),
+                        color = MediaHubColors.TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton(
+                            text = "Preview",
+                            style = TvButtonStyle.Primary,
+                            onClick = {
+                                // Close Settings first so the intro covers the whole app,
+                                // exactly as it does on a cold start.
+                                onClose()
+                                vm.previewIntro()
+                            }
+                        )
+                        TvButton(
+                            text = "Refresh intro tracks",
+                            style = TvButtonStyle.Secondary,
+                            onClick = {
+                                scope.launch {
+                                    tracksStatus = "Refreshing…"
+                                    IntroTracks.forget(context)
+                                    val resolved = IntroTracks.resolve(context, vm.hub)
+                                    tracksStatus = if (resolved != null) {
+                                        "Ready: ${resolved.name.substringAfterLast('/')}"
+                                    } else {
+                                        "No tracks on the server, so the built-in sting will play."
+                                    }
+                                    loadTrackListing()
+                                }
+                            }
+                        )
+                    }
+                    if (trackNames.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier.padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text(
+                                text = "On the server (${trackNames.size})",
+                                color = MediaHubColors.TextPrimary,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            trackNames.forEach { name ->
+                                val short = name.substringAfterLast('/')
+                                val marks = buildList {
+                                    if (pinnedTrack.equals(name, true) ||
+                                        pinnedTrack.equals(short, true)
+                                    ) add("pinned")
+                                    if (lastPlayed.equals(name, true) ||
+                                        lastPlayed.equals(short, true)
+                                    ) add("played last")
+                                }
+                                Text(
+                                    text = short + if (marks.isEmpty()) "" else "  ·  " + marks.joinToString(", "),
+                                    color = if (marks.isEmpty()) MediaHubColors.TextMuted else MediaHubColors.Accent,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        text = tracksStatus.ifEmpty {
+                            "Tracks live in the server's intro-tracks folder. Refresh after replacing a file " +
+                                "of the same name, or after uploading a new one."
+                        },
+                        modifier = Modifier.padding(top = 8.dp),
+                        color = MediaHubColors.TextMuted,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            // ---- Card 4: Server ----
+            CinemaPanel(
+                cornerRadius = TvDimens.RadiusLarge,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(22.dp)) {
+                    SectionHeader(
+                        icon = Icons.Rounded.Storage,
+                        title = "Server",
+                        subtitle = "Where this TV looks for your MediaHub library."
+                    )
+                    Spacer(Modifier.height(12.dp))
+
+                    OutlinedTextField(
+                        value = url,
+                        onValueChange = { url = it },
+                        singleLine = true,
+                        // Read-only until OK, exactly like Search: a TV remote has no
+                        // keyboard, so opening the IME on arrival would bury the page.
+                        readOnly = !editingServer,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MediaHubColors.TextPrimary,
+                            unfocusedTextColor = MediaHubColors.TextPrimary,
+                            focusedBorderColor = MediaHubColors.TextPrimary,
+                            unfocusedBorderColor = MediaHubColors.Border,
+                            cursorColor = MediaHubColors.Accent,
+                            focusedContainerColor = MediaHubColors.Elevated,
+                            unfocusedContainerColor = MediaHubColors.Elevated
+                        ),
+                        modifier = Modifier
+                            .width(420.dp)
+                            .focusRequester(fieldFocus)
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionDown -> {
+                                        if (editingServer) {
+                                            keyboard?.hide()
+                                            editingServer = false
+                                        }
+                                        saveFocus.requestFocus()
+                                        true
+                                    }
+                                    Key.DirectionCenter, Key.Enter -> {
+                                        if (!editingServer) {
+                                            editingServer = true
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    else -> false
+                                }
+                            }
+                    )
+
+                    if (message != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            text = message.orEmpty(),
+                            color = if (message!!.startsWith("Saved", true)) MediaHubColors.Success else Color(0xFFFECACA),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+
+                    Spacer(Modifier.height(16.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton(
+                            text = if (busy) "Saving…" else "Save & reconnect",
+                            style = TvButtonStyle.Primary,
+                            enabled = !busy,
+                            focusRequester = saveFocus,
+                            onClick = {
+                                busy = true
+                                scope.launch {
+                                    val error = vm.updateServerUrl(url)
+                                    busy = false
+                                    if (error == null) {
+                                        message = "Saved. Signing you out so the new server can be used."
+                                        vm.signOut()
+                                    } else {
+                                        message = error
+                                    }
+                                }
+                            }
+                        )
+                        TvButton(text = "Back", style = TvButtonStyle.Secondary, onClick = onClose)
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+                    Text(
+                        text = "MediaHub TV ${BuildConfig.VERSION_NAME} · native build · Device: ${vm.deviceName}",
+                        color = MediaHubColors.TextDim,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+    }
+}
+
+@Composable
+private fun SectionHeader(icon: ImageVector, title: String, subtitle: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(MediaHubColors.Accent.copy(alpha = 0.16f))
+                .border(1.dp, MediaHubColors.Accent.copy(alpha = 0.4f), RoundedCornerShape(8.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MediaHubColors.Accent,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Column {
+            Text(
+                text = title,
+                color = MediaHubColors.TextPrimary,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+            )
+            Text(
+                text = subtitle,
+                color = MediaHubColors.TextMuted,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun SubtitleLivePreview(prefs: SubPrefsDto) {
+    val textColor = remember(prefs.color) {
+        runCatching { Color(android.graphics.Color.parseColor(prefs.color)) }.getOrDefault(Color.White)
+    }
+    val plateBase = remember(prefs.bgColor) {
+        runCatching { Color(android.graphics.Color.parseColor(prefs.bgColor)) }.getOrDefault(Color.Black)
+    }
+    val plateAlpha = prefs.bgOpacity.toFloatOrNull()?.coerceIn(0f, 1f) ?: 0.75f
+    val fontSizeSp = (prefs.fontSize.removeSuffix("px").toFloatOrNull() ?: 18f)
+        .coerceIn(11f, 24f)
+    val fontWeight = when (prefs.weight.lowercase()) {
+        "bold" -> FontWeight.Bold
+        "semibold", "medium" -> FontWeight.SemiBold
+        else -> FontWeight.Normal
+    }
+    val fontFamily = when (prefs.font.lowercase()) {
+        "serif" -> FontFamily.Serif
+        "mono" -> FontFamily.Monospace
+        else -> FontFamily.SansSerif
+    }
+    val posAlignment = when (prefs.position.lowercase()) {
+        "high" -> Alignment.TopCenter
+        "normal" -> Alignment.Center
+        else -> Alignment.BottomCenter
+    }
+    val textShadow = when (prefs.edge.lowercase()) {
+        "shadow" -> Shadow(Color.Black, Offset(2f, 2f), blurRadius = 6f)
+        "outline" -> Shadow(Color.Black, Offset(1f, 1f), blurRadius = 2f)
+        else -> null
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(78.dp)
+            .clip(RoundedCornerShape(TvDimens.Radius))
+            .background(MediaHubColors.Background)
+            .border(1.dp, MediaHubColors.Border, RoundedCornerShape(TvDimens.Radius))
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+    ) {
+        Text(
+            text = "LIVE PREVIEW",
+            color = MediaHubColors.TextDim,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.sp
+            ),
+            modifier = Modifier.align(Alignment.TopStart)
+        )
+        Text(
+            text = "The quick brown fox jumps over the lazy dog.",
+            color = textColor,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = fontSizeSp.sp,
+                lineHeight = (fontSizeSp + 4f).sp,
+                fontWeight = fontWeight,
+                fontFamily = fontFamily,
+                shadow = textShadow
+            ),
+            modifier = Modifier
+                .align(posAlignment)
+                .clip(RoundedCornerShape(6.dp))
+                .background(plateBase.copy(alpha = plateAlpha))
+                .padding(horizontal = 10.dp, vertical = 3.dp)
+        )
+    }
+}
+
+/** A row of single-choice chips; one D-pad step moves between options. */
+@Composable
+private fun ChoiceRow(
+    rowId: String,
+    label: String,
+    options: List<Pair<String, String>>,
+    selected: String,
+    description: String? = null,
+    firstChipFocus: FocusRequester? = null,
+    onSelect: (String) -> Unit
+) {
+    Column {
+    Row(
+        modifier = Modifier.rememberRowContainer(rowId),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Text(
+            text = label,
+            color = MediaHubColors.TextMuted,
+            style = MaterialTheme.typography.bodyLarge,
+            modifier = Modifier.width(120.dp)
+        )
+        options.forEachIndexed { index, (value, text) ->
+            SettingChip(
+                text = text,
+                active = value == selected,
+                focusRequester = if (index == 0) firstChipFocus else null,
+                modifier = Modifier.rememberRowItem(rowId, index),
+                onClick = { if (value != selected) onSelect(value) }
+            )
+        }
+    }
+    // the default pick: every row explains itself.
+    if (description != null) {
+        Text(
+            text = description,
+            color = MediaHubColors.TextDim,
+            style = MaterialTheme.typography.bodySmall,
+            modifier = Modifier.padding(start = 130.dp, top = 3.dp)
+        )
+    }
+    }
+}
+
+@Composable
+private fun SettingChip(
+    text: String,
+    active: Boolean,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    onClick: () -> Unit
+) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                shadowElevation = if (focused) 12f else 0f
+                ambientShadowColor = Color.White
+                spotShadowColor = Color.White
+                this.shape = shape
+            }
+            .clip(shape)
+            .background(
+                when {
+                    focused -> MediaHubColors.FocusFill
+                    active -> MediaHubColors.Accent
+                    else -> MediaHubColors.Elevated
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = when {
+                    focused -> MediaHubColors.FocusFill
+                    active -> MediaHubColors.Accent
+                    else -> MediaHubColors.Border
+                },
+                shape = shape
+            )
+            .tvClickable(
+                focusRequester = focusRequester,
+                onFocusChanged = { focused = it },
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = when {
+                focused -> Color(0xFF07080C)
+                active -> Color.White
+                else -> MediaHubColors.TextPrimary
+            },
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = if (active || focused) FontWeight.SemiBold else FontWeight.Normal
+            )
+        )
+    }
+}

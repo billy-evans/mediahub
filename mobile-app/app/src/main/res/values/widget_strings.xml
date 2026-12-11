@@ -1,0 +1,4 @@
+<resources>
+    <string name="widget_description">AI status, downloads and warehouse progress at a glance.</string>
+    <string name="widget_loading">Watchtower…</string>
+</resources>

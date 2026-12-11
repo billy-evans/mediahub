@@ -1,0 +1,431 @@
+package local.mediahub.tv.ui.components
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import local.mediahub.tv.core.MediaItemDto
+import local.mediahub.tv.ui.hoverLength
+import local.mediahub.tv.ui.minutesLeft
+import local.mediahub.tv.ui.theme.MediaHubColors
+import local.mediahub.tv.ui.theme.Motion
+import local.mediahub.tv.ui.theme.TvDimens
+
+/**
+ * The panel that sits beside a grid and describes the tile the remote is on.
+ *
+ * Netflix's TV browse works this way: the grid never reflows, so the thing that
+ * has to move is the *information* — this column cross-fades to the focused
+ * title with its artwork, score, certificate, genres and synopsis. It is not a
+ * focus target; the grid keeps the remote, which is what makes the movement
+ * along a row of posters feel uninterrupted.
+ */
+@Composable
+fun DetailPreviewPanel(
+    item: MediaItemDto?,
+    backdropUrl: String?,
+    modifier: Modifier = Modifier
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Crossfade(
+            targetState = item,
+            animationSpec = tween(Motion.StandardMs, easing = Motion.EaseStandard),
+            label = "preview"
+        ) { shown ->
+            if (shown == null) {
+                Spacer(Modifier.fillMaxSize())
+            } else {
+                PreviewBody(item = shown, backdropUrl = backdropUrl)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewBody(item: MediaItemDto, backdropUrl: String?) {
+    var artReady by remember(backdropUrl) { mutableStateOf(false) }
+
+    // The panel is not focusable, so it can never be scrolled: everything it
+    // says has to fit. Measuring the space lets the synopsis take exactly the
+    // lines that are left over after the artwork, title and action row, so the
+    // Play affordance is always on screen and the text ends on a clean word.
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = TvDimens.GridTopPadding, bottom = 24.dp)
+            .cinemaPanel(cornerRadius = 18.dp, shadow = 16f)
+    ) {
+        val innerWidth = maxWidth
+        val panelHeight = maxHeight
+        val spacing = 9.dp
+        val lineHeight = 16.dp
+        val hasProgress = item.progressFraction > 0f
+        val otherFixed = 16.dp + spacing + 22.dp + spacing + 22.dp +
+            (if (hasProgress) spacing + 4.dp else 0.dp) + 28.dp
+        val preferredOverview = lineHeight * 3
+        val artCeiling = (panelHeight - otherFixed - preferredOverview)
+            .coerceAtLeast(108.dp)
+        val artHeight = (innerWidth * 9f / 16f).coerceAtMost(artCeiling)
+        val remainingForOverview = panelHeight - otherFixed - artHeight
+        val overviewLines = if (item.overview.isBlank()) {
+            0
+        } else {
+            (remainingForOverview.value / lineHeight.value).toInt().coerceIn(0, 6)
+        }
+
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(artHeight)
+                    .background(MediaHubColors.Elevated)
+            ) {
+                if (backdropUrl != null) {
+                    AsyncImage(
+                        model = sizedModel(backdropUrl, StillTargetWidth, StillTargetHeight),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        onSuccess = { artReady = true },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer { alpha = if (artReady) 1f else 0f }
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                0.44f to Color.Transparent,
+                                1f to MediaHubColors.Surface
+                            )
+                        )
+                )
+                Text(
+                    text = item.resolvedTitle,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    color = MediaHubColors.TextPrimary,
+                    style = MaterialTheme.typography.headlineMedium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val rating = item.voteAverage.takeIf { it > 0 }
+                        ?: item.weightedRating?.takeIf { it > 0 }
+                    if (rating != null && rating > 0) {
+                        Text(
+                            text = "★ " + String.format("%.1f", rating) +
+                                (voteCountLabel(item.voteCount)?.let { " · $it" } ?: ""),
+                            color = MediaHubColors.Success,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(MediaHubColors.Success.copy(alpha = 0.14f))
+                                .border(1.dp, MediaHubColors.Success.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                    if (item.year.isNotEmpty()) MetaText(item.year)
+                    hoverLength(item)?.let { MetaText(it) }
+                    if (item.contentRating.isNotBlank()) MaturityChip(item.contentRating)
+                    if (item.progressFraction > 0f) MetaText(minutesLeft(item))
+                }
+
+                if (item.genres.isNotEmpty()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        item.genres.take(3).forEach { g ->
+                            Text(
+                                text = g.name,
+                                color = MediaHubColors.TextMuted,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MediaHubColors.Elevated)
+                                    .border(1.dp, MediaHubColors.Border, RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (hasProgress) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(4.dp)
+                            .clip(RoundedCornerShape(100.dp))
+                            .background(Color(0x33FFFFFF))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(item.progressFraction)
+                                .height(4.dp)
+                                .background(MediaHubColors.Accent)
+                        )
+                    }
+                }
+
+                if (overviewLines > 0) {
+                    Text(
+                        text = item.overview,
+                        color = MediaHubColors.TextMuted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = overviewLines,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = "OK to open  ·  Hold OK for menu",
+                    color = MediaHubColors.TextDim,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontSize = 9.sp,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MetaText(text: String) {
+    Text(
+        text = text,
+        color = MediaHubColors.TextMuted,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        maxLines = 1
+    )
+}
+
+@Composable
+private fun MaturityChip(text: String) {
+    Text(
+        text = text,
+        color = MediaHubColors.TextPrimary.copy(alpha = 0.82f),
+        fontSize = 10.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier
+            .clip(RoundedCornerShape(3.dp))
+            .border(1.dp, Color(0x66FFFFFF), RoundedCornerShape(3.dp))
+            .padding(horizontal = 4.dp, vertical = 1.dp)
+    )
+}
+
+/**
+ * A grid and the panel that describes its focused tile.
+ *
+ * Wrapped here rather than in each screen so Browse, Search and My List cannot
+ * drift apart: the column count, the panel width and the fade all come from one
+ * place.
+ */
+@Composable
+fun CatalogGrid(
+    items: List<MediaItemDto>,
+    imageUrlFor: (MediaItemDto) -> String?,
+    backdropUrlFor: (MediaItemDto) -> String?,
+    onClick: (MediaItemDto) -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: ((MediaItemDto) -> Unit)? = null,
+    onFocusItem: (MediaItemDto) -> Unit = {},
+    // Grid rows are thin; the screen upgrades the focused tile with details
+    // from the title endpoint so the panel can show a full description.
+    resolveItem: ((MediaItemDto) -> MediaItemDto)? = null,
+    showProgress: Boolean = false,
+    downloadedIds: Set<String> = emptySet(),
+    loading: Boolean = false,
+    page: CoverPage = CoverPage.Browse,
+    autoFocusFirst: Boolean = false,
+    firstFocusRequester: androidx.compose.ui.focus.FocusRequester? = null,
+    focusTick: Int = 0,
+    onNearEnd: (() -> Unit)? = null,
+    // When set, Up from the grid's first row hands the remote to the nav bar
+    // instead of letting geometric search pick whichever pill is nearest.
+    onNavigateUp: (() -> Unit)? = null,
+    // Change this when the list means something new (a new search term, or
+    // entering the page). The side panel returns to the top-left tile and the
+    // grid's cursor goes back to the top, without stealing focus.
+    resetKey: Any? = null,
+    contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(
+        start = TvDimens.ScreenPaddingH,
+        end = 12.dp,
+        top = TvDimens.GridTopPadding,
+        // Room for the bottom row's title and meta line.
+        bottom = 84.dp
+    )
+) {
+    var focused by remember { mutableStateOf<MediaItemDto?>(null) }
+    var focusedIndex by remember { mutableStateOf(-1) }
+    var resetTick by remember { mutableStateOf(0) }
+
+    // Warm the art for the tiles just past the one the remote is on, including
+    // the wide still the side panel shows for them. The grid itself composes a
+    // tile only when it is on screen, so without this a scroll paints each
+    // poster in after it arrives.
+    val context = LocalContext.current
+    LaunchedEffect(focusedIndex, items.size) {
+        if (focusedIndex < 0 || items.isEmpty()) return@LaunchedEffect
+        val last = (focusedIndex + GridWarmAhead).coerceAtMost(items.lastIndex)
+        for (i in focusedIndex..last) {
+            val item = items[i]
+            context.prefetchArtwork(backdropUrlFor(item))
+            context.prefetchArtwork(imageUrlFor(item), PosterTargetWidth, PosterTargetHeight)
+        }
+    }
+
+    // The panel describes the top-left tile before anything has been hovered,
+    // and resets to it whenever the caller says the list has changed meaning.
+    LaunchedEffect(resetKey, items.isNotEmpty()) {
+        if (items.isNotEmpty()) {
+            resetTick++
+            focusedIndex = 0
+            focused = items.first()
+            onFocusItem(items.first())
+        }
+    }
+
+    val navUp = if (onNavigateUp != null) {
+        Modifier.upToNavBar({ onNavigateUp() }, { focusedIndex in 0 until 5 })
+    } else {
+        Modifier
+    }
+
+    Box(modifier = modifier.fillMaxSize().then(navUp)) {
+    Row(modifier = Modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                .drawWithContent {
+                    drawContent()
+                    val fadePx = (TvDimens.GridTopPadding + 6.dp).toPx()
+                    val h = size.height.coerceAtLeast(1f)
+                    val clearStop = (fadePx * 0.45f / h).coerceIn(0.001f, 0.98f)
+                    val solidStop = (fadePx / h).coerceIn(clearStop + 0.001f, 1f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0f to Color.Transparent,
+                            clearStop to Color.Transparent,
+                            solidStop to Color.Black,
+                            1f to Color.Black
+                        ),
+                        blendMode = BlendMode.DstIn
+                    )
+                }
+        ) {
+            PosterGrid(
+                items = items,
+                imageUrlFor = imageUrlFor,
+                onClick = onClick,
+                modifier = Modifier.fillMaxSize(),
+                onLongClick = onLongClick,
+                onFocusItem = { focused = it; onFocusItem(it) },
+                onFocusIndex = { focusedIndex = it },
+                minColumns = 5,
+                showProgress = showProgress,
+                downloadedIds = downloadedIds,
+                loading = loading,
+                page = page,
+                autoFocusFirst = autoFocusFirst,
+                onNearEnd = onNearEnd,
+                firstFocusRequester = firstFocusRequester,
+                focusTick = focusTick,
+                resetTick = resetTick,
+                contentPadding = contentPadding
+            )
+        }
+        val resolved = focused?.let { raw -> resolveItem?.invoke(raw) ?: raw }
+        if (loading && items.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(0.52f)
+                    .padding(start = 18.dp, end = TvDimens.ScreenPaddingH)
+            )
+        } else {
+            DetailPreviewPanel(
+                item = resolved,
+                backdropUrl = resolved?.let(backdropUrlFor),
+                modifier = Modifier
+                    .weight(0.52f)
+                    .padding(start = 18.dp, end = TvDimens.ScreenPaddingH)
+            )
+        }
+    }
+    }
+}
+
+/** Tiles ahead of the remote whose artwork is warmed while the grid is used. */
+private const val GridWarmAhead = 10
+
+/**
+ * An image request decoded at an explicit size, so it shares Coil's cache entry
+ * with the prefetch that warmed it. The panel is the case that matters: a
+ * layout-sized request decodes a w1280 backdrop again on every focus move.
+ */
+@androidx.compose.runtime.Composable
+private fun sizedModel(url: String?, width: Int, height: Int): Any? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    return androidx.compose.runtime.remember(url, width, height) {
+        url?.let {
+            coil.request.ImageRequest.Builder(context)
+                .data(it)
+                .size(width, height)
+                .crossfade(false)
+                .build()
+        }
+    }
+}

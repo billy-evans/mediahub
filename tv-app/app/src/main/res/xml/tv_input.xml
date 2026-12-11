@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Declares MediaHub as a TV input so the Android TV / Google TV system can show
+  its catalogue in the Live tab, and names the activity the system launches to
+  set the input up.
+-->
+<tv-input xmlns:android="http://schemas.android.com/apk/res/android"
+    android:setupActivity="local.mediahub.tv.tvinput.MediaHubTvInputSetupActivity" />

@@ -1,0 +1,1543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/shared.css" />
+  <title>Catalog & Warehouse Search — MediaHub</title>
+  <style>
+    :root {
+      --bg-primary: #07080c;
+      --bg-secondary: #0f1219;
+      --bg-elevated: #171c28;
+      --bg-glass: rgba(15, 18, 25, 0.88);
+      --accent: #e50914;
+      --accent-hover: #ff1420;
+      --local-blue: #3b82f6;
+      --local-blue-hover: #2563eb;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.22);
+      --danger: #ef4444;
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-primary);
+      background-image: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.06) 0%, transparent 55%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.scroll-locked { overflow: hidden !important; height: 100vh; }
+
+    #appShell { transition: filter 0.22s ease; }
+    #appShell.modal-blurred {
+      filter: blur(10px) brightness(0.55);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    button, input, select { font-family: inherit; font-size: 0.88rem; color: inherit; }
+    .hidden { display: none !important; }
+
+    /* --- FLUID TOP NAVBAR --- */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--bg-glass);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-color);
+      padding: clamp(0.55rem, 1.2vw, 0.8rem) max(clamp(0.75rem, 3vw, 3rem), calc((100vw - 2560px) / 2));
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: clamp(0.5rem, 1.2vw, 0.85rem);
+    }
+
+    .nav-left, .nav-right {
+      display: flex;
+      align-items: center;
+      gap: clamp(0.4rem, 0.8vw, 0.65rem);
+      flex-wrap: wrap;
+    }
+
+    .brand-logo {
+      font-size: clamp(1.15rem, 2vw, 1.45rem);
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--text-main);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      min-height: 34px;
+      min-width: 34px;
+    }
+    .brand-logo svg { color: var(--accent); flex-shrink: 0; }
+
+    .search-box {
+      position: relative;
+      flex: 1 1 240px;
+      max-width: 520px;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 0.55rem 0.95rem 0.55rem 2.25rem;
+      border-radius: 999px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      font-size: clamp(0.78rem, 0.9vw, 0.86rem);
+      outline: none;
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .search-box input:focus {
+      border-color: var(--accent);
+      background: var(--bg-primary);
+      box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.18);
+    }
+    .search-box > svg {
+      position: absolute;
+      left: 0.8rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .search-box input { padding-right: 2.9rem; }
+    .search-box #voiceSearchBtn {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      color: var(--text-muted);
+    }
+    .search-box #voiceSearchBtn:hover { color: #fff; }
+
+    .recent-searches-menu {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 0.45rem;
+      z-index: 120;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.85);
+    }
+
+    .recent-item {
+      padding: 0.45rem 0.75rem;
+      border-radius: 6px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      color: var(--text-main);
+    }
+    .recent-item:hover { background: var(--bg-elevated); }
+
+    /* --- MULTI-FILTER BAR --- */
+    .discovery-bar {
+      padding: clamp(0.65rem, 1.2vw, 0.85rem) clamp(0.75rem, 3vw, 3rem);
+      background: var(--bg-secondary);
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      flex-wrap: wrap;
+      gap: clamp(0.4rem, 0.8vw, 0.55rem);
+      align-items: center;
+    }
+
+    .filter-select, .form-input {
+      padding: 0.44rem 0.7rem;
+      border-radius: 7px;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      font-size: clamp(0.75rem, 0.85vw, 0.83rem);
+      outline: none;
+      cursor: pointer;
+      transition: border-color 0.15s;
+    }
+    .filter-select:focus, .form-input:focus { border-color: var(--accent); }
+    .filter-select:disabled { opacity: 0.42; cursor: not-allowed; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.5rem 0.9rem;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: clamp(0.76rem, 0.88vw, 0.84rem);
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .btn-sm { padding: 0.36rem 0.72rem; font-size: clamp(0.74rem, 0.84vw, 0.78rem); border-radius: 6px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-local { background: var(--local-blue); color: #fff; }
+    .btn-local:hover { background: var(--local-blue-hover); }
+    .btn-secondary { background: var(--bg-elevated); border-color: var(--border-color); color: var(--text-main); }
+    .btn-secondary:hover { border-color: var(--border-hover); }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: var(--danger); color: #fca5a5; }
+
+    /* --- FLUID CATALOG GRID (100-ITEM HIGH-SPEED CHUNKS) --- */
+    .main-container {
+      padding: clamp(1rem, 2.5vw, 2.2rem) clamp(0.75rem, 3vw, 3rem);
+      max-width: 2560px;
+      margin: 0 auto;
+      position: relative;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 1.1rem;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .section-title {
+      font-size: clamp(1.08rem, 1.5vw, 1.42rem);
+      font-weight: 800;
+      letter-spacing: -0.015em;
+    }
+
+    .sql-telemetry-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.24rem 0.68rem;
+      border-radius: 99px;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      color: #93c5fd;
+      font-size: 0.74rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .media-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(clamp(126px, 13.5vw, 196px), 1fr));
+      gap: clamp(0.65rem, 1.4vw, 1.25rem);
+    }
+
+    .horizontal-scroller {
+      display: grid;
+      grid-auto-flow: column;
+      gap: clamp(0.6rem, 1.15vw, 1.1rem);
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      /* Room for the hovered card to lift and scale inside the clip box;
+         negative margins keep the original spacing and alignment. */
+      padding: 1.6rem 0.75rem;
+      margin: -0.8rem -0.6rem;
+      scrollbar-width: none;
+      width: 100%;
+    }
+    .horizontal-scroller::-webkit-scrollbar { display: none; }
+    .horizontal-scroller.cards-small {
+      grid-auto-columns: clamp(118px, 12vw, 165px);
+    }
+
+    .media-card {
+      position: relative;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.22s ease, border-color 0.22s, box-shadow 0.22s;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    .media-card:hover {
+      transform: translateY(-5px);
+      border-color: var(--border-hover);
+      box-shadow: 0 16px 34px rgba(0, 0, 0, 0.72);
+    }
+
+    .poster-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      background: #050609;
+      overflow: hidden;
+    }
+    .poster-wrap img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.35s ease; }
+    .media-card:hover .poster-wrap img { transform: scale(1.04); }
+
+    .card-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(7, 8, 12, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 0.16rem 0.46rem;
+      border-radius: 5px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      z-index: 3;
+      backdrop-filter: blur(6px);
+    }
+
+    .card-watchlist-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(7, 8, 12, 0.84);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 4;
+      backdrop-filter: blur(6px);
+    }
+    .card-watchlist-btn:hover, .card-watchlist-btn.in-list {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+
+    .card-info {
+      padding: clamp(0.5rem, 0.8vw, 0.68rem) clamp(0.55rem, 0.9vw, 0.72rem);
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+      flex: 1;
+    }
+    .card-title {
+      font-size: clamp(0.78rem, 0.9vw, 0.86rem);
+      font-weight: 700;
+      /* Two readable lines; reserved height keeps the grid rows even. */
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      min-height: 2.6em;
+    }
+    .card-sub {
+      font-size: clamp(0.7rem, 0.8vw, 0.76rem);
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 0.3rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Shared Modal Styles (Used by modal.js) */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(4, 5, 8, 0.86);
+      backdrop-filter: blur(14px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(0.5rem, 2vw, 2rem);
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 1140px;
+      max-height: 92vh;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      position: relative;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.95);
+    }
+
+    .info-hero {
+      position: relative;
+      min-height: clamp(220px, 32vh, 350px);
+      background-size: cover;
+      background-position: center top;
+      display: flex;
+      align-items: flex-end;
+      padding: clamp(1rem, 3vw, 2.2rem);
+      border-bottom: none;
+      background-color: var(--bg-secondary);
+    }
+    .info-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 -3px 0;
+      background: linear-gradient(to top, var(--bg-secondary) 0%, rgba(15, 18, 25, 0.82) 42%, rgba(7, 8, 12, 0.62) 100%);
+    }
+    .info-hero-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      align-items: flex-end;
+      width: 100%;
+    }
+    .info-poster-thumb {
+      width: clamp(92px, 14vw, 142px);
+      aspect-ratio: 2 / 3;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.85);
+      background: #050609;
+    }
+    .external-ratings-bar { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.55rem; }
+    .rating-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.18rem 0.54rem;
+      border-radius: 5px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .rating-chip.imdb { background: rgba(245, 197, 24, 0.16); border-color: rgba(245, 197, 24, 0.45); color: #fde047; }
+    .rating-chip.meta { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    .rating-chip.anilist { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #93c5fd; }
+
+    .modal-body-content { padding: clamp(1rem, 2.5vw, 2rem); }
+    .trailer-embed-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 1.25rem;
+      border: 1px solid var(--border-color);
+    }
+    .trailer-embed-wrap iframe { width: 100%; height: 100%; border: none; }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.45rem; margin: 0.75rem 0 1.25rem; }
+    .cast-pill {
+      padding: 0.28rem 0.65rem;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-color);
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .cast-pill:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .cast-pill span.role-tag { color: var(--text-muted); font-size: 0.72rem; margin-right: 0.3rem; text-transform: uppercase; font-weight: 700; }
+
+    .drawer-box {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .stream-list { display: flex; flex-direction: column; gap: 0.65rem; margin-top: 1rem; }
+    .stream-row {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+    }
+    .stream-meta { flex: 1 1 280px; }
+    .stream-title { font-weight: 600; font-size: 0.86rem; word-break: break-word; }
+    .stream-badges { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.45rem; align-items: center; }
+    .prop-tag {
+      padding: 0.15rem 0.48rem;
+      border-radius: 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .prop-tag.quality-4k { background: rgba(229, 9, 20, 0.16); border-color: rgba(229, 9, 20, 0.45); color: #fca5a5; }
+    .prop-tag.quality-hd { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #93c5fd; }
+    .prop-tag.seeds { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.3); }
+
+    .qbit-inline-progress {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 0.48rem;
+    }
+    .qbit-progress-fill {
+      height: 100%;
+      background: var(--local-blue);
+      width: 0%;
+      transition: width 0.25s linear;
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid rgba(255, 255, 255, 0.15);
+      border-top-color: var(--accent);
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 768px) {
+      .navbar {
+        padding: 0.55rem 0.7rem;
+        gap: 0.45rem;
+      }
+      .nav-left {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .nav-left .tickbox-bar {
+        order: 4;
+        width: 100%;
+        margin-top: 0.1rem;
+      }
+      .search-box {
+        order: 3;
+        max-width: 100%;
+        flex: 1 1 180px;
+      }
+      .nav-right {
+        order: 2;
+        margin-left: auto;
+      }
+      .discovery-bar .filter-select {
+        flex: 1 1 calc(50% - 0.5rem);
+        min-width: 130px;
+      }
+      .btn-sm { min-height: 36px; }
+    }
+
+    @media (max-width: 480px) {
+      .navbar { padding: 0.5rem 0.6rem; }
+      .brand-logo { font-size: 1.02rem; gap: 0.35rem; }
+      .nav-left, .nav-right { gap: 0.35rem; }
+      .nav-left .btn, .nav-right .btn { padding-left: 0.55rem; padding-right: 0.55rem; }
+      .search-box input { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+      .main-container { padding: 0.9rem 0.6rem 1.4rem; }
+      .discovery-bar { padding: 0.55rem 0.6rem; gap: 0.4rem; }
+      .discovery-bar .filter-select { flex: 1 1 calc(50% - 0.4rem); min-width: 0; min-height: 42px; font-size: 0.8rem; }
+      .media-grid { grid-template-columns: repeat(auto-fill, minmax(min(118px, 100%), 1fr)); gap: 0.6rem; }
+      .card-watchlist-btn { width: 34px; height: 34px; }
+      .recent-item { padding: 0.6rem 0.7rem; min-height: 42px; }
+      .modal-body-content { padding: 0.85rem; }
+    }
+
+    @media (max-width: 360px) {
+      .brand-logo span { display: none; }
+      .nav-left > .btn, .nav-right > .btn { font-size: 0.72rem; }
+      .discovery-bar .filter-select { flex: 1 1 100%; }
+      .section-title { font-size: 1.05rem; }
+    }
+
+    @media (max-width: 260px) {
+      .navbar { padding: 0.4rem; gap: 0.3rem; }
+      .nav-left, .nav-right { gap: 0.3rem; }
+      .nav-left > a.btn:not(.brand-logo), .nav-left .tickbox-bar { display: none !important; }
+      .nav-right { width: 100%; flex-wrap: nowrap; }
+      .nav-right .btn { font-size: 0.7rem; padding-left: 0.4rem; padding-right: 0.4rem; }
+      .search-box { flex-basis: 100%; }
+      .main-container { padding: 0.7rem 0.45rem 1.2rem; }
+      .discovery-bar { padding: 0.45rem; }
+      .brand-logo span { display: inline; font-size: 0.95rem; }
+    }
+
+    @media (max-height: 430px) and (orientation: landscape) {
+      .navbar { position: static; }
+      .discovery-bar { padding-top: 0.4rem; padding-bottom: 0.4rem; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="appShell">
+    <header class="navbar">
+      <div class="nav-left">
+        <a href="/" class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          <span>MEDIAHUB</span>
+        </a>
+        <a href="/" class="btn btn-secondary btn-sm">Discovery Home</a>
+
+        <!-- GLOBAL RELEASE STATUS TICKBOXES IN NAVBAR (Synced with index.html) -->
+        <div class="tickbox-bar" title="Show or Hide Titles by Release Status">
+          <span class="tickbox-bar-label">Show:</span>
+          <label class="tickbox-pill">
+            <input type="checkbox" id="navTickReleased" checked onchange="handleNavTickboxChange()" />
+            <span>Released</span>
+          </label>
+          <label class="tickbox-pill">
+            <input type="checkbox" id="navTickCinemas" checked onchange="handleNavTickboxChange()" />
+            <span>In Cinemas</span>
+          </label>
+          <label class="tickbox-pill">
+            <input type="checkbox" id="navTickUpcoming" checked onchange="handleNavTickboxChange()" />
+            <span>Unreleased</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input
+          type="search"
+          id="searchInput"
+          placeholder="Search 1M+ local warehouse titles, actors, or directors..."
+          aria-label="Search catalog and warehouse"
+          autocomplete="off"
+          onfocus="showRecentSearchesDropdown()"
+          onblur="setTimeout(() => document.getElementById('recentSearchesMenu').classList.add('hidden'), 200)"
+          oninput="handleSearchDebounce(this.value)"
+          onkeydown="handleSearchEnterKey(event)"
+        />
+        <button type="button" id="voiceSearchBtn" aria-label="Search by voice" title="Search by voice"></button>
+        <div id="recentSearchesMenu" class="recent-searches-menu hidden"></div>
+      </div>
+
+      <div class="nav-right">
+        <a id="navAdminBtn" href="/admin.html" class="btn btn-secondary btn-sm hidden">Admin</a>
+        <a href="/account.html" class="btn btn-secondary btn-sm" id="navUsername">Account</a>
+      </div>
+    </header>
+
+    <!-- ADVANCED MULTI-FILTER BAR WITH WATCHLIST TICKBOXES -->
+    <section class="discovery-bar">
+      <select id="filterMediaType" class="filter-select" aria-label="Media type or feed" onchange="handleFilterChange()">
+        <option value="movie">Films</option>
+        <option value="tv">Television Series</option>
+        <option value="trending">Trending This Week</option>
+        <option value="recommended">Recommended For You</option>
+      </select>
+
+      <select id="filterSortBy" class="filter-select" aria-label="Sort order" onchange="handleFilterChange()">
+        <option value="vote_count.desc" selected>Most Voted (Recognised Hits)</option>
+        <option value="popularity.desc">Most Popular Now</option>
+        <option value="vote_average.desc">Highest Rated (Bayesian Weighted)</option>
+        <option value="primary_release_date.desc">Newest Releases</option>
+      </select>
+
+      <select id="filterGenre" class="filter-select" aria-label="Genre filter" onchange="handleFilterChange()">
+        <option value="">All Genres</option>
+        <option value="28">Action</option>
+        <option value="12">Adventure</option>
+        <option value="16">Animation</option>
+        <option value="35">Comedy</option>
+        <option value="80">Crime</option>
+        <option value="99">Documentary</option>
+        <option value="18">Drama</option>
+        <option value="14">Fantasy</option>
+        <option value="27">Horror</option>
+        <option value="9648">Mystery</option>
+        <option value="10749">Romance</option>
+        <option value="878">Sci-Fi</option>
+        <option value="53">Thriller</option>
+      </select>
+
+      <select id="filterYear" class="filter-select" aria-label="Release year filter" onchange="handleFilterChange()">
+        <option value="">All Years</option>
+      </select>
+
+      <select id="filterMinVotes" class="filter-select" aria-label="Minimum vote count" onchange="handleFilterChange()" title="Minimum Vote Count">
+        <option value="1000" selected>1,000+ Votes</option>
+        <option value="3000">3,000+ Votes</option>
+        <option value="500">500+ Votes</option>
+        <option value="50">50+ Votes</option>
+        <option value="0">0+ Votes (All Niche Titles)</option>
+      </select>
+
+      <select id="filterMinRating" class="filter-select" aria-label="Minimum rating" onchange="handleFilterChange()" title="Minimum Rating">
+        <option value="">Any Rating</option>
+        <option value="6.5">6.5+ Score</option>
+        <option value="7.2">7.2+ Score</option>
+        <option value="7.8">7.8+ Score</option>
+      </select>
+
+      <select id="filterMaxRuntime" class="filter-select" aria-label="Maximum runtime" onchange="handleFilterChange()" title="Maximum Runtime">
+        <option value="">Any Runtime</option>
+        <option value="100">Under 100 mins</option>
+        <option value="120">Under 2 hours</option>
+        <option value="150">Under 2.5 hours</option>
+      </select>
+
+      <select id="filterLanguage" class="filter-select" aria-label="Original language" onchange="handleFilterChange()" title="Original Language">
+        <option value="">All Languages</option>
+        <option value="en">English</option>
+        <option value="ko">Korean</option>
+        <option value="ja">Japanese</option>
+        <option value="es">Spanish</option>
+        <option value="fr">French</option>
+      </select>
+
+      <!-- WATCHLIST TICKBOXES -->
+      <div class="tickbox-bar" title="Filter by Watchlist Status">
+        <span class="tickbox-bar-label">Watchlist:</span>
+        <label class="tickbox-pill">
+          <input type="checkbox" id="wlTickIn" checked onchange="handleFilterChange()" />
+          <span>In Watchlist</span>
+        </label>
+        <label class="tickbox-pill">
+          <input type="checkbox" id="wlTickOut" checked onchange="handleFilterChange()" />
+          <span>Not in Watchlist</span>
+        </label>
+      </div>
+
+      <button class="btn btn-secondary btn-sm" onclick="resetSearchAndFilters()">Reset</button>
+    </section>
+
+    <!-- INFINITE SCROLL CATALOG MOUNT -->
+    <main class="main-container">
+      <div class="section-header">
+        <h2 id="catalogHeading" class="section-title">Browse Local Warehouse Catalog</h2>
+        <span id="sqlTelemetryBadge" class="sql-telemetry-pill">Local PostgreSQL Ready</span>
+      </div>
+
+      <div id="catalogGrid" class="media-grid"></div>
+      <div id="catalogStatusBox" class="hidden" style="margin-top: 1.25rem;"></div>
+
+      <!-- Infinite Scroll Loader & Manual Fallback Trigger -->
+      <div id="loadingMoreIndicator" class="hidden" style="text-align: center; padding: 2.2rem; color: var(--text-muted); font-size: 0.9rem; font-weight: 600; display: flex; align-items: center; justify-content: center; gap: 0.75rem;">
+        <div class="spinner"></div>
+        <span>Loading next 100 titles from local warehouse...</span>
+      </div>
+
+      <div id="loadMoreManualWrap" class="hidden" style="text-align: center; padding: 2rem 0;">
+        <button type="button" class="btn btn-secondary" onclick="loadNextPage()">Load Next 100 Titles</button>
+      </div>
+
+      <div id="scrollSentinel" style="height: 24px; width: 100%;"></div>
+    </main>
+  </div>
+
+  <!-- Load Shared Discovery Helpers & Unified Modal Component -->
+  <script src="/util.js"></script>
+  <script src="/voice-search.js"></script>
+  <script src="/discovery-engine.js"></script>
+  <script src="/modal.js"></script>
+  <script src="/web-v2.js" defer></script>
+
+  <script>
+    let currentUser = null;
+    window.userWatchlist = [];
+    window.watchProgressList = [];
+    window.qbitMap = new Map();
+    let searchTimeout = null;
+
+    // 100-Item Chunk Infinite Scroll State
+    const CHUNK_SIZE = 100;
+    const MAX_CONSECUTIVE_EMPTY_BATCHES = 3;
+    let currentPage = 1;
+    let isFetchingPage = false;
+    let hasMorePages = true;
+    let currentSearchMode = 'discover';
+    let currentSearchQuery = '';
+    let currentPersonId = null;
+    let renderedIdsSet = new Set();
+    let activeSearchSeq = 0;
+    let activeSearchAbort = null;
+    let consecutiveEmptyBatches = 0;
+    let sawServerItemsThisQuery = false;
+
+    const DISCOVER_ONLY_FILTER_IDS = [
+      'filterSortBy',
+      'filterGenre',
+      'filterYear',
+      'filterMinVotes',
+      'filterMinRating',
+      'filterMaxRuntime',
+      'filterLanguage'
+    ];
+
+    function syncFilterControlsState() {
+      const type = document.getElementById('filterMediaType')?.value || 'movie';
+      const isRecommended = type === 'recommended';
+      for (const id of DISCOVER_ONLY_FILTER_IDS) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        el.disabled = isRecommended;
+        if (isRecommended) {
+          el.dataset.origTitle = el.dataset.origTitle ?? (el.getAttribute('title') || '');
+          el.title = 'Not applicable to Recommended For You';
+        } else if (el.dataset.origTitle !== undefined) {
+          if (el.dataset.origTitle) el.title = el.dataset.origTitle;
+          else el.removeAttribute('title');
+        }
+      }
+    }
+
+    function clearCatalogStatus() {
+      const box = document.getElementById('catalogStatusBox');
+      if (!box) return;
+      box.innerHTML = '';
+      box.classList.add('hidden');
+    }
+
+    function renderCatalogStatus({ kind = 'empty', title = '', message = '', retryFn = null, showReset = false }) {
+      const box = document.getElementById('catalogStatusBox');
+      if (!box) return;
+      box.classList.remove('hidden');
+      box.innerHTML = `
+        <div class="mh-state-panel ${kind === 'error' ? 'is-error' : ''}" role="${kind === 'error' ? 'alert' : 'status'}">
+          <h3>${escapeHtml(title)}</h3>
+          <p>${escapeHtml(message)}</p>
+          <div class="mh-state-actions"></div>
+        </div>
+      `;
+      const actions = box.querySelector('.mh-state-actions');
+      if (typeof retryFn === 'function') {
+        const retryBtn = document.createElement('button');
+        retryBtn.type = 'button';
+        retryBtn.className = 'btn btn-primary btn-sm';
+        retryBtn.textContent = 'Retry';
+        retryBtn.addEventListener('click', retryFn);
+        actions.appendChild(retryBtn);
+      }
+      if (showReset) {
+        const resetBtn = document.createElement('button');
+        resetBtn.type = 'button';
+        resetBtn.className = 'btn btn-secondary btn-sm';
+        resetBtn.textContent = 'Reset Filters';
+        resetBtn.addEventListener('click', resetSearchAndFilters);
+        actions.appendChild(resetBtn);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+
+      populateYearFilter();
+      syncNavbarTickboxesFromState();
+      setupInfiniteScrollEngine();
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && typeof window.mhDismissTopOverlay === 'function') {
+          window.mhDismissTopOverlay();
+        }
+      });
+      await initSearchPage();
+    });
+
+    function syncNavbarTickboxesFromState() {
+      const st = window.getReleaseStatusFilterState();
+      const relEl = document.getElementById('navTickReleased');
+      const cinEl = document.getElementById('navTickCinemas');
+      const upcEl = document.getElementById('navTickUpcoming');
+      if (relEl) relEl.checked = Boolean(st.released);
+      if (cinEl) cinEl.checked = Boolean(st.in_cinemas);
+      if (upcEl) upcEl.checked = Boolean(st.upcoming);
+    }
+
+    async function handleNavTickboxChange() {
+      const relEl = document.getElementById('navTickReleased');
+      const cinEl = document.getElementById('navTickCinemas');
+      const upcEl = document.getElementById('navTickUpcoming');
+
+      const nextState = {
+        released: relEl ? relEl.checked : true,
+        in_cinemas: cinEl ? cinEl.checked : true,
+        upcoming: upcEl ? upcEl.checked : true
+      };
+      window.setReleaseStatusFilterState(nextState);
+
+      if (!nextState.released && (nextState.in_cinemas || nextState.upcoming)) {
+        const votesSel = document.getElementById('filterMinVotes');
+        if (votesSel && parseInt(votesSel.value, 10) >= 1000) votesSel.value = '0';
+      }
+
+      if (currentSearchMode === 'search') {
+        await executeSmartSearch(currentSearchQuery, currentPersonId, false, false);
+      } else {
+        await loadDiscoveryCatalog(true, false);
+      }
+    }
+
+    function populateYearFilter() {
+      const select = document.getElementById('filterYear');
+      const currentYear = new Date().getFullYear() + 1;
+      for (let y = currentYear; y >= 1950; y--) {
+        const opt = document.createElement('option');
+        opt.value = String(y);
+        opt.textContent = String(y);
+        select.appendChild(opt);
+      }
+    }
+
+    // --- HIGH-SPEED 100-ITEM CHUNK INFINITE SCROLL ENGINE ---
+    function setupInfiniteScrollEngine() {
+      const sentinel = document.getElementById('scrollSentinel');
+      const observer = new IntersectionObserver((entries) => {
+        if (entries[0].isIntersecting && !isFetchingPage && hasMorePages && consecutiveEmptyBatches < MAX_CONSECUTIVE_EMPTY_BATCHES) {
+          loadNextPage();
+        }
+      }, { rootMargin: '1100px' });
+      observer.observe(sentinel);
+
+      window.addEventListener('scroll', () => {
+        if (isFetchingPage || !hasMorePages || consecutiveEmptyBatches >= MAX_CONSECUTIVE_EMPTY_BATCHES) return;
+        const distanceToBottom = document.documentElement.scrollHeight - (window.innerHeight + window.scrollY);
+        if (distanceToBottom < 1200) {
+          loadNextPage();
+        }
+      }, { passive: true });
+    }
+
+    async function loadNextPage() {
+      if (isFetchingPage || !hasMorePages) return;
+      currentPage++;
+
+      if (currentSearchMode === 'search') {
+        await executeSmartSearch(currentSearchQuery, currentPersonId, false, true);
+      } else {
+        await loadDiscoveryCatalog(false, true);
+      }
+    }
+
+    function scheduleScrollCheck() {
+      const wrap = document.getElementById('loadMoreManualWrap');
+      if (wrap) wrap.classList.toggle('hidden', !hasMorePages);
+
+      if (!hasMorePages || isFetchingPage) return;
+      if (consecutiveEmptyBatches >= MAX_CONSECUTIVE_EMPTY_BATCHES) return;
+      const sentinel = document.getElementById('scrollSentinel');
+      const rect = sentinel.getBoundingClientRect();
+      const distanceToBottom = document.documentElement.scrollHeight - (window.innerHeight + window.scrollY);
+
+      if (rect.top < window.innerHeight + 600 || distanceToBottom < 900) {
+        setTimeout(() => {
+          if (!isFetchingPage && hasMorePages && consecutiveEmptyBatches < MAX_CONSECUTIVE_EMPTY_BATCHES) loadNextPage();
+        }, 80);
+      }
+    }
+
+    const apiFetch = window.apiFetch;
+
+    async function initSearchPage() {
+      try {
+        const res = await apiFetch('/api/auth/me');
+        currentUser = res.user;
+        document.getElementById('navUsername').textContent = currentUser.username;
+        document.getElementById('navAdminBtn').classList.toggle('hidden', !currentUser.isAdmin);
+
+        const [wl, prog, qbit] = await Promise.all([
+          apiFetch('/api/watchlist').catch(() => []),
+          apiFetch('/api/progress').catch(() => []),
+          apiFetch('/api/qbit/status').catch(() => [])
+        ]);
+        window.userWatchlist = wl;
+        window.watchProgressList = prog;
+        for (const t of qbit) window.qbitMap.set(t.hash, t);
+
+        await applyUrlParams();
+      } catch (_) {
+        window.location.href = '/';
+      }
+    }
+
+    function getRecentSearches() {
+      try {
+        return JSON.parse(localStorage.getItem('mh_recent_searches') || '[]');
+      } catch (_) { return []; }
+    }
+
+    function saveRecentSearch(q) {
+      if (!q || q.length < 2) return;
+      const list = getRecentSearches().filter(item => item.toLowerCase() !== q.toLowerCase());
+      list.unshift(q);
+      localStorage.setItem('mh_recent_searches', JSON.stringify(list.slice(0, 8)));
+    }
+
+    function showRecentSearchesDropdown() {
+      const list = getRecentSearches();
+      const menu = document.getElementById('recentSearchesMenu');
+      if (!list.length) {
+        menu.classList.add('hidden');
+        return;
+      }
+      menu.innerHTML = '';
+      const heading = document.createElement('div');
+      heading.style.cssText = 'font-size: 0.72rem; color: var(--text-muted); padding: 0.25rem 0.6rem; text-transform: uppercase; font-weight: 700;';
+      heading.textContent = 'Recent Searches';
+      menu.appendChild(heading);
+
+      for (const q of list) {
+        const item = document.createElement('div');
+        item.className = 'recent-item';
+        item.dataset.recentQuery = q;
+        const span = document.createElement('span');
+        span.textContent = q;
+        item.appendChild(span);
+        item.addEventListener('mousedown', (ev) => {
+          ev.preventDefault();
+          selectRecentSearch(q);
+        });
+        menu.appendChild(item);
+      }
+      menu.classList.remove('hidden');
+    }
+
+    function selectRecentSearch(q) {
+      document.getElementById('searchInput').value = q;
+      document.getElementById('recentSearchesMenu').classList.add('hidden');
+      executeSmartSearch(q, null, true, false);
+    }
+
+    function handleSearchEnterKey(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        clearTimeout(searchTimeout);
+        const q = e.target.value.trim();
+        if (!q) {
+          document.getElementById('filterMediaType').value = 'recommended';
+          syncFilterControlsState();
+          loadDiscoveryCatalog(true, false);
+        } else {
+          saveRecentSearch(q);
+          executeSmartSearch(q, null, true, false);
+        }
+      }
+    }
+
+    function handleSearchDebounce(query) {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(() => {
+        if (query.trim().length >= 2) {
+          saveRecentSearch(query.trim());
+          executeSmartSearch(query.trim(), null, true, false);
+        } else if (query.trim().length === 0) {
+          loadDiscoveryCatalog(true, false);
+        }
+      }, 240);
+    }
+
+    function handleFilterChange() {
+      syncFilterControlsState();
+      const q = document.getElementById('searchInput').value.trim();
+      if (q.length >= 2) {
+        executeSmartSearch(q, currentPersonId, false, false);
+      } else {
+        currentSearchMode = 'discover';
+        loadDiscoveryCatalog(true, false);
+      }
+    }
+
+    function resetSearchAndFilters() {
+      document.getElementById('searchInput').value = '';
+      document.getElementById('filterMediaType').value = 'movie';
+      document.getElementById('filterSortBy').value = 'vote_count.desc';
+      document.getElementById('filterGenre').value = '';
+      document.getElementById('filterYear').value = '';
+      document.getElementById('filterMinRating').value = '';
+      document.getElementById('filterMinVotes').value = '1000';
+      document.getElementById('filterMaxRuntime').value = '';
+      document.getElementById('filterLanguage').value = '';
+      document.getElementById('wlTickIn').checked = true;
+      document.getElementById('wlTickOut').checked = true;
+      syncFilterControlsState();
+
+      window.setReleaseStatusFilterState({ released: true, in_cinemas: true, upcoming: true });
+      syncNavbarTickboxesFromState();
+
+      loadDiscoveryCatalog(true, false);
+    }
+
+    function applyLocalFilters(items) {
+      const showInWl = document.getElementById('wlTickIn')?.checked ?? true;
+      const showOutWl = document.getElementById('wlTickOut')?.checked ?? true;
+
+      return items.filter(item => {
+        const mType = String(item.media_type || (item.first_air_date ? 'tv' : 'movie')).toLowerCase();
+        const inList = (window.userWatchlist || []).some(
+          w => Number(w.tmdb_id) === Number(item.id) && String(w.media_type || '').toLowerCase() === mType
+        );
+        if (inList && !showInWl) return false;
+        if (!inList && !showOutWl) return false;
+
+        const st = window.getMediaReleaseStatus(item);
+        return window.passesDiscoveryStatusFilter(st);
+      });
+    }
+
+    async function applyUrlParams() {
+      const params = new URLSearchParams(window.location.search);
+      const q = params.get('q') || '';
+      const personId = params.get('personId') || '';
+      const personName = params.get('name') || '';
+      const feed = params.get('feed') || '';
+      const statusParam = params.get('status') || '';
+      const type = params.get('type') || (feed === 'recommended' ? 'recommended' : 'movie');
+
+      if (statusParam === 'in_cinemas') {
+        window.setReleaseStatusFilterState({ released: false, in_cinemas: true, upcoming: false });
+        syncNavbarTickboxesFromState();
+        document.getElementById('filterMinVotes').value = '0';
+      } else if (statusParam === 'upcoming') {
+        window.setReleaseStatusFilterState({ released: false, in_cinemas: false, upcoming: true });
+        syncNavbarTickboxesFromState();
+        document.getElementById('filterMinVotes').value = '0';
+      }
+
+      if (personId) {
+        document.getElementById('searchInput').value = personName;
+        syncFilterControlsState();
+        await executeSmartSearch(personName, personId, false, false);
+        return;
+      }
+
+      const inputEl = document.getElementById('searchInput');
+      // Don't clobber text the user already typed while initSearchPage() was booting.
+      const userTyped = inputEl && inputEl.value.trim();
+      const effectiveQ = userTyped || q;
+      if (inputEl && !userTyped) inputEl.value = q;
+      document.getElementById('filterMediaType').value = type;
+      syncFilterControlsState();
+
+      if (effectiveQ.trim().length >= 2) {
+        if (currentSearchMode === 'search' && currentSearchQuery === effectiveQ.trim()) return;
+        await executeSmartSearch(effectiveQ.trim(), null, false, false);
+      } else {
+        await loadDiscoveryCatalog(false, false);
+      }
+    }
+
+    function syncStateToUrl(personId = null, personName = '') {
+      const params = new URLSearchParams();
+      const q = document.getElementById('searchInput').value.trim();
+      const type = document.getElementById('filterMediaType').value;
+
+      if (personId) {
+        params.set('personId', String(personId));
+        if (personName) params.set('name', personName);
+      } else if (q) {
+        params.set('q', q);
+      } else if (type === 'recommended') {
+        params.set('feed', 'recommended');
+      } else if (type !== 'movie') {
+        params.set('type', type);
+      }
+
+      const qs = params.toString();
+      window.history.replaceState({}, '', qs ? `/search.html?${qs}` : '/search.html');
+    }
+
+    // --- SMART SEARCH PAGINATED ENGINE (100-ITEM LOCAL WAREHOUSE CHUNKS) ---
+    async function executeSmartSearch(query, personId = null, updateUrl = true, isAppend = false) {
+      if (isAppend && (isFetchingPage || !hasMorePages)) return;
+
+      let seq;
+      if (!isAppend) {
+        if (activeSearchAbort) activeSearchAbort.abort();
+        activeSearchAbort = new AbortController();
+        seq = ++activeSearchSeq;
+        currentPage = 1;
+        hasMorePages = true;
+        isFetchingPage = false;
+        consecutiveEmptyBatches = 0;
+        sawServerItemsThisQuery = false;
+        currentSearchMode = 'search';
+        currentSearchQuery = query;
+        currentPersonId = personId;
+        renderedIdsSet.clear();
+        clearCatalogStatus();
+        if (updateUrl) syncStateToUrl(personId, query);
+        document.getElementById('catalogGrid').innerHTML = '';
+      } else {
+        seq = activeSearchSeq;
+        if (!activeSearchAbort) activeSearchAbort = new AbortController();
+      }
+
+      const signal = activeSearchAbort.signal;
+      isFetchingPage = true;
+      document.getElementById('loadingMoreIndicator').classList.remove('hidden');
+
+      try {
+        let items = [];
+        if (personId && !isAppend) {
+          const data = await apiFetch(`/api/search/smart?personId=${personId}&limit=${CHUNK_SIZE}`, { signal });
+          if (seq !== activeSearchSeq) return;
+          items = data.results || [];
+          hasMorePages = false;
+          document.getElementById('catalogHeading').textContent = `Filmography & Credits — ${data.matchedPerson?.name || 'Actor/Director'}`;
+          document.getElementById('sqlTelemetryBadge').textContent = `${items.length} credits loaded`;
+        } else if (personId && isAppend) {
+          hasMorePages = false;
+        } else {
+          const smartData = await apiFetch(`/api/search/smart?query=${encodeURIComponent(query)}&page=${currentPage}&limit=${CHUNK_SIZE}`, { signal });
+          if (seq !== activeSearchSeq) return;
+          items = smartData.results || [];
+          if (!smartData.hasMore || items.length < CHUNK_SIZE) {
+            hasMorePages = false;
+          }
+          if (currentPage === 1) {
+            if (smartData.matchedPerson) {
+              document.getElementById('catalogHeading').textContent = `Filmography & Search — ${smartData.matchedPerson.name}`;
+            } else {
+              document.getElementById('catalogHeading').textContent = `Search Results for "${query}"`;
+            }
+          }
+          document.getElementById('sqlTelemetryBadge').textContent =
+            `${renderedIdsSet.size + items.length} results • ${smartData.timeMs ?? 4}ms Warehouse Query`;
+        }
+
+        if (items.length > 0) sawServerItemsThisQuery = true;
+
+        items = items
+          .filter(i => i.media_type === 'movie' || i.media_type === 'tv' || i.title || i.name)
+          .map(r => ({
+            ...r,
+            media_type: r.media_type || (r.first_air_date ? 'tv' : 'movie'),
+            weightedRating: r.weightedRating || window.calculateBayesianRating(r, 300, 6.8)
+          }));
+
+        const filtered = applyLocalFilters(items);
+        if (filtered.length === 0 && items.length > 0) {
+          consecutiveEmptyBatches++;
+        } else {
+          consecutiveEmptyBatches = 0;
+        }
+
+        renderCatalogGrid(filtered, isAppend);
+        evaluateCatalogEmptyState();
+      } catch (err) {
+        if ((err && err.name === 'AbortError') || seq !== activeSearchSeq) return;
+        hasMorePages = false;
+        document.getElementById('sqlTelemetryBadge').textContent = 'Search unavailable';
+        renderCatalogStatus({
+          kind: 'error',
+          title: 'Search request failed',
+          message: err.message || 'Could not reach the catalog search service.',
+          retryFn: () => executeSmartSearch(query, personId, false, false),
+          showReset: true
+        });
+      } finally {
+        if (seq === activeSearchSeq) {
+          isFetchingPage = false;
+          document.getElementById('loadingMoreIndicator').classList.add('hidden');
+          scheduleScrollCheck();
+        }
+      }
+    }
+    window.executeSmartSearch = executeSmartSearch;
+
+    // --- LOCAL POSTGRESQL WAREHOUSE CATALOG ENGINE (100-ITEM CHUNKS, SUB-10MS) ---
+    async function loadDiscoveryCatalog(updateUrl = true, isAppend = false) {
+      if (isAppend && (isFetchingPage || !hasMorePages)) return;
+
+      let seq;
+      if (!isAppend) {
+        if (activeSearchAbort) activeSearchAbort.abort();
+        activeSearchAbort = new AbortController();
+        seq = ++activeSearchSeq;
+        currentPage = 1;
+        hasMorePages = true;
+        isFetchingPage = false;
+        consecutiveEmptyBatches = 0;
+        sawServerItemsThisQuery = false;
+        currentSearchMode = 'discover';
+        renderedIdsSet.clear();
+        clearCatalogStatus();
+        if (updateUrl) syncStateToUrl();
+        document.getElementById('catalogGrid').innerHTML = '';
+      } else {
+        seq = activeSearchSeq;
+        if (!activeSearchAbort) activeSearchAbort = new AbortController();
+      }
+
+      const signal = activeSearchAbort.signal;
+      isFetchingPage = true;
+      document.getElementById('loadingMoreIndicator').classList.remove('hidden');
+
+      const type = document.getElementById('filterMediaType').value;
+      const sortBy = document.getElementById('filterSortBy').value;
+      const genre = document.getElementById('filterGenre').value;
+      const year = document.getElementById('filterYear').value;
+      const minRating = document.getElementById('filterMinRating').value;
+      const minVotes = parseInt(document.getElementById('filterMinVotes').value || '0', 10);
+      const maxRuntime = document.getElementById('filterMaxRuntime').value;
+      const lang = document.getElementById('filterLanguage').value;
+      const showInWl = document.getElementById('wlTickIn')?.checked ?? true;
+      const showOutWl = document.getElementById('wlTickOut')?.checked ?? true;
+      const statusChecks = window.getReleaseStatusFilterState();
+
+      try {
+        if (type === 'recommended') {
+          if (currentPage > 1) { hasMorePages = false; return; }
+          document.getElementById('catalogHeading').textContent = 'Recommended For You';
+          const recData = await apiFetch('/api/discovery/for-you', { signal });
+          if (seq !== activeSearchSeq) return;
+          const recItems = recData.results || [];
+          if (recItems.length > 0) sawServerItemsThisQuery = true;
+          renderCatalogGrid(applyLocalFilters(recItems), isAppend);
+          document.getElementById('sqlTelemetryBadge').textContent = `${renderedIdsSet.size} recommendations`;
+          hasMorePages = false;
+          evaluateCatalogEmptyState();
+          return;
+        }
+
+        const targetType = type === 'trending' ? 'trending' : type;
+        document.getElementById('catalogHeading').textContent =
+          targetType === 'tv' ? 'Television Warehouse Catalog' : (targetType === 'trending' ? 'Trending Warehouse Feed' : 'Film Warehouse Catalog');
+
+        const todayStr = new Date().toISOString().slice(0, 10);
+        const fortyFiveDaysAgo = new Date(Date.now() - 45 * 86400 * 1000).toISOString().slice(0, 10);
+        const tomorrowStr = new Date(Date.now() + 86400 * 1000).toISOString().slice(0, 10);
+
+        const effectiveVotes = (!statusChecks.released && (statusChecks.in_cinemas || statusChecks.upcoming)) ? 0 : minVotes;
+        let watchlistMode = 'both';
+        if (showInWl && !showOutWl) watchlistMode = 'in';
+        else if (!showInWl && showOutWl) watchlistMode = 'out';
+
+        const sqlParams = new URLSearchParams({
+          type: targetType,
+          sortBy,
+          minVotes: String(effectiveVotes),
+          watchlistMode,
+          page: String(currentPage),
+          limit: String(CHUNK_SIZE)
+        });
+        if (genre) sqlParams.set('genre', genre);
+        if (year) sqlParams.set('year', year);
+        if (minRating) sqlParams.set('minRating', minRating);
+        if (maxRuntime) sqlParams.set('maxRuntime', maxRuntime);
+        if (lang) sqlParams.set('language', lang);
+
+        if (statusChecks.released && !statusChecks.in_cinemas && !statusChecks.upcoming) {
+          sqlParams.set('dateLte', fortyFiveDaysAgo);
+        } else if (statusChecks.released && statusChecks.in_cinemas && !statusChecks.upcoming) {
+          sqlParams.set('dateLte', todayStr);
+        } else if (!statusChecks.released && statusChecks.in_cinemas && !statusChecks.upcoming) {
+          sqlParams.set('dateGte', fortyFiveDaysAgo);
+          sqlParams.set('dateLte', todayStr);
+        } else if (!statusChecks.released && !statusChecks.in_cinemas && statusChecks.upcoming) {
+          sqlParams.set('dateGte', tomorrowStr);
+        } else if (!statusChecks.released && statusChecks.in_cinemas && statusChecks.upcoming) {
+          sqlParams.set('dateGte', fortyFiveDaysAgo);
+        }
+
+        const data = await apiFetch(`/api/catalog/query?${sqlParams.toString()}`, { signal });
+        if (seq !== activeSearchSeq) return;
+        let batchItems = data.results || [];
+        hasMorePages = Boolean(data.hasMore);
+
+        // Seamless hybrid fallback if local warehouse is still running its first-time bulk import
+        if (batchItems.length === 0 && currentPage === 1) {
+          const fallbackType = targetType === 'trending' ? 'movie' : targetType;
+          const fbParams = new URLSearchParams({
+            sort_by: sortBy,
+            'vote_count.gte': String(effectiveVotes),
+            page: '1'
+          });
+          if (genre) fbParams.set('with_genres', genre);
+          if (year) fbParams.set(fallbackType === 'tv' ? 'first_air_date_year' : 'primary_release_year', year);
+          if (minRating) fbParams.set('vote_average.gte', minRating);
+          if (maxRuntime) fbParams.set('with_runtime.lte', maxRuntime);
+          if (lang) fbParams.set('with_original_language', lang);
+
+          const fbData = await apiFetch(`/api/tmdb/discover/${fallbackType}?${fbParams.toString()}`, { signal });
+          if (seq !== activeSearchSeq) return;
+          batchItems = (fbData.results || []).map(r => ({
+            ...r,
+            media_type: fallbackType,
+            weightedRating: window.calculateBayesianRating(r, Math.max(50, effectiveVotes), 6.8)
+          }));
+          hasMorePages = false;
+        }
+
+        if (batchItems.length > 0) sawServerItemsThisQuery = true;
+
+        const filteredBatch = applyLocalFilters(batchItems);
+        if (filteredBatch.length === 0 && batchItems.length > 0) {
+          consecutiveEmptyBatches++;
+        } else {
+          consecutiveEmptyBatches = 0;
+        }
+
+        renderCatalogGrid(filteredBatch, isAppend);
+        evaluateCatalogEmptyState();
+
+        document.getElementById('sqlTelemetryBadge').textContent =
+          `${renderedIdsSet.size.toLocaleString()} loaded • ${data.timeMs ?? 3}ms SQL Query`;
+      } catch (err) {
+        if ((err && err.name === 'AbortError') || seq !== activeSearchSeq) return;
+        hasMorePages = false;
+        document.getElementById('sqlTelemetryBadge').textContent = 'Catalog query failed';
+        renderCatalogStatus({
+          kind: 'error',
+          title: 'Could not load catalog',
+          message: err.message || 'The catalog endpoint returned an error.',
+          retryFn: () => loadDiscoveryCatalog(false, false),
+          showReset: true
+        });
+      } finally {
+        if (seq === activeSearchSeq) {
+          isFetchingPage = false;
+          document.getElementById('loadingMoreIndicator').classList.add('hidden');
+          scheduleScrollCheck();
+        }
+      }
+    }
+
+    function evaluateCatalogEmptyState() {
+      if (renderedIdsSet.size > 0) {
+        if (consecutiveEmptyBatches >= MAX_CONSECUTIVE_EMPTY_BATCHES && hasMorePages) {
+          renderCatalogStatus({
+            kind: 'empty',
+            title: 'Recent batches filtered out',
+            message: 'Adjust your Release Status or Watchlist filters, or click "Load Next 100 Titles" to keep scanning.',
+            showReset: true
+          });
+        } else {
+          clearCatalogStatus();
+        }
+        return;
+      }
+
+      if (consecutiveEmptyBatches >= MAX_CONSECUTIVE_EMPTY_BATCHES && hasMorePages) {
+        renderCatalogStatus({
+          kind: 'empty',
+          title: 'Filtered out — adjust filters',
+          message: 'Multiple pages of results were hidden by your active Release Status or Watchlist tickboxes.',
+          showReset: true
+        });
+        return;
+      }
+
+      if (!hasMorePages) {
+        if (sawServerItemsThisQuery) {
+          renderCatalogStatus({
+            kind: 'empty',
+            title: 'Filtered out — adjust filters',
+            message: 'Matching titles exist, but all of them were hidden by your Release Status or Watchlist filters.',
+            showReset: true
+          });
+        } else {
+          renderCatalogStatus({
+            kind: 'empty',
+            title: 'No results found',
+            message: currentSearchMode === 'search'
+              ? `No titles or people matched "${currentSearchQuery}". Try another spelling or reset filters.`
+              : 'No titles matched this combination of filters. Try widening the year, votes, or rating filter.',
+            showReset: true
+          });
+        }
+      }
+    }
+
+    function renderCatalogGrid(items, isAppend = false) {
+      const grid = document.getElementById('catalogGrid');
+      if (!isAppend) grid.innerHTML = '';
+
+      const frag = document.createDocumentFragment();
+      for (const item of items) {
+        const mediaType = item.media_type || (item.first_air_date ? 'tv' : 'movie');
+        const uniqueKey = `${mediaType}:${item.id}`;
+        if (renderedIdsSet.has(uniqueKey)) continue;
+        renderedIdsSet.add(uniqueKey);
+
+        const title = item.title || item.name || 'Untitled';
+        const rawDate = item.release_date || item.first_air_date || '';
+        const year = rawDate.slice(0, 4);
+        const wr = item.weightedRating
+          ? Number(item.weightedRating).toFixed(1)
+          : (item.vote_average ? window.calculateBayesianRating(item, 500, 6.8).toFixed(1) : '');
+        const votesLabel = item.vote_count >= 1000
+          ? `${(item.vote_count / 1000).toFixed(1)}k votes`
+          : `${item.vote_count || 0} votes`;
+
+        const card = window.createModernPosterCard({
+          tmdbId: item.id,
+          mediaType,
+          title,
+          posterPath: item.poster_path,
+          releaseDate: rawDate,
+          releaseYear: year,
+          ratingText: wr ? `${wr}` : '',
+          votesText: votesLabel,
+          statusObj: window.getMediaReleaseStatus(item),
+          isContinueWatchingRow: false
+        });
+
+        frag.appendChild(card);
+      }
+      grid.appendChild(frag);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.MHVoiceSearch) {
+        window.MHVoiceSearch.attach({
+          inputId: 'searchInput',
+          buttonId: 'voiceSearchBtn',
+          submit: (q) => {
+            if (!q) return;
+            saveRecentSearch(q);
+            executeSmartSearch(q, null, true, false);
+          }
+        });
+      }
+    });
+  </script>
+  <script src="/profile-nav.js" defer></script>
+</body>
+</html>

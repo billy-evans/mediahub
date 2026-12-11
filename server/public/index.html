@@ -1,0 +1,1426 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/shared.css" />
+  <title>MediaHub — Discovery</title>
+  <style>
+    :root {
+      --bg-primary: #07080c;
+      --bg-secondary: #0f1219;
+      --bg-elevated: #171c28;
+      --bg-glass: rgba(15, 18, 25, 0.88);
+      --accent: #e50914;
+      --accent-hover: #ff1420;
+      --local-blue: #3b82f6;
+      --local-blue-hover: #2563eb;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.22);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-primary);
+      background-image: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.07) 0%, transparent 55%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.scroll-locked {
+      overflow: hidden !important;
+      height: 100vh;
+    }
+
+    #appShell {
+      transition: filter 0.22s ease;
+    }
+
+    #appShell.modal-blurred {
+      filter: blur(10px) brightness(0.55);
+      pointer-events: none;
+      user-select: none;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: clamp(0.86rem, 1.8vw, 1rem);
+      color: inherit;
+    }
+
+    .hidden { display: none !important; }
+
+    /* --- AUTHENTICATION GATE --- */
+    .auth-wrapper {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(0.85rem, 4vw, 3rem);
+      background: radial-gradient(circle at 50% 0%, #241018 0%, var(--bg-primary) 65%);
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: clamp(1.35rem, 4vw, 2.5rem);
+      box-shadow: 0 28px 65px rgba(0, 0, 0, 0.82);
+    }
+
+    .brand-logo {
+      font-size: clamp(1.15rem, 2vw, 1.45rem);
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--text-main);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      user-select: none;
+      text-decoration: none;
+      min-height: 34px;
+      min-width: 34px;
+    }
+
+    .brand-logo svg {
+      color: var(--accent);
+      flex-shrink: 0;
+    }
+
+    .auth-tabs {
+      display: flex;
+      gap: 0.4rem;
+      margin: 1.5rem 0;
+      background: var(--bg-primary);
+      padding: 0.3rem;
+      border-radius: 8px;
+      border: 1px solid var(--border-color);
+    }
+
+    .auth-tab {
+      flex: 1;
+      padding: 0.55rem;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      border-radius: 6px;
+      font-weight: 600;
+      transition: all 0.18s;
+    }
+
+    .auth-tab.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .form-group { margin-bottom: 1rem; }
+    .form-group label {
+      display: block;
+      font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+      font-weight: 600;
+    }
+
+    .form-input, .filter-select {
+      padding: 0.52rem 0.8rem;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      color: var(--text-main);
+      outline: none;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .form-input { width: 100%; }
+    .form-input:focus, .filter-select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.18);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.52rem 0.95rem;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: clamp(0.76rem, 0.9vw, 0.84rem);
+      cursor: pointer;
+      transition: background 0.16s, border-color 0.16s, transform 0.1s;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .btn:active { transform: scale(0.98); }
+    .btn-sm { padding: 0.36rem 0.72rem; font-size: clamp(0.74rem, 0.85vw, 0.79rem); border-radius: 6px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-local { background: var(--local-blue); color: #fff; }
+    .btn-local:hover { background: var(--local-blue-hover); }
+    .btn-secondary { background: var(--bg-elevated); border-color: var(--border-color); color: var(--text-main); }
+    .btn-secondary:hover { background: #22293a; border-color: var(--border-hover); }
+    .btn-danger { background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.4); color: #fca5a5; }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+
+    .auth-error {
+      color: #fca5a5;
+      background: rgba(239, 68, 68, 0.14);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      padding: 0.65rem;
+      border-radius: 6px;
+      font-size: 0.84rem;
+      margin-bottom: 1rem;
+    }
+
+    /* --- STUDIO GLASS TOP NAVIGATION BAR --- */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--bg-glass);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-color);
+      /* Keep the bar aligned with the 2560px content column on ultra-wide screens */
+      padding: clamp(0.55rem, 1.2vw, 0.8rem) max(clamp(0.75rem, 3vw, 3rem), calc((100vw - 2560px) / 2));
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: clamp(0.5rem, 1.2vw, 0.85rem);
+    }
+
+    .nav-left, .nav-right {
+      display: flex;
+      align-items: center;
+      gap: clamp(0.4rem, 0.8vw, 0.65rem);
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      position: relative;
+      flex: 1 1 220px;
+      max-width: 460px;
+    }
+
+    .search-box input {
+      width: 100%;
+      padding: 0.52rem 0.95rem 0.52rem 2.25rem;
+      border-radius: 999px;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      color: var(--text-main);
+      outline: none;
+      font-size: clamp(0.78rem, 0.9vw, 0.85rem);
+      transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+    }
+    .search-box input:focus {
+      border-color: var(--accent);
+      background: var(--bg-primary);
+      box-shadow: 0 0 0 2px rgba(229, 9, 20, 0.18);
+    }
+    .search-box > svg {
+      position: absolute;
+      left: 0.8rem;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .search-box input { padding-right: 2.9rem; }
+    .search-box #navVoiceSearchBtn {
+      position: absolute;
+      right: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      color: var(--text-muted);
+    }
+    .search-box #navVoiceSearchBtn:hover { color: #fff; }
+
+    /* --- CATEGORISED HORIZONTAL ROWS & FLUID SCALING --- */
+    .main-container {
+      padding: clamp(1.1rem, 2.5vw, 2.3rem) clamp(0.75rem, 3vw, 3rem);
+      max-width: 2560px;
+      margin: 0 auto;
+    }
+
+    .section-block {
+      margin-bottom: clamp(1.6rem, 2.8vw, 2.6rem);
+      position: relative;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 0.8rem;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .section-title {
+      font-size: clamp(1.02rem, 1.35vw, 1.32rem);
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      color: #fff;
+    }
+
+    .row-view-all {
+      color: var(--text-muted);
+      font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+      text-decoration: none;
+      font-weight: 600;
+      transition: color 0.15s;
+      display: inline-flex;
+      align-items: center;
+      min-height: 32px;
+      padding: 0.1rem 0;
+    }
+    .row-view-all:hover { color: #fff; }
+
+    .row-container {
+      position: relative;
+      display: flex;
+      align-items: center;
+    }
+
+    .horizontal-scroller {
+      display: grid;
+      grid-auto-flow: column;
+      gap: clamp(0.65rem, 1.15vw, 1.15rem);
+      overflow-x: auto;
+      scroll-behavior: smooth;
+      /* The scroller clips on both axes (overflow-x: auto makes overflow-y
+         auto too), so the padding is the only room a hovered card has to grow
+         into. It must exceed the hover lift (-6px) plus half of the 4% scale,
+         or the top of the card — poster edge and badge — gets cut off. The
+         negative margins keep the visual row spacing and left alignment as
+         they were before the extra padding. */
+      padding: 1.6rem 0.75rem;
+      margin: -0.8rem -0.6rem;
+      scrollbar-width: none;
+      width: 100%;
+    }
+    .horizontal-scroller::-webkit-scrollbar { display: none; }
+
+    .horizontal-scroller.cards-small {
+      grid-auto-columns: clamp(118px, 12vw, 165px);
+    }
+    .horizontal-scroller.cards-medium {
+      grid-auto-columns: clamp(136px, 14.5vw, 206px);
+    }
+    .horizontal-scroller.cards-large {
+      grid-auto-columns: clamp(156px, 18vw, 250px);
+    }
+
+    .row-arrow {
+      position: absolute;
+      top: 44%;
+      transform: translateY(-50%);
+      z-index: 15;
+      width: clamp(36px, 6vw, 44px);
+      height: clamp(76px, 12vw, 86px);
+      border-radius: 9px;
+      border: 1px solid var(--border-color);
+      background: rgba(7, 8, 12, 0.92);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.85);
+      transition: background 0.15s, border-color 0.15s, transform 0.15s;
+      backdrop-filter: blur(8px);
+    }
+    .row-arrow:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      transform: translateY(-50%) scale(1.05);
+    }
+    .row-arrow.left { left: -8px; }
+    .row-arrow.right { right: -8px; }
+
+    /* --- MODERN STUDIO POSTER CARDS --- */
+    .media-card {
+      position: relative;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.22s cubic-bezier(0.2, 0.8, 0.2, 1), border-color 0.22s, box-shadow 0.22s;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    .media-card:hover {
+      transform: translateY(-5px);
+      border-color: var(--border-hover);
+      box-shadow: 0 16px 34px rgba(0, 0, 0, 0.72);
+    }
+
+    .poster-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      background: #050609;
+      overflow: hidden;
+    }
+
+    .poster-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      transition: transform 0.35s ease;
+    }
+    .media-card:hover .poster-wrap img {
+      transform: scale(1.04);
+    }
+
+    .card-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(7, 8, 12, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 0.16rem 0.46rem;
+      border-radius: 5px;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      z-index: 3;
+      backdrop-filter: blur(6px);
+    }
+
+    .rank-badge {
+      position: absolute;
+      bottom: 8px;
+      left: 8px;
+      background: linear-gradient(135deg, #e50914 0%, #b91c1c 100%);
+      color: #fff;
+      font-weight: 800;
+      font-size: clamp(0.7rem, 1.2vw, 0.78rem);
+      padding: 0.16rem 0.5rem;
+      border-radius: 5px;
+      z-index: 3;
+      letter-spacing: 0.03em;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+
+    .card-watchlist-btn, .card-remove-btn {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 28px;
+      height: 28px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(7, 8, 12, 0.84);
+      color: #fff;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 4;
+      transition: all 0.15s;
+      backdrop-filter: blur(6px);
+    }
+    .card-watchlist-btn:hover, .card-watchlist-btn.in-list {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .card-remove-btn:hover {
+      background: var(--danger);
+      border-color: var(--danger);
+    }
+
+    .card-info {
+      padding: clamp(0.5rem, 0.8vw, 0.68rem) clamp(0.55rem, 0.9vw, 0.72rem);
+      display: flex;
+      flex-direction: column;
+      gap: 0.22rem;
+      flex: 1;
+    }
+
+    .card-title {
+      font-size: clamp(0.78rem, 0.9vw, 0.86rem);
+      font-weight: 700;
+      /* Two lines instead of one so long film titles are readable. The
+         reserved height keeps every card in a row the same size whether the
+         title needs one line or two, so nothing shifts on hover. */
+      line-height: 1.3;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      min-height: 2.6em;
+      color: var(--text-main);
+    }
+
+    .card-sub {
+      font-size: clamp(0.7rem, 0.8vw, 0.76rem);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.3rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cw-info-action-btn {
+      margin-top: 0.4rem;
+      width: 100%;
+      padding: 0.36rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid var(--border-color);
+      background: var(--bg-elevated);
+      color: var(--text-main);
+      font-size: clamp(0.7rem, 1.2vw, 0.78rem);
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .cw-info-action-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* --- POPOUT INFO PAGE & STREAM MODAL STYLES --- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(4, 5, 8, 0.86);
+      backdrop-filter: blur(14px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(0.5rem, 2vw, 2rem);
+    }
+
+    .modal-panel {
+      width: 100%;
+      max-width: 1140px;
+      max-height: 92vh;
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      position: relative;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.95);
+    }
+
+    .info-hero {
+      position: relative;
+      min-height: clamp(220px, 32vh, 350px);
+      background-size: cover;
+      background-position: center top;
+      display: flex;
+      align-items: flex-end;
+      padding: clamp(1rem, 3vw, 2.2rem);
+      border-bottom: none;
+    }
+
+    .info-hero::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 -3px 0;
+      background: linear-gradient(to top, var(--bg-secondary) 0%, rgba(15, 18, 25, 0.82) 42%, rgba(7, 8, 12, 0.62) 100%);
+    }
+
+    .info-hero-content {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1.25rem;
+      align-items: flex-end;
+      width: 100%;
+    }
+
+    .info-poster-thumb {
+      width: clamp(92px, 14vw, 142px);
+      aspect-ratio: 2 / 3;
+      border-radius: 8px;
+      object-fit: cover;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.85);
+      background: #050609;
+    }
+
+    .external-ratings-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-top: 0.55rem;
+    }
+
+    .rating-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.18rem 0.54rem;
+      border-radius: 5px;
+      font-size: clamp(0.7rem, 1.2vw, 0.78rem);
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+    }
+    .rating-chip.imdb { background: rgba(245, 197, 24, 0.16); border-color: rgba(245, 197, 24, 0.45); color: #fde047; }
+    .rating-chip.meta { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: #6ee7b7; }
+    .rating-chip.anilist { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #93c5fd; }
+
+    .modal-body-content {
+      padding: clamp(1rem, 2.5vw, 2rem);
+    }
+
+    .trailer-embed-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 1.25rem;
+      border: 1px solid var(--border-color);
+    }
+    .trailer-embed-wrap iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin: 0.75rem 0 1.25rem;
+    }
+
+    .cast-pill {
+      padding: 0.28rem 0.65rem;
+      border-radius: 6px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-color);
+      font-size: clamp(0.74rem, 1.5vw, 0.82rem);
+      font-weight: 600;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .cast-pill:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .cast-pill span.role-tag {
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      margin-right: 0.3rem;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    .cast-pill:hover span.role-tag { color: rgba(255, 255, 255, 0.85); }
+
+    .drawer-box {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1rem 1.2rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .stream-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      margin-top: 1rem;
+    }
+
+    .stream-row {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.85rem;
+      transition: border-color 0.15s;
+    }
+    .stream-row:hover { border-color: var(--border-hover); }
+
+    .stream-meta { flex: 1 1 280px; }
+    .stream-title {
+      font-weight: 600;
+      font-size: clamp(0.84rem, 1.6vw, 0.98rem);
+      word-break: break-word;
+      color: var(--text-main);
+      line-height: 1.35;
+    }
+
+    .stream-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.45rem;
+      align-items: center;
+    }
+
+    .prop-tag {
+      padding: 0.15rem 0.48rem;
+      border-radius: 4px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-color);
+      color: var(--text-muted);
+      font-size: clamp(0.7rem, 1.2vw, 0.78rem);
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .prop-tag.quality-4k { background: rgba(229, 9, 20, 0.16); border-color: rgba(229, 9, 20, 0.45); color: #fca5a5; }
+    .prop-tag.quality-hd { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); color: #93c5fd; }
+    .prop-tag.seeds { color: #6ee7b7; border-color: rgba(16, 185, 129, 0.3); }
+
+    .qbit-inline-progress {
+      width: 100%;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 0.48rem;
+    }
+
+    .qbit-progress-fill {
+      height: 100%;
+      background: var(--local-blue);
+      width: 0%;
+      transition: width 0.25s linear;
+    }
+
+    @media (max-width: 768px) {
+      .navbar {
+        padding: 0.55rem 0.7rem;
+        gap: 0.45rem;
+      }
+      .nav-left {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .nav-left .tickbox-bar {
+        order: 4;
+        width: 100%;
+        margin-top: 0.1rem;
+      }
+      .search-box {
+        order: 3;
+        max-width: 100%;
+        flex: 1 1 180px;
+      }
+      .nav-right {
+        order: 2;
+        margin-left: auto;
+      }
+      .btn-sm { min-height: 36px; }
+      .auth-tab { min-height: 42px; }
+    }
+
+    @media (max-width: 480px) {
+      .navbar { padding: 0.5rem 0.6rem; }
+      .brand-logo { font-size: 1.02rem; gap: 0.35rem; }
+      .nav-left, .nav-right { gap: 0.35rem; }
+      .nav-left .btn, .nav-right .btn { padding-left: 0.55rem; padding-right: 0.55rem; }
+      .search-box input { padding-top: 0.6rem; padding-bottom: 0.6rem; }
+      .main-container { padding: 0.9rem 0.6rem 1.4rem; }
+      .section-title { font-size: 1.05rem; }
+      .row-view-all { min-height: 40px; }
+      .card-watchlist-btn, .card-remove-btn { width: 34px; height: 34px; }
+      .modal-body-content { padding: 0.85rem; }
+    }
+
+    @media (max-width: 360px) {
+      /* Keep the bar usable on 240-360px phones / split-screen windows */
+      .brand-logo span { display: none; }
+      .nav-left > .btn, .nav-right > .btn { font-size: 0.72rem; }
+      .auth-card { padding: 1.1rem; }
+      .auth-tabs { margin: 1rem 0; }
+    }
+
+    @media (max-width: 260px) {
+      /* Flip-phone / split-screen width: keep only the essential chrome so
+         the page content is not pushed off a 320px-tall screen. */
+      .navbar { padding: 0.4rem; gap: 0.3rem; }
+      .nav-left, .nav-right { gap: 0.3rem; }
+      .nav-left > button.btn, #navAdminBtn, .nav-left .tickbox-bar { display: none !important; }
+      .nav-right { width: 100%; flex-wrap: nowrap; }
+      #navUsername { flex: 0 0 auto; }
+      .nav-left > .btn, .nav-right > .btn { font-size: 0.7rem; padding-left: 0.4rem; padding-right: 0.4rem; }
+      .search-box { flex-basis: 100%; }
+      .main-container { padding: 0.7rem 0.45rem 1.2rem; }
+      #diceRollModal .modal-panel { padding: 0.85rem !important; }
+      #diceRollModal select { font-size: 0.8rem; }
+    }
+
+    @media (max-height: 430px) and (orientation: landscape) {
+      .auth-wrapper { align-items: flex-start; padding-top: 1rem; padding-bottom: 1rem; }
+      .auth-card { padding: 1rem 1.25rem; }
+      .auth-tabs { margin: 0.75rem 0; }
+    }
+
+    /* --- WHO'S WATCHING GATE (web) --- */
+    #profileGate {
+      position: fixed; inset: 0; z-index: 400; overflow-y: auto;
+      background: radial-gradient(circle at 50% 0%, #241018 0%, var(--bg-primary) 62%);
+      display: flex; align-items: center; justify-content: center;
+      padding: clamp(1rem, 4vw, 3rem);
+    }
+    .pg-inner { width: 100%; max-width: 1000px; text-align: center; }
+    .pg-brand {
+      display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 800;
+      letter-spacing: 1px; font-size: clamp(1.05rem, 2.2vw, 1.35rem); margin-bottom: clamp(1.4rem, 3vw, 2.4rem);
+    }
+    .pg-brand svg { color: var(--accent); }
+    #profileGate h1 { font-size: clamp(1.6rem, 4.4vw, 2.6rem); font-weight: 800; margin-bottom: 1.6rem; }
+    .pg-grid {
+      display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(0.9rem, 2.2vw, 1.6rem);
+      margin: 0 auto 1.8rem; max-width: 900px;
+    }
+    .pg-card {
+      width: clamp(108px, 15vw, 150px); background: transparent; border: 0; color: var(--text-main);
+      display: flex; flex-direction: column; align-items: center; gap: 0.65rem; padding: 0.7rem;
+      border-radius: 12px; cursor: pointer; transition: background 0.15s, transform 0.15s;
+    }
+    .pg-card:hover, .pg-card:focus-visible { background: rgba(255, 255, 255, 0.08); transform: translateY(-2px); outline: none; }
+    .pg-avatar {
+      width: clamp(74px, 10vw, 100px); height: clamp(74px, 10vw, 100px); border-radius: 18px;
+      display: flex; align-items: center; justify-content: center; color: #fff;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+    }
+    .pg-card:hover .pg-avatar, .pg-card:focus-visible .pg-avatar { box-shadow: 0 0 0 3px #fff, 0 12px 26px rgba(0, 0, 0, 0.5); }
+    .pg-name { font-weight: 700; font-size: clamp(0.82rem, 1.7vw, 0.98rem); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pg-account { font-size: clamp(0.66rem, 1.3vw, 0.75rem); color: var(--text-muted); margin-top: -0.35rem; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pg-card.pg-add .pg-avatar { background: rgba(255, 255, 255, 0.06); border: 2px dashed rgba(255, 255, 255, 0.28); }
+    .pg-actions { display: flex; gap: 0.8rem; justify-content: center; flex-wrap: wrap; }
+    .pg-hint { margin-top: 1.1rem; color: var(--text-muted); font-size: clamp(0.72rem, 1.4vw, 0.82rem); }
+  </style>
+</head>
+<body>
+
+  <!-- 1. AUTHENTICATION SCREEN -->
+  <section id="authScreen" class="auth-wrapper hidden">
+    <div class="auth-card">
+      <div class="brand-logo">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span>MEDIAHUB</span>
+      </div>
+      <div class="auth-tabs">
+        <button id="tabLoginBtn" class="auth-tab active" type="button" onclick="switchAuthTab('login')">Sign In</button>
+        <button id="tabRegisterBtn" class="auth-tab" type="button" onclick="switchAuthTab('register')">Invite Signup</button>
+      </div>
+
+      <div id="authErrorBox" class="auth-error hidden"></div>
+
+      <form id="authForm" onsubmit="handleAuthSubmit(event)">
+        <div class="form-group">
+          <label for="authUsername">Username</label>
+          <input type="text" id="authUsername" class="form-input" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label for="authPassword">Password</label>
+          <input type="password" id="authPassword" class="form-input" required autocomplete="current-password" />
+        </div>
+        <div id="inviteCodeGroup" class="form-group hidden">
+          <label for="authInviteCode">Invite Code</label>
+          <input type="text" id="authInviteCode" class="form-input" placeholder="Enter invite code" />
+        </div>
+        <button type="submit" id="authSubmitBtn" class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;">
+          Sign In
+        </button>
+      </form>
+    </div>
+  </section>
+
+  <!-- 1b. WHO'S WATCHING? (profile selection) -->
+  <section id="profileGate" class="hidden" aria-label="Choose a profile">
+    <div class="pg-inner">
+      <div class="pg-brand">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span>MEDIAHUB</span>
+      </div>
+      <h1>Who's watching?</h1>
+      <div id="profileGateGrid" class="pg-grid"></div>
+      <div class="pg-actions">
+        <a href="/account.html" class="btn btn-secondary">Manage profiles &amp; accounts</a>
+      </div>
+      <div class="pg-hint">Each profile keeps its own Continue Watching, My List and recommendations on every device.</div>
+    </div>
+  </section>
+
+  <!-- 2. MAIN DISCOVERY APPLICATION SHELL -->
+  <div id="appShell" class="hidden">    <header class="navbar">
+      <div class="nav-left">
+        <a href="/" class="brand-logo">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          <span>MEDIAHUB</span>
+        </a>
+        <a href="/search.html" class="btn btn-secondary btn-sm">Catalog & Filters</a>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="openDiceRollModal()">Random Picker</button>
+
+        <!-- GLOBAL RELEASE STATUS TICKBOXES IN NAVBAR -->
+        <div class="tickbox-bar" title="Show or Hide Titles by Release Status Across All Discovery Rows">
+          <span class="tickbox-bar-label">Show:</span>
+          <label class="tickbox-pill">
+            <input type="checkbox" id="navTickReleased" checked onchange="handleNavTickboxChange()" />
+            <span>Released</span>
+          </label>
+          <label class="tickbox-pill">
+            <input type="checkbox" id="navTickCinemas" checked onchange="handleNavTickboxChange()" />
+            <span>In Cinemas</span>
+          </label>
+          <label class="tickbox-pill">
+            <input type="checkbox" id="navTickUpcoming" checked onchange="handleNavTickboxChange()" />
+            <span>Unreleased</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+        <input
+          type="search"
+          id="navSearchInput"
+          placeholder="Search local warehouse titles, actors, or directors..."
+          aria-label="Search MediaHub"
+          onkeydown="handleNavbarSearchKey(event)"
+        />
+        <button type="button" id="navVoiceSearchBtn" aria-label="Search by voice" title="Search by voice"></button>
+      </div>
+
+      <div class="nav-right">
+        <!-- Profile switcher button is injected by /profile-nav.js -->
+        <button id="pwaInstallBtn" class="btn btn-primary btn-sm hidden" onclick="triggerPwaInstall()">Install App</button>
+        <a id="navAdminBtn" href="/admin.html" class="btn btn-secondary btn-sm hidden">Admin</a>
+        <a href="/account.html" class="btn btn-secondary btn-sm" id="navUsername">Account</a>
+      </div>
+    </header>
+
+    <!-- DYNAMIC ROWS MOUNT POINT -->
+    <main id="discoveryMount" class="main-container"></main>
+  </div>
+
+  <!-- 3. RANDOM PICKER MODAL -->
+  <div id="diceRollModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Random title picker" onclick="if(event.target===this && window.mhIsTopOverlay('diceRollModal')) closeDiceRollModal()">
+    <div class="modal-panel" style="max-width: 480px; padding: 1.5rem;">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.2rem;">
+        <h2 style="font-size: 1.2rem; font-weight: 700;">Random Title Picker</h2>
+        <button class="btn btn-secondary btn-sm" onclick="closeDiceRollModal()">Close</button>
+      </div>
+      <div class="form-group">
+        <label for="diceType">Format</label>
+        <select id="diceType" class="filter-select" style="width: 100%;">
+          <option value="movie">Film</option>
+          <option value="tv">Television Series</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="diceGenre">Genre</label>
+        <select id="diceGenre" class="filter-select" style="width: 100%;">
+          <option value="">Any Genre</option>
+          <option value="28">Action</option>
+          <option value="878">Sci-Fi</option>
+          <option value="53">Thriller</option>
+          <option value="35">Comedy</option>
+          <option value="27">Horror</option>
+          <option value="80">Crime</option>
+          <option value="16">Animation</option>
+          <option value="18">Drama</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="diceMinVotes">Minimum Vote Threshold</label>
+        <select id="diceMinVotes" class="filter-select" style="width: 100%;">
+          <option value="500">500+ Votes</option>
+          <option value="1500" selected>1,500+ Votes (Major Hits)</option>
+          <option value="5000">5,000+ Votes (All-Time Classics)</option>
+        </select>
+      </div>
+      <button class="btn btn-primary" style="width: 100%; margin-top: 0.5rem;" onclick="executeDiceRollSpin()">Pick Random Title</button>
+    </div>
+  </div>
+
+  <!-- Load Declarative Row Config, Discovery Engine & Unified Modal Component -->
+  <script src="/util.js"></script>
+  <script src="/voice-search.js"></script>
+  <script src="/rows.js"></script>
+  <script src="/discovery-engine.js"></script>
+  <script src="/modal.js"></script>
+  <script src="/web-v2.js" defer></script>
+  <script src="/profile-icons.js"></script>
+
+  <script>
+    let currentUser = null;
+    let userProfiles = [];
+    let userAccounts = [];
+    let authMode = 'login';
+    window.watchProgressList = [];
+    window.userWatchlist = [];
+    window.qbitMap = new Map();
+    let deferredPwaPrompt = null;
+    let pendingOpenTarget = null;
+    let profileGateUnlockScroll = null;
+    let diceReleaseFocus = null;
+    let diceUnlockScroll = null;
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+      }
+
+      syncNavbarTickboxesFromState();
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPwaPrompt = e;
+        document.getElementById('pwaInstallBtn').classList.remove('hidden');
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && typeof window.mhDismissTopOverlay === 'function') {
+          window.mhDismissTopOverlay();
+        }
+      });
+
+      await checkSessionOnBoot();
+    });
+
+    function syncNavbarTickboxesFromState() {
+      const st = window.getReleaseStatusFilterState();
+      const relEl = document.getElementById('navTickReleased');
+      const cinEl = document.getElementById('navTickCinemas');
+      const upcEl = document.getElementById('navTickUpcoming');
+      if (relEl) relEl.checked = Boolean(st.released);
+      if (cinEl) cinEl.checked = Boolean(st.in_cinemas);
+      if (upcEl) upcEl.checked = Boolean(st.upcoming);
+    }
+
+    async function handleNavTickboxChange() {
+      const relEl = document.getElementById('navTickReleased');
+      const cinEl = document.getElementById('navTickCinemas');
+      const upcEl = document.getElementById('navTickUpcoming');
+
+      window.setReleaseStatusFilterState({
+        released: relEl ? relEl.checked : true,
+        in_cinemas: cinEl ? cinEl.checked : true,
+        upcoming: upcEl ? upcEl.checked : true
+      });
+
+      await window.DiscoveryEngine.renderAllRows();
+    }
+
+    function triggerPwaInstall() {
+      if (!deferredPwaPrompt) return;
+      deferredPwaPrompt.prompt();
+      deferredPwaPrompt = null;
+      document.getElementById('pwaInstallBtn').classList.add('hidden');
+    }
+
+    const apiFetch = window.apiFetch;
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById('tabLoginBtn').classList.toggle('active', mode === 'login');
+      document.getElementById('tabRegisterBtn').classList.toggle('active', mode === 'register');
+      document.getElementById('inviteCodeGroup').classList.toggle('hidden', mode === 'login');
+      document.getElementById('authSubmitBtn').textContent = mode === 'login' ? 'Sign In' : 'Create Account';
+      document.getElementById('authErrorBox').classList.add('hidden');
+    }
+
+    async function handleAuthSubmit(e) {
+      e.preventDefault();
+      const errBox = document.getElementById('authErrorBox');
+      errBox.classList.add('hidden');
+
+      const username = document.getElementById('authUsername').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const inviteCode = document.getElementById('authInviteCode').value.trim();
+
+      try {
+        const endpoint = authMode === 'login' ? '/api/auth/login' : '/api/auth/register';
+        await apiFetch(endpoint, {
+          method: 'POST',
+          body: JSON.stringify({ username, password, inviteCode })
+        });
+        await checkSessionOnBoot();
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      }
+    }
+
+    async function checkSessionOnBoot() {
+      try {
+        const res = await apiFetch('/api/auth/me');
+        currentUser = res.user;
+        userProfiles = res.profiles || [];
+        userAccounts = res.accounts || [];
+
+        // Returning from a login-gated link (e.g. a watch party invite): go straight back to it.
+        // Only same-site /watch.html links are accepted so this can't be used as an open redirect.
+        const nextTarget = new URLSearchParams(window.location.search).get('next');
+        if (nextTarget && /^\/watch\.html\?/.test(nextTarget)) {
+          window.location.replace(nextTarget);
+          return;
+        }
+
+        const willShowGate = !new URLSearchParams(window.location.search).has('noprofile');
+        await enterAuthenticatedApp({ deferOpenTarget: willShowGate });
+
+        // Show the profile picker on every fresh visit; ?noprofile=1 skips it
+        // (used by deep links that already know which profile they want).
+        if (willShowGate) showProfileGate();
+      } catch (_) {
+        document.getElementById('authScreen').classList.remove('hidden');
+        document.getElementById('appShell').classList.add('hidden');
+        document.getElementById('profileGate').classList.add('hidden');
+
+        const inviteParam = new URLSearchParams(window.location.search).get('invite');
+        if (inviteParam) {
+          switchAuthTab('register');
+          document.getElementById('authInviteCode').value = inviteParam.trim();
+        }
+      }
+    }
+
+    function openTargetFromParam(openTarget) {
+      if (!openTarget) return;
+      const parts = openTarget.split(':');
+      if (parts.length >= 2) {
+        window.openMediaModal(parts[0], parseInt(parts[1], 10), parseInt(parts[2] || '1', 10), parseInt(parts[3] || '1', 10));
+      }
+    }
+
+    async function enterAuthenticatedApp({ deferOpenTarget = false } = {}) {
+      document.getElementById('authScreen').classList.add('hidden');
+      document.getElementById('appShell').classList.remove('hidden');
+      document.getElementById('navUsername').textContent = currentUser.username;
+      document.getElementById('navAdminBtn').classList.toggle('hidden', !currentUser.isAdmin);
+
+      const [wl, prog, qbit] = await Promise.all([
+        apiFetch('/api/watchlist').catch(() => []),
+        apiFetch('/api/progress').catch(() => []),
+        apiFetch('/api/qbit/status').catch(() => [])
+      ]);
+      window.userWatchlist = wl;
+      window.watchProgressList = prog;
+      for (const t of qbit) window.qbitMap.set(t.hash, t);
+
+      await window.DiscoveryEngine.renderAllRows({ useCachedLocal: true });
+
+      const openTarget = new URLSearchParams(window.location.search).get('open');
+      if (openTarget) {
+        if (deferOpenTarget) {
+          pendingOpenTarget = openTarget;
+        } else {
+          openTargetFromParam(openTarget);
+        }
+      }
+    }
+
+    // --- WHO'S WATCHING (web profile picker) ---
+    function profileIconHtml(key, size) {
+      return typeof window.mhProfileIcon === 'function' ? window.mhProfileIcon(key, size) : '';
+    }
+
+    function showProfileGate() {
+      const gate = document.getElementById('profileGate');
+      if (!gate) return;
+      renderProfileGate();
+      gate.classList.remove('hidden');
+      if (!profileGateUnlockScroll && window.MHUtil && typeof window.MHUtil.lockScroll === 'function') {
+        profileGateUnlockScroll = window.MHUtil.lockScroll();
+      }
+      const first = gate.querySelector('.pg-card');
+      if (first) setTimeout(() => first.focus({ preventScroll: true }), 30);
+    }
+
+    function hideProfileGate() {
+      const gate = document.getElementById('profileGate');
+      if (gate) gate.classList.add('hidden');
+      if (typeof profileGateUnlockScroll === 'function') {
+        profileGateUnlockScroll();
+        profileGateUnlockScroll = null;
+      }
+      if (pendingOpenTarget) {
+        const target = pendingOpenTarget;
+        pendingOpenTarget = null;
+        openTargetFromParam(target);
+      }
+    }
+
+    function renderProfileGate() {
+      const grid = document.getElementById('profileGateGrid');
+      if (!grid) return;
+      grid.innerHTML = '';
+
+      const accountName = (p) => {
+        if (userAccounts.length < 2) return '';
+        const a = userAccounts.find((x) => Number(x.id) === Number(p.account_id));
+        return a ? a.username : (p.account_username || '');
+      };
+
+      for (const p of userProfiles) {
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = 'pg-card';
+        const active = Number(p.id) === Number(currentUser.activeProfileId);
+        card.innerHTML = `
+          <span class="pg-avatar" style="background:${escapeAttr(p.avatar_color || '#e50914')}">${profileIconHtml(p.avatar_icon, 46)}</span>
+          <span class="pg-name">${escapeHtml(p.profile_name)}${active ? ' ✓' : ''}</span>
+          ${accountName(p) ? `<span class="pg-account">${escapeHtml(accountName(p))}</span>` : ''}
+        `;
+        card.addEventListener('click', () => chooseGateProfile(p.id));
+        grid.appendChild(card);
+      }
+
+      const add = document.createElement('button');
+      add.type = 'button';
+      add.className = 'pg-card pg-add';
+      add.innerHTML = `
+        <span class="pg-avatar">
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </span>
+        <span class="pg-name">Add profile</span>
+      `;
+      add.addEventListener('click', () => { window.location.href = '/account.html#profiles'; });
+      grid.appendChild(add);
+    }
+
+    async function chooseGateProfile(profileId) {
+      try {
+        if (Number(profileId) !== Number(currentUser.activeProfileId)) {
+          await apiFetch('/api/profiles/switch', {
+            method: 'POST',
+            body: JSON.stringify({ profileId: parseInt(profileId, 10) })
+          });
+          currentUser.activeProfileId = parseInt(profileId, 10);
+          const me = await apiFetch('/api/auth/me');
+          currentUser = me.user;
+          userProfiles = me.profiles || userProfiles;
+          userAccounts = me.accounts || userAccounts;
+          document.getElementById('navUsername').textContent = currentUser.username;
+          document.getElementById('navAdminBtn').classList.toggle('hidden', !currentUser.isAdmin);
+          if (typeof window.MHProfileNavSync === 'function') window.MHProfileNavSync(me);
+          window.dispatchEvent(new CustomEvent('profile-switched', { detail: me }));
+          window.userWatchlist = await apiFetch('/api/watchlist').catch(() => []);
+          window.watchProgressList = await apiFetch('/api/progress').catch(() => []);
+          await window.DiscoveryEngine.renderAllRows({ useCachedLocal: true });
+        }
+        hideProfileGate();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+    function escapeAttr(s) { return escapeHtml(s); }
+
+    function handleNavbarSearchKey(e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const q = e.target.value.trim();
+        if (q) {
+          window.location.href = `/search.html?q=${encodeURIComponent(q)}`;
+        } else {
+          window.location.href = `/search.html?feed=recommended`;
+        }
+      }
+    }
+
+    // --- NATIVE RAILS RENDERERS (Linked directly to Unified Card Builder) ---
+    window.renderContinueWatchingIntoScroller = async function(sectionEl, scrollerEl, opts = {}) {
+      if (!opts.useCachedLocal) {
+        window.watchProgressList = await apiFetch('/api/progress').catch(() => []);
+      }
+      scrollerEl.innerHTML = '';
+
+      if (!window.watchProgressList.length) {
+        sectionEl.classList.add('hidden');
+        return;
+      }
+      sectionEl.classList.remove('hidden');
+
+      for (const item of window.watchProgressList) {
+        const card = window.createModernPosterCard({
+          tmdbId: item.tmdb_id,
+          mediaType: item.media_type,
+          title: item.title,
+          posterPath: item.poster_path,
+          isContinueWatchingRow: true,
+          progOverride: item
+        });
+        scrollerEl.appendChild(card);
+      }
+    };
+
+    window.renderWatchlistIntoScroller = async function(sectionEl, scrollerEl, opts = {}) {
+      if (!opts.useCachedLocal) {
+        window.userWatchlist = await apiFetch('/api/watchlist').catch(() => []);
+      }
+      scrollerEl.innerHTML = '';
+
+      if (!window.userWatchlist.length) {
+        sectionEl.classList.add('hidden');
+        return;
+      }
+
+      const filteredWatchlist = [];
+      for (const item of window.userWatchlist) {
+        const statusObj = window.getMediaReleaseStatus({
+          mediaType: item.media_type,
+          releaseDate: item.release_date || '',
+          releaseYear: item.release_year || ''
+        });
+        if (window.passesDiscoveryStatusFilter(statusObj)) {
+          filteredWatchlist.push({ item, statusObj });
+        }
+      }
+
+      if (!filteredWatchlist.length) {
+        sectionEl.classList.add('hidden');
+        return;
+      }
+      sectionEl.classList.remove('hidden');
+
+      const totalCount = window.userWatchlist.length;
+      const shownCount = filteredWatchlist.length;
+      sectionEl.querySelector('.section-title').textContent =
+        shownCount === totalCount
+          ? `My Watchlist (${totalCount})`
+          : `My Watchlist (${shownCount} of ${totalCount})`;
+
+      for (const { item, statusObj } of filteredWatchlist) {
+        const card = window.createModernPosterCard({
+          tmdbId: item.tmdb_id,
+          mediaType: item.media_type,
+          title: item.title,
+          posterPath: item.poster_path,
+          releaseDate: item.release_date || '',
+          releaseYear: item.release_year || (item.release_date || '').slice(0, 4),
+          ratingText: '',
+          votesText: item.media_type.toUpperCase(),
+          statusObj,
+          isContinueWatchingRow: false
+        });
+        scrollerEl.appendChild(card);
+      }
+    };
+
+    function openDiceRollModal() {
+      const modal = document.getElementById('diceRollModal');
+      if (!modal) return;
+      const wasHidden = modal.classList.contains('hidden');
+      modal.classList.remove('hidden');
+      if (typeof window.mhRegisterOverlay === 'function') window.mhRegisterOverlay('diceRollModal', () => closeDiceRollModal());
+      if (wasHidden && window.MHUtil && typeof window.MHUtil.lockScroll === 'function') {
+        diceUnlockScroll = window.MHUtil.lockScroll();
+      }
+      if (typeof diceReleaseFocus === 'function') {
+        diceReleaseFocus({ restore: false });
+        diceReleaseFocus = null;
+      }
+      if (window.MHUtil && typeof window.MHUtil.trapFocus === 'function') {
+        diceReleaseFocus = window.MHUtil.trapFocus(modal, {
+          initialFocus: modal.querySelector('#diceType') || modal.querySelector('button'),
+          onEscape: () => {
+            if (!window.mhIsTopOverlay || window.mhIsTopOverlay('diceRollModal')) closeDiceRollModal();
+          }
+        });
+      }
+    }
+    function closeDiceRollModal() {
+      const modal = document.getElementById('diceRollModal');
+      if (modal) modal.classList.add('hidden');
+      if (typeof window.mhUnregisterOverlay === 'function') window.mhUnregisterOverlay('diceRollModal');
+      if (typeof diceReleaseFocus === 'function') {
+        diceReleaseFocus();
+        diceReleaseFocus = null;
+      }
+      if (typeof diceUnlockScroll === 'function') {
+        diceUnlockScroll();
+        diceUnlockScroll = null;
+      }
+    }
+    async function executeDiceRollSpin() {
+      const type = document.getElementById('diceType').value;
+      const genre = document.getElementById('diceGenre').value;
+      const minVotes = document.getElementById('diceMinVotes').value;
+
+      const params = new URLSearchParams({
+        type,
+        sortBy: 'vote_count.desc',
+        minVotes,
+        limit: '100',
+        page: '1'
+      });
+      if (genre) params.set('genre', genre);
+
+      try {
+        const data = await apiFetch(`/api/catalog/query?${params.toString()}`);
+        const pool = data.results || [];
+        if (!pool.length) return alert('No matching titles found — try lowering minimum votes.');
+        const pick = pool[Math.floor(Math.random() * pool.length)];
+        closeDiceRollModal();
+        window.openMediaModal(type, pick.id);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+  </script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.MHVoiceSearch) {
+        window.MHVoiceSearch.attach({
+          inputId: 'navSearchInput',
+          buttonId: 'navVoiceSearchBtn',
+          submit: (q) => {
+            if (q) window.location.href = `/search.html?q=${encodeURIComponent(q)}`;
+          }
+        });
+      }
+    });
+  </script>
+  <script src="/profile-nav.js" defer></script>
+</body>
+</html>

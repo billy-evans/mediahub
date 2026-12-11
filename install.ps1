@@ -1,0 +1,189 @@
+<#
+.SYNOPSIS
+    MediaHub Modular Server Installer for Windows (PowerShell)
+.DESCRIPTION
+    Interactive installer supporting Docker Desktop (recommended) or bare-metal Node.js 22+.
+    Lets you choose bundled PostgreSQL vs existing DB, optional Torrent stack, companion APIs,
+    custom port (with port-in-use check), and guides you through free API key setup.
+#>
+param(
+    [switch]$NoStart
+)
+
+$ErrorActionPreference = "Stop"
+Set-Location $PSScriptRoot
+
+function Read-Default($Prompt, $Default) {
+    $val = Read-Host "$Prompt [$Default]"
+    if ([string]::IsNullOrWhiteSpace($val)) { return $Default }
+    return $val.Trim()
+}
+
+function Read-YesNo($Prompt, $DefaultYes = $true) {
+    $hint = if ($DefaultYes) { "Y/n" } else { "y/N" }
+    $val = (Read-Host "$Prompt ($hint)").Trim().ToLower()
+    if ([string]::IsNullOrWhiteSpace($val)) { return $DefaultYes }
+    return ($val -eq "y" -or $val -eq "yes")
+}
+
+function New-RandomPassword {
+    $bytes = New-Object byte[] 16
+    [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+    return ($bytes | ForEach-Object { $_.ToString("x2") }) -join ""
+}
+
+function Test-PortInUse($PortNumber) {
+    try {
+        $conn = Get-NetTCPConnection -LocalPort $PortNumber -State Listen -ErrorAction SilentlyContinue
+        return $null -ne $conn
+    } catch {
+        return $false
+    }
+}
+
+Write-Host "============================================================" -ForegroundColor Red
+Write-Host "  MediaHub Modular Server Installer (Windows)" -ForegroundColor White
+Write-Host "============================================================" -ForegroundColor Red
+Write-Host ""
+
+$hasDocker = $false
+try {
+    docker compose version | Out-Null
+    $hasDocker = $true
+} catch { }
+
+$hasNode = $false
+try {
+    $nv = (node -v).TrimStart('v').Split('.')[0]
+    if ([int]$nv -ge 22) { $hasNode = $true }
+} catch { }
+
+$mode = if ($hasDocker) { Read-Default "Install mode (docker / bare)" "docker" } elseif ($hasNode) { "bare" } else {
+    Write-Error "Neither Docker Compose nor Node.js 22+ was found. Install Docker Desktop or Node.js 22+ and re-run."
+    exit 1
+}
+
+$useBundledPg = $false
+$useTorrents = $false
+if ($mode -eq "docker") {
+    $useBundledPg = Read-YesNo "Run bundled PostgreSQL container? (Choose 'n' to use an existing PostgreSQL server)" $true
+    $useTorrents = Read-YesNo "Include optional Torrent/Indexer stack (Prowlarr + qBittorrent)?" $false
+}
+
+Write-Host "`n--- Server & Companion Apps ---" -ForegroundColor Cyan
+$port = Read-Default "HTTP Port for MediaHub" "3000"
+if (Test-PortInUse ([int]$port)) {
+    Write-Warning "Port $port appears to already be in use on this machine."
+    $port = Read-Default "Choose a different port (or press Enter to keep $port)" $port
+}
+
+$defaultIp = "127.0.0.1"
+try {
+    $ipObj = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike "127.*" -and $_.IPAddress -notlike "169.254.*" } | Select-Object -First 1
+    if ($ipObj) { $defaultIp = $ipObj.IPAddress }
+} catch { }
+
+$lanIp = Read-Default "LAN IP or hostname (for QR pairing & local links)" $defaultIp
+$adminUser = Read-Default "Master admin username (account you will register first)" "admin"
+$mediaDir = Read-Default "Media storage directory" "./media"
+
+$enableTvApi = if (Read-YesNo "Enable Android TV companion app API?" $true) { "true" } else { "false" }
+$enableMobileApi = if (Read-YesNo "Enable Mobile monitoring app (Watchtower) API?" $true) { "true" } else { "false" }
+
+Write-Host "`n--- PostgreSQL Database ---" -ForegroundColor Cyan
+$pgPort = "5432"
+$pgDb = "hubdb"
+$pgUser = "mediahub"
+if ($useBundledPg) {
+    $pgHost = "postgres"
+    $pgPass = New-RandomPassword
+    Write-Host "Using bundled PostgreSQL container (db=$pgDb, user=$pgUser, password auto-generated)."
+} else {
+    $defaultPgHost = if ($mode -eq "docker") { "host.docker.internal" } else { "127.0.0.1" }
+    $pgHost = Read-Default "Existing PostgreSQL host" $defaultPgHost
+    $pgPort = Read-Default "Existing PostgreSQL port" "5432"
+    $pgDb = Read-Default "PostgreSQL database name" "hubdb"
+    $pgUser = Read-Default "PostgreSQL username" "mediahub"
+    $pgPass = Read-Default "PostgreSQL password" "change-me"
+}
+
+Write-Host "`n--- Free API Keys (You can also add/edit these later in .env) ---" -ForegroundColor Cyan
+Write-Host "  * TMDB (free, recommended for posters & discovery): https://www.themoviedb.org/settings/api"
+Write-Host "  * OMDb (free, optional IMDb/RT ratings):            https://www.omdbapi.com/apikey.aspx"
+Write-Host "  * OpenSubtitles (free, optional subtitle search):   https://www.opensubtitles.com/consumers"
+Write-Host ""
+$tmdbKey = Read-Default "TMDB API Key (leave blank to skip for now)" ""
+$omdbKey = Read-Default "OMDb API Key (optional)" ""
+$openSubKey = Read-Default "OpenSubtitles API Key (optional)" ""
+
+New-Item -ItemType Directory -Force -Path $mediaDir | Out-Null
+
+$envContent = @"
+# Generated by MediaHub install.ps1
+NODE_ENV=production
+HOST=0.0.0.0
+PORT=$port
+LAN_IP=$lanIp
+MASTER_ADMIN_USERNAME=$adminUser
+
+ENABLE_TV_API=$enableTvApi
+ENABLE_MOBILE_API=$enableMobileApi
+
+PG_HOST=$pgHost
+PG_PORT=$pgPort
+PG_DB=$pgDb
+PG_USER=$pgUser
+PG_PASSWORD=$pgPass
+
+TMDB_API_KEY=$tmdbKey
+OMDB_API_KEY=$omdbKey
+OPENSUBTITLES_API_KEY=$openSubKey
+DISCORD_WEBHOOK_URL=
+DISCORD_BOT_TOKEN=
+DISCORD_TARGET_USERNAME=
+DISCORD_TARGET_USER_ID=
+
+PROWLARR_URL=
+PROWLARR_API_KEY=
+QBIT_URL=
+QBIT_USER=
+QBIT_PASS=
+
+MEDIA_DIR=$mediaDir
+STREAM_CACHE_DIR=./data/tmp
+"@
+
+Set-Content -Path ".env" -Value $envContent -Encoding UTF8
+if ($mode -eq "bare") {
+    Set-Content -Path "server\.env" -Value $envContent -Encoding UTF8
+}
+
+Write-Host "`n[OK] Configuration written to .env" -ForegroundColor Green
+
+if ($NoStart) {
+    Write-Host "Skipping start (-NoStart)."
+    exit 0
+}
+
+if ($mode -eq "docker") {
+    $argsList = @("compose")
+    if ($useBundledPg) { $argsList += @("--profile", "postgres") }
+    if ($useTorrents) { $argsList += @("--profile", "torrents") }
+    $argsList += @("up", "-d", "--build")
+    Write-Host "Starting MediaHub via Docker Compose..."
+    & docker @argsList
+    Write-Host "`n============================================================" -ForegroundColor Green
+    Write-Host "  MediaHub is running at http://${lanIp}:${port}" -ForegroundColor White
+    Write-Host "  Open it in your browser and register admin account: $adminUser" -ForegroundColor White
+    Write-Host "============================================================" -ForegroundColor Green
+} else {
+    Write-Host "Installing server dependencies (bare-metal Node.js)..."
+    Push-Location server
+    npm ci --omit=dev
+    Pop-Location
+    Write-Host "`n============================================================" -ForegroundColor Green
+    Write-Host "  1. Apply server/scripts/schema.sql to your PostgreSQL DB."
+    Write-Host "  2. Run: cd server && npm start"
+    Write-Host "  3. Open http://${lanIp}:${port} and register admin account: $adminUser"
+    Write-Host "============================================================" -ForegroundColor Green
+}

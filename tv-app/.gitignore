@@ -1,0 +1,21 @@
+# --- secrets (never commit) ---
+keystore.properties
+local.properties
+*.keystore
+*.jks
+.env
+.env.*
+
+# --- gradle / android build output ---
+.gradle/
+build/
+**/build/
+
+# --- opencode scratch ---
+.superpowers/
+
+# --- editor / OS noise ---
+.idea/
+*.iml
+.DS_Store
+Thumbs.db

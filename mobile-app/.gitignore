@@ -1,0 +1,21 @@
+# Gradle / Android
+.gradle/
+build/
+app/build/
+*.iml
+.idea/
+local.properties
+captures/
+.kotlin/
+# Secrets & signing (kept OUTSIDE the repo)
+*.keystore
+*.jks
+keystore.properties
+.env
+.env.*
+*.secret
+secrets/
+# Build outputs (published to dist, not committed)
+builds/*.apk
+# OS
+.DS_Store

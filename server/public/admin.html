@@ -1,0 +1,2194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/shared.css" />
+  <title>Admin Infrastructure & Warehouse — MediaHub</title>
+  <style>
+    :root {
+      --bg-primary: #07080c;
+      --bg-secondary: #0f1219;
+      --bg-elevated: #171c28;
+      --bg-glass: rgba(15, 18, 25, 0.88);
+      --accent: #e50914;
+      --accent-hover: #ff1420;
+      --local-blue: #3b82f6;
+      --remux-purple: #8b5cf6;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --border-color: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.22);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-primary);
+      background-image: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.07) 0%, transparent 55%);
+      color: var(--text-main);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      min-height: 100vh;
+      line-height: 1.45;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, select {
+      font-family: inherit;
+      font-size: clamp(0.84rem, 1.6vw, 0.98rem);
+      color: inherit;
+    }
+
+    .hidden { display: none !important; }
+
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--bg-glass);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border-color);
+      padding: 0.75rem max(clamp(1rem, 3.5vw, 3rem), calc((100vw - 1480px) / 2));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .brand-logo {
+      min-height: 34px;
+      min-width: 34px;
+      justify-content: center;
+      font-size: clamp(1.2rem, 2vw, 1.45rem);
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--text-main);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+    .brand-logo svg { color: var(--accent); }
+
+    .container {
+      width: 100%;
+      max-width: 1480px;
+      margin: clamp(1.25rem, 2.5vw, 2.2rem) auto;
+      padding: 0 clamp(1rem, 3vw, 2.2rem);
+    }
+
+    .page-header {
+      margin-bottom: 1.65rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      flex-wrap: wrap;
+      gap: 1rem;
+    }
+
+    .page-title {
+      font-size: clamp(1.45rem, 2.3vw, 1.95rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    /* --- TOP HARDWARE & TELEMETRY GRID --- */
+    .metrics-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+      gap: 1rem;
+      margin-bottom: 1.65rem;
+    }
+
+    .metric-box {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    }
+
+    .metric-label {
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      font-weight: 700;
+    }
+
+    .metric-val {
+      font-size: clamp(1.5rem, 4vw, 2rem);
+      font-weight: 800;
+      color: var(--text-main);
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    .health-bar-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 0.25rem;
+    }
+    .health-bar-fill {
+      height: 100%;
+      background: var(--success);
+      width: 0%;
+      transition: width 0.35s ease;
+    }
+
+    /* --- DASHBOARD CARDS --- */
+    .dashboard-card {
+      background: var(--bg-secondary);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-lg);
+      padding: clamp(1.2rem, 2.5vw, 1.75rem);
+      margin-bottom: 1.65rem;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4);
+    }
+
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.15rem;
+      padding-bottom: 0.8rem;
+      border-bottom: 1px solid var(--border-color);
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+
+    .card-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+    }
+
+    /* --- WAREHOUSE PROGRESS & TELEMETRY PANEL --- */
+    .warehouse-stats-row {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1.15rem;
+    }
+
+    .wh-stat-pill {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 0.85rem 1rem;
+    }
+    .wh-stat-pill .label {
+      font-size: clamp(0.7rem, 1.2vw, 0.78rem);
+      color: var(--text-muted);
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .wh-stat-pill .val {
+      font-size: clamp(1.2rem, 3vw, 1.5rem);
+      font-weight: 800;
+      margin-top: 0.2rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .eta-progress-box {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.1rem 1.25rem;
+      margin-bottom: 1.15rem;
+    }
+
+    .eta-bar-outer {
+      width: 100%;
+      height: 12px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 99px;
+      overflow: hidden;
+      margin: 0.65rem 0;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .eta-bar-inner {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--local-blue) 0%, var(--accent) 100%);
+      transition: width 0.35s ease;
+    }
+
+    /* --- MULTI-SEGMENT VISUAL STORAGE BARS --- */
+    .drives-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+      gap: 1.1rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .drive-card {
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 1.15rem 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.7rem;
+      transition: border-color 0.2s;
+      min-width: 0;
+    }
+    .drive-card > div { min-width: 0; max-width: 100%; }
+    .drive-card code {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      max-width: 100%;
+    }
+    .drive-card.is-default {
+      border-color: rgba(59, 130, 246, 0.55);
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.25);
+    }
+
+    .segmented-bar {
+      width: 100%;
+      height: 14px;
+      background: #1e2433;
+      border-radius: 7px;
+      overflow: hidden;
+      display: flex;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .seg-slice {
+      height: 100%;
+      transition: width 0.35s ease;
+    }
+    .seg-downloads { background: #e50914; }
+    .seg-db { background: #3b82f6; }
+    .seg-other { background: #8b5cf6; }
+    .seg-free { background: transparent; }
+
+    .seg-legend {
+      font-size: clamp(0.7rem, 1.5vw, 0.8rem);
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .seg-legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .seg-dot {
+      width: clamp(8px, 1.5vw, 10px);
+      height: 9px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .form-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      align-items: center;
+      margin-bottom: 1rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+      gap: 0.85rem;
+      margin-bottom: 1rem;
+    }
+
+    .form-grid > *, .form-row > *, .drive-card, .wh-stat-pill, .metric-box { min-width: 0; }
+
+    .field-block label {
+      display: block;
+      font-size: clamp(0.74rem, 1.5vw, 0.82rem);
+      color: var(--text-muted);
+      margin-bottom: 0.3rem;
+      font-weight: 600;
+    }
+
+    .form-input {
+      width: 100%;
+      padding: 0.54rem 0.8rem;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 7px;
+      color: var(--text-main);
+      outline: none;
+    }
+    .form-input:focus { border-color: var(--accent); }
+
+    .data-table-wrap {
+      overflow-x: auto;
+      background: var(--bg-primary);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: clamp(0.78rem, 1.4vw, 0.9rem);
+    }
+
+    table.data-table th, table.data-table td {
+      padding: 0.75rem 0.95rem;
+      border-bottom: 1px solid var(--border-color);
+      text-align: left;
+    }
+
+    table.data-table th {
+      background: var(--bg-elevated);
+      color: var(--text-muted);
+      font-weight: 700;
+      white-space: nowrap;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    table.data-table tbody tr:last-child td { border-bottom: none; }
+    table.data-table tbody tr:hover { background: rgba(255, 255, 255, 0.02); }
+
+    /* Long torrent/file names: two readable lines instead of a single clipped
+       line. The native title attribute stays as a full-text fallback. */
+    .cell-clamp {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      overflow: hidden;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      line-height: 1.35;
+    }
+
+    code {
+      background: var(--bg-elevated);
+      padding: 0.16rem 0.45rem;
+      border-radius: 4px;
+      font-family: monospace;
+      color: #93c5fd;
+      font-size: clamp(0.78rem, 1.5vw, 0.9rem);
+    }
+
+    .badge {
+      padding: 0.18rem 0.52rem;
+      border-radius: 5px;
+      font-size: 0.71rem;
+      font-weight: 700;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-color);
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+
+    .member-tag {
+      background: rgba(229, 9, 20, 0.16);
+      border: 1px solid rgba(229, 9, 20, 0.45);
+      color: #f8fafc;
+      padding: 0.18rem 0.52rem;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 0.76rem;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      padding: 0.52rem 0.95rem;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: clamp(0.82rem, 1.6vw, 0.94rem);
+      cursor: pointer;
+      text-decoration: none;
+      transition: all 0.15s;
+      white-space: nowrap;
+    }
+    .btn-sm { padding: 0.34rem 0.68rem; font-size: clamp(0.74rem, 1.5vw, 0.82rem); border-radius: 6px; }
+    .btn-primary { background: var(--accent); color: #fff; }
+    .btn-primary:hover { background: var(--accent-hover); }
+    .btn-local { background: var(--local-blue); color: #fff; }
+    .btn-local:hover { background: #2563eb; }
+    .btn-secondary { background: var(--bg-elevated); border-color: var(--border-color); color: var(--text-main); }
+    .btn-secondary:hover { border-color: var(--border-hover); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: var(--danger); color: #fca5a5; }
+    .btn-danger:hover { background: var(--danger); color: #fff; }
+    .btn-outline { background: transparent; border-color: var(--border-color); color: var(--text-main); }
+
+    input[type="checkbox"] {
+      width: 24px;
+      height: 24px;
+      accent-color: var(--accent);
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .data-table-wrap { -webkit-overflow-scrolling: touch; }
+
+    @media (max-width: 900px) {
+      .drives-list { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 768px) {
+      .navbar { padding: 0.6rem 0.8rem; gap: 0.5rem; }
+      .container { margin-top: 1.1rem; margin-bottom: 1.4rem; }
+      .dashboard-card { padding: 1.1rem; }
+      .page-header { margin-bottom: 1.2rem; }
+      .btn-sm { min-height: 36px; }
+      table.data-table th, table.data-table td { padding: 0.6rem 0.7rem; }
+    }
+
+    @media (max-width: 480px) {
+      .navbar { padding: 0.5rem 0.6rem; }
+      .container { padding: 0 0.65rem; }
+      .page-title { font-size: 1.3rem; }
+      .dashboard-card { padding: 0.9rem; border-radius: 10px; }
+      .metric-box { padding: 0.9rem; }
+      .form-input, .form-select, .filter-select { min-height: 44px; font-size: 16px; }
+      .btn, .btn-sm { min-height: 42px; white-space: normal; }
+      .card-header .btn { flex: 1 1 auto; }
+      .card-title { font-size: 1rem; }
+      .wh-stat-pill { padding: 0.7rem 0.8rem; }
+      .eta-progress-box { padding: 0.9rem; }
+      .drive-card { padding: 0.9rem; }
+      /* Let drive metadata and badges stack instead of overflowing narrow cards */
+      .drive-card > div:first-child { flex-wrap: wrap !important; }
+      .drive-card > div:first-child > div { min-width: 0; max-width: 100%; }
+      .drive-card > div:first-child > div > div { flex-wrap: wrap; }
+      .seg-legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.8rem; }
+      .seg-legend > span { white-space: nowrap; }
+      /* Raw table checkboxes need a real touch target on phones */
+      input[type="checkbox"] { width: 24px; height: 24px; }
+    }
+
+    @media (max-width: 360px) {
+      .brand-logo span { display: none; }
+      .navbar .btn { padding-left: 0.55rem; padding-right: 0.55rem; font-size: 0.75rem; }
+      .metrics-grid { grid-template-columns: 1fr; }
+      .warehouse-stats-row { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media (max-width: 260px) {
+      .navbar { padding: 0.4rem; gap: 0.3rem; }
+      .navbar > div { width: 100%; gap: 0.3rem !important; flex-wrap: nowrap !important; }
+      /* Discovery Home is redundant with the logo link; drop it first */
+      .navbar a[href="/"]:not(.brand-logo) { display: none !important; }
+      .navbar .btn { padding-left: 0.35rem; padding-right: 0.35rem; font-size: 0.7rem; min-height: 38px; }
+      .container { padding: 0 0.45rem; }
+      .brand-logo span { display: inline; font-size: 0.95rem; }
+    }
+  </style>
+  <script src="/util.js"></script>
+</head>
+<body>
+
+  <header class="navbar">
+    <a href="/" class="brand-logo">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+      <span>MEDIAHUB</span>
+    </a>
+    <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+      <a href="/labels.html" class="btn btn-secondary btn-sm">Cover Labels</a>
+      <a href="/search.html" class="btn btn-secondary btn-sm">Catalog & Search</a>
+      <a href="/account.html" class="btn btn-secondary btn-sm">Account & Profiles</a>
+      <a href="/" class="btn btn-outline btn-sm">Discovery Home</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">Server, Warehouse & Storage Control Centre</h1>
+        <p style="color: var(--text-muted); font-size: clamp(0.86rem, 1.8vw, 1rem);">Local 1M+ PostgreSQL Warehouse, Multi-Drive Storage Hub, Auto-Remux Engine & RBAC</p>
+      </div>
+    </div>
+
+    <!-- 1. LIVE SERVER TELEMETRY & CORE METRICS -->
+    <div class="metrics-grid">
+      <div class="metric-box">
+        <div class="metric-label">CPU Load (hub-server)</div>
+        <div id="healthCpuVal" class="metric-val">-</div>
+        <div class="health-bar-track"><div id="healthCpuBar" class="health-bar-fill"></div></div>
+        <div id="healthCpuSub" style="font-size: 0.75rem; color: var(--text-muted);">Polling...</div>
+      </div>
+
+      <div class="metric-box">
+        <div class="metric-label">GPU Load (Vega 8)</div>
+        <div id="healthGpuVal" class="metric-val" style="color: #c084fc;">-</div>
+        <div class="health-bar-track"><div id="healthGpuBar" class="health-bar-fill" style="background: #a855f7;"></div></div>
+        <div id="healthGpuSub" style="font-size: 0.75rem; color: var(--text-muted);">VAAPI Transcode Engine</div>
+      </div>
+
+      <div class="metric-box">
+        <div class="metric-label">System Memory</div>
+        <div id="healthRamVal" class="metric-val">-</div>
+        <div class="health-bar-track"><div id="healthRamBar" class="health-bar-fill"></div></div>
+        <div id="healthRamSub" style="font-size: 0.75rem; color: var(--text-muted);">Polling...</div>
+      </div>
+
+      <div class="metric-box">
+        <div class="metric-label">Local Warehouse Titles</div>
+        <div id="metricWarehouseTotal" class="metric-val" style="color: #60a5fa;">-</div>
+        <div id="metricWarehouseSub" style="font-size: 0.75rem; color: var(--text-muted);">Checking PostgreSQL...</div>
+      </div>
+
+      <div class="metric-box">
+        <div class="metric-label">Cached / Permanent</div>
+        <div id="metricTorrents" class="metric-val">-</div>
+        <div id="metricPermanentSub" style="font-size: 0.75rem; color: #93c5fd;">0 Permanent Pinned</div>
+      </div>
+
+      <div class="metric-box">
+        <div class="metric-label">Users / Sessions</div>
+        <div id="metricUsersSessions" class="metric-val">-</div>
+        <div id="metricIndexers" style="font-size: 0.75rem; color: var(--success);">Prowlarr Online</div>
+      </div>
+    </div>
+
+    <!-- 2. LOCAL TMDB WAREHOUSE CONTROL CENTRE (1M+ TITLES) -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">
+            <span>Local PostgreSQL Metadata Warehouse (<code>local_media_catalog</code>)</span>
+          </h2>
+          <p style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted); margin-top: 0.15rem;">
+            Every TMDB film and series. Core import complete; the background worker is still
+            filling cast &amp; crew, votes and studio links.
+          </p>
+        </div>
+        <span id="whModeBadge" class="badge" style="color: #60a5fa; margin-left: auto;">BACKFILL</span>
+      </div>
+
+      <!-- What the catalogue holds. -->
+      <div class="warehouse-stats-row">
+        <div class="wh-stat-pill">
+          <div class="label">Total Catalog IDs</div>
+          <div id="whTotalCount" class="val">0</div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">Core Metadata Hydrated</div>
+          <div id="whHydratedCount" class="val" style="color: var(--success);">0</div>
+          <div id="whHydratedPct" style="font-size: clamp(0.68rem, 1.35vw, 0.76rem); color: var(--text-muted); margin-top: 0.15rem;">0%</div>
+          <div class="eta-bar-outer" style="height: 4px; margin-top: 0.2rem;"><div id="whCoreBar" class="eta-bar-inner" style="width: 0%; background: var(--success);"></div></div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">Films / TV Series</div>
+          <div id="whMoviesTvSplit" class="val" style="font-size: 1.1rem;">0 / 0</div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">PostgreSQL DB Size</div>
+          <div id="whDbSize" class="val" style="color: #60a5fa;">0 MB</div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">Next Hourly Sync</div>
+          <div id="whNextSync" class="val" style="font-size: 1rem;">On the Hour</div>
+          <div id="whLastSyncLabel" style="font-size: clamp(0.68rem, 1.35vw, 0.76rem); color: var(--text-muted); margin-top: 0.15rem;">last: never</div>
+        </div>
+      </div>
+
+      <!-- Overall backfill progress, including the part already finished. -->
+      <div class="eta-progress-box" style="margin-top: 0.65rem;">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem;">
+          <strong style="font-size: clamp(0.9rem, 1.8vw, 1.05rem); color: var(--text-main);">Overall backfill</strong>
+          <div style="display: flex; gap: 1rem; font-size: clamp(0.82rem, 1.6vw, 0.96rem); font-variant-numeric: tabular-nums;">
+            <span><strong id="hydOverallPct" style="color: var(--success);">0%</strong> complete</span>
+            <span><strong id="hydLeftTotal" style="color: var(--text-main);">-</strong> left</span>
+            <span>ETA <strong id="hydOverallEta" style="color: #fde047;">calculating…</strong></span>
+          </div>
+        </div>
+        <div class="eta-bar-outer" style="height: 12px; margin-top: 0.5rem;">
+          <div id="hydOverallBar" class="eta-bar-inner" style="width: 0%;"></div>
+        </div>
+        <div style="display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; font-size: clamp(0.73rem, 1.45vw, 0.8rem); color: var(--text-muted);">
+          <span><strong id="hydDoneTotal" style="color: var(--text-main);">-</strong> of
+            <strong id="hydTotalWork" style="color: var(--text-main);">-</strong> queue items done ·
+            the backfill finishes with its slowest queue</span>
+          <span id="whCoreLine">Core import: loading…</span>
+        </div>
+      </div>
+
+      <!-- What the worker is doing right now. -->
+      <div class="warehouse-stats-row" style="margin-top: 0.6rem;">
+        <div class="wh-stat-pill">
+          <div class="label">Working On</div>
+          <div id="hydJob" class="val" style="font-size: 1rem;">-</div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">Rate / Cap</div>
+          <div id="hydRate" class="val" style="font-size: 1.1rem; color: #60a5fa;">0/s</div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">This Session</div>
+          <div id="hydDone" class="val" style="font-size: 1.1rem;">0 requests</div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">Started</div>
+          <div id="hydStarted" class="val" style="font-size: 1.1rem;">-</div>
+        </div>
+        <div class="wh-stat-pill">
+          <div class="label">Last Error</div>
+          <div id="hydError" class="val" style="font-size: 0.86rem; color: var(--success);">None</div>
+        </div>
+      </div>
+
+      <!-- Each queue: a bar, what is done, what is left, and how long it needs. -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(275px, 1fr)); gap: 0.9rem; margin-top: 0.9rem;">
+        <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 0.8rem 0.9rem; background: rgba(255,255,255,0.02);">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;">
+            <strong style="font-size: clamp(0.86rem, 1.7vw, 0.98rem);">Full cast &amp; crew</strong>
+            <strong id="hydCreditsPct" style="color: var(--success); font-variant-numeric: tabular-nums;">-</strong>
+          </div>
+          <div class="eta-bar-outer" style="height: 9px;"><div id="hydCreditsBar" class="eta-bar-inner" style="width: 0%; background: #60a5fa;"></div></div>
+          <div style="font-size: clamp(0.75rem, 1.5vw, 0.83rem); color: var(--text-muted); display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span><strong id="hydCreditsLeft" style="color: var(--text-main);">-</strong> left</span>
+            <span><strong id="hydCreditsDone" style="color: var(--text-main);">-</strong> done</span>
+          </div>
+          <div style="font-size: clamp(0.75rem, 1.5vw, 0.83rem); color: var(--text-muted); display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span>ETA <strong id="hydCreditsEta" style="color: #fde047;">-</strong></span>
+            <span><span id="hydCreditsSession">0</span> this session</span>
+          </div>
+          <div style="font-size: clamp(0.7rem, 1.4vw, 0.78rem); color: var(--text-muted); margin-top: 0.25rem;">
+            ≈ <span id="hydCreditRows">0</span> credit rows stored
+          </div>
+        </div>
+
+        <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 0.8rem 0.9rem; background: rgba(255,255,255,0.02);">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;">
+            <strong style="font-size: clamp(0.86rem, 1.7vw, 0.98rem);">Vote data (no rating)</strong>
+            <strong id="hydVotesPct" style="color: var(--success); font-variant-numeric: tabular-nums;">-</strong>
+          </div>
+          <div class="eta-bar-outer" style="height: 9px;"><div id="hydVotesBar" class="eta-bar-inner" style="width: 0%; background: #a78bfa;"></div></div>
+          <div style="font-size: clamp(0.75rem, 1.5vw, 0.83rem); color: var(--text-muted); display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span><strong id="hydVotesLeft" style="color: var(--text-main);">-</strong> left</span>
+            <span><strong id="hydVotesDone" style="color: var(--text-main);">-</strong> done</span>
+          </div>
+          <div style="font-size: clamp(0.75rem, 1.5vw, 0.83rem); color: var(--text-muted); display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span>ETA <strong id="hydVotesEta" style="color: #fde047;">-</strong></span>
+            <span><span id="hydVotesSession">0</span> this session</span>
+          </div>
+          <div style="font-size: clamp(0.7rem, 1.4vw, 0.78rem); color: var(--text-muted); margin-top: 0.25rem;">
+            Ratings coverage — every title either has votes or has been checked
+          </div>
+        </div>
+
+        <div style="border: 1px solid var(--border-color); border-radius: 12px; padding: 0.8rem 0.9rem; background: rgba(255,255,255,0.02);">
+          <div style="display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem;">
+            <strong style="font-size: clamp(0.86rem, 1.7vw, 0.98rem);">Studio links</strong>
+            <strong id="hydStudiosPct" style="color: var(--success); font-variant-numeric: tabular-nums;">-</strong>
+          </div>
+          <div class="eta-bar-outer" style="height: 9px;"><div id="hydStudiosBar" class="eta-bar-inner" style="width: 0%; background: #34d399;"></div></div>
+          <div style="font-size: clamp(0.75rem, 1.5vw, 0.83rem); color: var(--text-muted); display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span><strong id="hydStudiosLeft" style="color: var(--text-main);">-</strong> left</span>
+            <span><strong id="hydStudiosDone" style="color: var(--text-main);">-</strong> done</span>
+          </div>
+          <div style="font-size: clamp(0.75rem, 1.5vw, 0.83rem); color: var(--text-muted); display: flex; justify-content: space-between; gap: 0.5rem;">
+            <span>ETA <strong id="hydStudiosEta" style="color: #fde047;">-</strong></span>
+            <span><span id="hydStudiosSession">0</span> this session</span>
+          </div>
+          <div style="font-size: clamp(0.7rem, 1.4vw, 0.78rem); color: var(--text-muted); margin-top: 0.25rem;">
+            <span id="hydStudioCount">0</span> studios · <span id="hydStudioLinks">0</span> title links
+          </div>
+        </div>
+      </div>
+
+      <!-- Rate over the last couple of minutes, so a stall is visible at a glance. -->
+      <div style="margin-top: 0.9rem; border: 1px solid var(--border-color); border-radius: 12px; padding: 0.7rem 0.9rem; background: rgba(255,255,255,0.02);">
+        <div style="display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0.5rem; font-size: clamp(0.76rem, 1.5vw, 0.86rem);">
+          <span style="color: var(--text-muted);">Worker rate · last ~2 minutes</span>
+          <span id="hydSparkSummary" style="font-variant-numeric: tabular-nums; color: var(--text-muted);">waiting for samples…</span>
+        </div>
+        <svg viewBox="0 0 300 56" preserveAspectRatio="none" style="width: 100%; height: 56px; margin-top: 0.35rem;" aria-label="Backfill request rate history">
+          <defs>
+            <linearGradient id="hydSparkGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#60a5fa" stop-opacity="0.30"></stop>
+              <stop offset="100%" stop-color="#60a5fa" stop-opacity="0.02"></stop>
+            </linearGradient>
+          </defs>
+          <line id="hydSparkCap" x1="0" y1="0" x2="300" y2="0" stroke="rgba(253,224,71,0.45)"
+                stroke-dasharray="4 4" stroke-width="1" vector-effect="non-scaling-stroke"></line>
+          <polygon id="hydSparkArea" points="" fill="url(#hydSparkGrad)" stroke="none"></polygon>
+          <polyline id="hydSpark" points="" fill="none" stroke="#60a5fa" stroke-width="2" vector-effect="non-scaling-stroke"></polyline>
+        </svg>
+      </div>
+
+      <!-- Backfill controls: one toggle, a restart, and the speed presets. -->
+      <div class="form-row" style="justify-content: space-between; margin-top: 0.9rem; margin-bottom: 0;">
+        <div style="display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center;">
+          <button id="hydToggle" class="btn btn-secondary btn-sm" onclick="controlHydrator('toggle')">Pause Backfill</button>
+          <button class="btn btn-secondary btn-sm" onclick="controlHydrator('restart')">Restart Worker</button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+          <label style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+            Backfill speed:
+            <select id="hydSpeed" class="form-input" style="width: 200px; padding: 0.28rem 0.45rem;" onchange="setHydratorSpeed(this.value)">
+              <option value="1">Background · 1 req/s</option>
+              <option value="2">Gentle · 2 req/s</option>
+              <option value="5" selected>Balanced · 5 req/s</option>
+              <option value="10">Fast · 10 req/s</option>
+              <option value="20">Very fast · 20 req/s</option>
+              <option value="30">Maximum · 30 req/s</option>
+              <option value="40">Flat out · 40 req/s</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div style="font-size: clamp(0.7rem, 1.4vw, 0.78rem); color: var(--text-muted); margin-top: 0.3rem;">
+        The worker keeps several requests in flight and never bursts: it starts them on a fixed spacing
+        and backs off automatically if TMDB answers 429. TMDB's documented ceiling is about 50 requests
+        per second; 40 is the highest shipped setting, and on this box it measures about 31/s — above
+        that the local database writes are the bottleneck, not the API.
+      </div>
+
+      <!-- Core import controls. These govern the one-off pass, not the backfill. -->
+      <div style="border-top: 1px solid var(--border-color); margin-top: 0.9rem; padding-top: 0.7rem;">
+        <div style="font-size: clamp(0.74rem, 1.45vw, 0.82rem); color: var(--text-muted); margin-bottom: 0.45rem;">
+          Core import — the one-off pass that created the catalogue.
+        </div>
+        <div class="form-row" style="justify-content: space-between; margin-bottom: 0;">
+          <div style="display: flex; flex-wrap: wrap; gap: 0.55rem; align-items: center;">
+            <button class="btn btn-primary btn-sm" onclick="triggerFullWarehouseSync(true)">Trigger Full Initial Sync (.json.gz + Hydrate)</button>
+            <button class="btn btn-local btn-sm" onclick="controlWarehouseWorker('resume')">Resume Import</button>
+            <button class="btn btn-secondary btn-sm" onclick="controlWarehouseWorker('pause')">Pause Import</button>
+            <button class="btn btn-secondary btn-sm" onclick="triggerHourlyWarehouseSync()">Force Hourly Incremental Update</button>
+            <button class="btn btn-secondary btn-sm" onclick="vacuumWarehouseDb()">Vacuum &amp; Optimise Index</button>
+            <button class="btn btn-danger btn-sm" onclick="purgeWarehouseDb()">Purge &amp; Reset Catalog</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+            <label style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+              Import concurrency:
+              <select id="whConcurrencySelect" class="form-input" style="width: 78px; padding: 0.28rem 0.45rem;" onchange="updateWarehouseThrottle()">
+                <option value="2">2x</option>
+                <option value="4">4x</option>
+                <option value="6">6x</option>
+                <option value="8">8x</option>
+                <option value="10">10x</option>
+                <option value="12">12x</option>
+                <option value="16">16x</option>
+                <option value="24">24x</option>
+              </select>
+            </label>
+            <label style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+              Import batch delay:
+              <select id="whDelaySelect" class="form-input" style="width: 88px; padding: 0.28rem 0.45rem;" onchange="updateWarehouseThrottle()">
+                <option value="500">500ms</option>
+                <option value="320">320ms</option>
+                <option value="150">150ms</option>
+                <option value="100">100ms</option>
+                <option value="50">50ms</option>
+                <option value="25">25ms</option>
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div style="font-size: clamp(0.7rem, 1.4vw, 0.78rem); color: var(--text-muted); margin-top: 0.5rem;">
+        Your library (<span id="hydLibrary">0</span> titles) is always queued first. Coverage walks
+        a million rows, so it refreshes once a minute (last: <span id="hydStatsAt">-</span>).
+        Worker state, rate and session counts update every 2.5 s.
+      </div>
+    </div>
+
+    <!-- 2b. WATCH PARTY CONTROL -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Watch Party Control</h2>
+          <p style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted); margin-top: 0.15rem;">
+            Every room that is open right now. Codes are six digits. Closing a room ends it
+            for everyone with a note; removing one viewer leaves the room running.
+          </p>
+        </div>
+        <div style="display:flex; align-items:center; gap:0.5rem;">
+          <span id="partyRoomCount" class="badge" style="background:rgba(59,130,246,0.2);color:#93c5fd;">0 rooms</span>
+          <button type="button" class="btn btn-secondary btn-sm" onclick="pollWatchParties()">Refresh</button>
+        </div>
+      </div>
+      <div id="partiesContainer" class="data-table-wrap"></div>
+    </div>
+
+    <!-- 3. MULTI-DRIVE STORAGE HUB & SEGMENTED DISK TELEMETRY -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">Multi-Drive Storage Hub & Download Routing</h2>
+          <p style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted); margin-top: 0.15rem;">
+            Real-time uncapped disk capacity across internal and external drives with multi-segment usage breakdown.
+          </p>
+        </div>
+        <div class="seg-legend">
+          <span class="seg-legend-item"><i class="seg-dot" style="background:#e50914;"></i> Downloads</span>
+          <span class="seg-legend-item"><i class="seg-dot" style="background:#3b82f6;"></i> DB Catalog</span>
+          <span class="seg-legend-item"><i class="seg-dot" style="background:#8b5cf6;"></i> System / Other</span>
+          <span class="seg-legend-item"><i class="seg-dot" style="background:#1e2433;border:1px solid rgba(255,255,255,0.2);"></i> Free Space</span>
+        </div>
+      </div>
+
+      <div id="drivesGridContainer" class="drives-list"></div>
+
+      <form onsubmit="handleAddStorageDrive(event)" style="border-top: 1px solid var(--border-color); padding-top: 1rem; margin-top: 0.5rem;">
+        <div style="font-size: clamp(0.8rem, 1.6vw, 0.94rem); font-weight: 700; margin-bottom: 0.65rem; color: var(--text-main);">
+          Register External Drive or Custom Download Mount Point
+        </div>
+        <div class="form-row" style="margin-bottom: 0;">
+          <input type="text" id="newDriveLabel" class="form-input" placeholder="Drive Label (e.g. 2TB External Drive)" aria-label="Drive label" required style="max-width: 240px;" />
+          <input type="text" id="newDriveHostPath" class="form-input" placeholder="Server Host Path (e.g. /mnt/external/downloads)" aria-label="Server host path" required style="max-width: 290px;" />
+          <input type="text" id="newDriveQbitPath" class="form-input" placeholder="qBittorrent Path (optional, defaults to Host Path)" aria-label="qBittorrent path" style="max-width: 290px;" />
+          <label style="font-size: clamp(0.8rem, 1.6vw, 0.94rem); display: flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+            <input type="checkbox" id="newDriveDefault" style="width: 15px; height: 15px;" />
+            Set as Default Download Drive
+          </label>
+          <button type="submit" class="btn btn-primary btn-sm" style="margin-left: auto;">Add Storage Drive</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- 4. QBITTORRENT LIVE QUEUE & AUTO-REMUX TELEMETRY -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">qBittorrent Transfer & Auto-Remux Queue</h2>
+          <p style="font-size: 0.79rem; color: var(--text-muted);">
+            Incompatible local `.mkv` / `HEVC` / `E-AC-3` downloads automatically remux into browser-native `.mp4` upon completion.
+          </p>
+        </div>
+        <span id="qbitStatusIndicator" style="font-size: clamp(0.8rem, 1.6vw, 0.94rem); color: var(--text-muted);">Polling...</span>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Release Name</th>
+              <th>Drive / Path</th>
+              <th>Protection</th>
+              <th>Pipeline Status & Progress</th>
+              <th>Speed (DL / UL)</th>
+              <th>Controls</th>
+            </tr>
+          </thead>
+          <tbody id="qbitTableBody">
+            <tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Waiting for data...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 5. USER ACCOUNTS, ROLES & STREAM QUOTAS -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <h2 class="card-title">User Accounts, Roles & Stream Quotas</h2>
+        <span style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted);">Master administrator account has protected immunity</span>
+      </div>
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Username</th>
+              <th>Role</th>
+              <th>Discord Handle</th>
+              <th>Max Concurrent Streams</th>
+              <th>Can Unpin/Delete Permanent</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="usersTableBody">
+            <tr><td colspan="7" style="text-align: center; color: var(--text-muted);">Loading accounts...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 6. EXTERNAL API INTEGRATIONS & AUTOMATED CLEANUP DAEMON -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <h2 class="card-title">External API Keys, Discord Bot Daemon & Storage Cleanup Rules</h2>
+      </div>
+
+      <div class="form-grid">
+        <div class="field-block">
+          <label for="omdbApiKeyInput">OMDb API Key (IMDb Score, Metascore & Maturity Certificates)</label>
+          <input type="text" id="omdbApiKeyInput" class="form-input" placeholder="e.g. 8a92b10c" />
+        </div>
+        <div class="field-block">
+          <label for="discordBotTokenInput">Discord Bot Token (Direct User DM Dispatch)</label>
+          <input type="password" id="discordBotTokenInput" class="form-input" placeholder="Discord Bot Token" />
+        </div>
+        <div class="field-block">
+          <label for="discordWebhookInput">Discord Webhook URL (Channel / Fallback Alert Pipeline)</label>
+          <input type="url" id="discordWebhookInput" class="form-input" placeholder="https://discord.com/api/webhooks/..." />
+        </div>
+      </div>
+      <button class="btn btn-primary btn-sm" onclick="saveIntegrationsConfig()">Save Integration Keys</button>
+
+      <div class="form-row" style="margin-top: 1.25rem; padding-top: 1.15rem; border-top: 1px solid var(--border-color); margin-bottom: 0;">
+        <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer; font-weight: 600; font-size: 0.85rem;">
+          <input type="checkbox" id="cleanupEnabledToggle" style="width: 16px; height: 16px;" />
+          Auto-Purge Completed Torrents (Permanent Torrents Exempt)
+        </label>
+        <label style="font-size: clamp(0.8rem, 1.6vw, 0.94rem); color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+          Max Inactive Days:
+          <input type="number" id="cleanupDaysInput" class="form-input" value="14" min="1" max="365" style="width: clamp(70px, 15vw, 78px);" />
+        </label>
+        <label style="font-size: clamp(0.8rem, 1.6vw, 0.94rem); color: var(--text-muted); display: flex; align-items: center; gap: 0.35rem;">
+          Target Seed Ratio:
+          <input type="number" id="cleanupRatioInput" class="form-input" value="1.0" step="0.1" min="0.1" style="width: clamp(70px, 15vw, 78px);" />
+        </label>
+        <button class="btn btn-secondary btn-sm" onclick="saveCleanupSettings()">Save Cleanup Rules</button>
+      </div>
+    </div>
+
+    <!-- 7. INVITE CODE GENERATOR & ANALYTICS -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <h2 class="card-title">Invite Code Generator & Analytics</h2>
+      </div>
+
+      <div class="form-row">
+        <input type="text" id="newInviteCustomCode" class="form-input" placeholder="Custom code (optional)" aria-label="Custom invite code" style="max-width: 200px;" />
+        <select id="newInviteMaxUses" class="form-input" aria-label="Maximum invite uses" style="max-width: clamp(120px, 25vw, 160px);">
+          <option value="1" selected>1 Use (Single)</option>
+          <option value="5">5 Uses</option>
+          <option value="10">10 Uses</option>
+          <option value="25">25 Uses</option>
+          <option value="100">100 Uses</option>
+        </select>
+        <select id="newInviteExpiry" class="form-input" aria-label="Invite expiration" style="max-width: 175px;">
+          <option value="5">Expire: 5 Minutes</option>
+          <option value="30">Expire: 30 Minutes</option>
+          <option value="60" selected>Expire: 1 Hour</option>
+          <option value="360">Expire: 6 Hours</option>
+          <option value="1440">Expire: 24 Hours</option>
+          <option value="10080">Expire: 7 Days</option>
+          <option value="0">Never Expire</option>
+        </select>
+        <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 0.4rem; cursor: pointer;">
+          <input type="checkbox" id="newInviteGrantsAdmin" style="width: 16px; height: 16px;" />
+          Grants Admin
+        </label>
+        <button class="btn btn-primary" onclick="createAdminInvite()" style="margin-left: auto;">Generate Invite</button>
+      </div>
+
+      <div class="data-table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Code</th>
+              <th>Uses</th>
+              <th>Role</th>
+              <th>Status</th>
+              <th>Created By</th>
+              <th>Last Claimed By</th>
+              <th>Expires</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="invitesTableBody">
+            <tr><td colspan="8" style="text-align: center; color: var(--text-muted);">Loading invites...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 8. USER ACTIVITY AUDIT LOG -->
+    <div class="dashboard-card">
+      <div class="card-header">
+        <h2 class="card-title">Security & Activity Audit Log</h2>
+        <button class="btn btn-secondary btn-sm" onclick="loadAuditLogs()">Refresh Log</button>
+      </div>
+      <div class="data-table-wrap" style="max-height: 360px; overflow-y: auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Timestamp</th>
+              <th>User</th>
+              <th>Event</th>
+              <th>Details</th>
+              <th>IP Address</th>
+            </tr>
+          </thead>
+          <tbody id="auditTableBody">
+            <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Loading audit logs...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- 9. DATABASE CACHED STREAMS -->
+    <div class="dashboard-card" style="border-color: rgba(239, 68, 68, 0.28);">
+      <div class="card-header">
+        <h2 class="card-title">Database Cached Torrents</h2>
+        <button class="btn btn-danger btn-sm" onclick="flushDatabaseTorrents()">Flush Cached Streams</button>
+      </div>
+      <div class="data-table-wrap" style="max-height: 380px; overflow-y: auto;">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Release Title</th>
+              <th>Quality</th>
+              <th>Seeders</th>
+              <th>Source</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="torrentsTableBody">
+            <tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Loading cached streams...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    const apiFetch = window.apiFetch;
+    const pollTimers = [];
+    const pollInFlight = { parties: false, warehouse: false, qbit: false, health: false };
+
+    function startAdminPollers() {
+      const schedule = (key, fn, ms) => {
+        const id = setInterval(() => {
+          if (document.hidden || pollInFlight[key]) return;
+          fn();
+        }, ms);
+        pollTimers.push(id);
+      };
+      schedule('parties', pollWatchParties, 5000);
+      schedule('warehouse', pollWarehouseStatus, 2500);
+      schedule('qbit', pollQbitStatus, 3500);
+      schedule('health', pollServerHealthAndStorage, 6000);
+
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          pollWatchParties();
+          pollWarehouseStatus();
+          pollQbitStatus();
+          pollServerHealthAndStorage();
+        }
+      });
+      window.addEventListener('pagehide', () => {
+        while (pollTimers.length) clearInterval(pollTimers.pop());
+      });
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const authorized = await verifyAdminSession();
+      if (!authorized) return;
+
+      await Promise.allSettled([
+        loadAdminDashboardData(),
+        pollServerHealthAndStorage(),
+        pollWarehouseStatus(),
+        pollQbitStatus(),
+        pollWatchParties(),
+        loadAuditLogs(),
+        loadSystemSettings()
+      ]);
+
+      startAdminPollers();
+    });
+
+    // --- watch party control ------------------------------------------------
+    async function pollWatchParties() {
+      const box = document.getElementById('partiesContainer');
+      const count = document.getElementById('partyRoomCount');
+      if (!box || pollInFlight.parties) return;
+      pollInFlight.parties = true;
+      try {
+        const data = await apiFetch('/api/admin/parties');
+        const rooms = data.rooms || [];
+        if (count) count.textContent = `${rooms.length} room${rooms.length === 1 ? '' : 's'}`;
+        if (!rooms.length) {
+          box.innerHTML = '<div style="color:var(--text-muted); padding:0.9rem 0.2rem;">No watch parties are open.</div>';
+          return;
+        }
+        box.innerHTML = '';
+        for (const room of rooms) {
+          const age = Math.max(0, Math.round((Date.now() - (room.createdAt || Date.now())) / 60000));
+          const card = document.createElement('div');
+          card.className = 'drive-card';
+          card.style.marginBottom = '0.6rem';
+
+          const topRow = document.createElement('div');
+          topRow.style.cssText = 'display:flex; justify-content:space-between; align-items:flex-start; gap:0.75rem; flex-wrap:wrap;';
+
+          const info = document.createElement('div');
+          info.style.minWidth = '0';
+          info.innerHTML = `
+            <div style="font-weight:800; font-size:0.95rem;">
+              ${escapeHtml(room.roomId)} · ${escapeHtml(room.title)}
+            </div>
+            <div style="color:var(--text-muted); font-size:0.82rem; margin-top:0.2rem;">
+              Host ${escapeHtml(room.host)} · open ${age} min · ${room.isPlaying ? 'playing' : 'paused'}
+              ${room.mediaType === 'tv' && room.season ? ` · S${room.season} E${room.episode}` : ''}
+            </div>
+          `;
+
+          const membersWrap = document.createElement('div');
+          membersWrap.style.marginTop = '0.35rem';
+          if ((room.members || []).length) {
+            for (const m of room.members) {
+              const tag = document.createElement('span');
+              tag.className = 'member-tag';
+              tag.style.cssText = 'display:inline-flex; align-items:center; gap:0.35rem; margin:0.15rem;';
+              tag.appendChild(document.createTextNode(m.username || 'Viewer'));
+              const kickBtn = document.createElement('button');
+              kickBtn.type = 'button';
+              kickBtn.className = 'btn btn-secondary btn-sm';
+              kickBtn.style.cssText = 'padding:0.05rem 0.4rem; font-size:0.7rem;';
+              kickBtn.textContent = 'Remove';
+              kickBtn.addEventListener('click', () => kickPartyViewer(room.roomId, m.memberId));
+              tag.appendChild(kickBtn);
+              membersWrap.appendChild(tag);
+            }
+          } else {
+            membersWrap.innerHTML = '<span style="color:var(--text-muted);">No viewers connected</span>';
+          }
+          info.appendChild(membersWrap);
+
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'btn btn-primary btn-sm';
+          closeBtn.textContent = 'Close party';
+          closeBtn.addEventListener('click', () => closeWatchParty(room.roomId));
+
+          topRow.appendChild(info);
+          topRow.appendChild(closeBtn);
+          card.appendChild(topRow);
+          box.appendChild(card);
+        }
+      } catch (err) {
+        box.innerHTML = `<div style="color:#fca5a5; padding:0.9rem 0.2rem;">${escapeHtml(err.message)}</div>`;
+      } finally {
+        pollInFlight.parties = false;
+      }
+    }
+
+    async function closeWatchParty(roomId) {
+      if (!confirm(`Close ${roomId} for everyone?`)) return;
+      try {
+        await apiFetch(`/api/admin/parties/${encodeURIComponent(roomId)}/close`, { method: 'POST', body: '{}' });
+        pollWatchParties();
+      } catch (err) { alert(err.message); }
+    }
+
+    async function kickPartyViewer(roomId, memberId) {
+      try {
+        await apiFetch(`/api/admin/parties/${encodeURIComponent(roomId)}/kick`, {
+          method: 'POST',
+          body: JSON.stringify({ memberId })
+        });
+        pollWatchParties();
+      } catch (err) { alert(err.message); }
+    }
+
+    async function verifyAdminSession() {
+      try {
+        const res = await apiFetch('/api/auth/me');
+        if (!res.user || !res.user.isAdmin) {
+          window.location.href = '/';
+          return false;
+        }
+        return true;
+      } catch (_) {
+        window.location.href = '/';
+        return false;
+      }
+    }
+
+    // --- SERVER HEALTH & MULTI-DRIVE STORAGE TELEMETRY ---
+    async function pollServerHealthAndStorage() {
+      if (pollInFlight.health) return;
+      pollInFlight.health = true;
+      try {
+        const h = await apiFetch('/api/admin/server-health');
+        document.getElementById('healthCpuVal').textContent = `${h.cpuPercent}%`;
+        document.getElementById('healthCpuBar').style.width = `${h.cpuPercent}%`;
+        document.getElementById('healthCpuSub').textContent = `${h.cpuCores} Cores • Load ${h.loadAvg1m} • Up ${h.uptimeHours}h`;
+
+        const gpuLabel = h.gpuActivity
+          ? (h.gpuPercent > 0 ? `${h.gpuActivity} · ${h.gpuPercent}%` : h.gpuActivity)
+          : `${h.gpuPercent || 0}%`;
+        document.getElementById('healthGpuVal').textContent = gpuLabel;
+        document.getElementById('healthGpuBar').style.width = h.gpuActive ? '100%' : `${h.gpuPercent || 0}%`;
+
+        document.getElementById('healthRamVal').textContent = `${h.ramPercent}%`;
+        document.getElementById('healthRamBar').style.width = `${h.ramPercent}%`;
+        document.getElementById('healthRamSub').textContent = `${formatBytes(h.ramUsedBytes)} / ${formatBytes(h.ramTotalBytes)}`;
+
+        document.getElementById('whDbSize').textContent = formatBytes(h.dbSizeBytes || 0);
+
+        renderMultiDriveCards(h.drives || []);
+      } catch (_) {} finally {
+        pollInFlight.health = false;
+      }
+    }
+
+    function renderMultiDriveCards(drives) {
+      const container = document.getElementById('drivesGridContainer');
+      if (!container) return;
+      container.innerHTML = '';
+
+      for (const d of drives) {
+        const tot = Math.max(1, d.totalBytes || 1);
+        const dlPct = Math.min(100, Math.max(0, (d.downloadsBytes / tot) * 100));
+        const dbPct = Math.min(100 - dlPct, Math.max(0, (d.databaseBytes / tot) * 100));
+        const otherPct = Math.min(100 - dlPct - dbPct, Math.max(0, (d.otherUsedBytes / tot) * 100));
+
+        const isCustom = !String(d.id).startsWith('mount_');
+        const card = document.createElement('div');
+        card.className = `drive-card ${d.isDefault ? 'is-default' : ''}`;
+
+        card.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.5rem; flex-wrap: wrap;">
+            <div>
+              <div style="font-weight: 800; font-size: 0.95rem; display: flex; align-items: center; gap: 0.45rem;">
+                <span>${escapeHtml(d.label)}</span>
+                ${d.isDefault ? '<span class="badge" style="background:rgba(59,130,246,0.2);color:#93c5fd;border-color:rgba(59,130,246,0.45);">DEFAULT ROUTE</span>' : ''}
+                <span class="badge" style="color:${d.isOnline ? 'var(--success)' : 'var(--danger)'};">${d.isOnline ? 'Mounted' : 'Offline'}</span>
+              </div>
+              <div style="font-size: clamp(0.74rem, 1.5vw, 0.82rem); color: var(--text-muted); margin-top: 0.15rem;">
+                Host: <code>${escapeHtml(d.hostPath)}</code> • qBit: <code>${escapeHtml(d.qbitPath)}</code>
+              </div>
+            </div>
+            <div style="text-align: right;">
+              <div style="font-weight: 800; font-size: 1.05rem; font-variant-numeric: tabular-nums;">
+                ${formatBytes(d.freeBytes)} Free
+              </div>
+              <div style="font-size: clamp(0.7rem, 1.2vw, 0.78rem); color: var(--text-muted);">
+                of ${formatBytes(d.totalBytes)} (${d.usedPercent}% used)
+              </div>
+            </div>
+          </div>
+
+          <div class="segmented-bar" title="Downloads: ${formatBytes(d.downloadsBytes)} | PostgreSQL DB: ${formatBytes(d.databaseBytes)} | System/Other: ${formatBytes(d.otherUsedBytes)} | Free: ${formatBytes(d.freeBytes)}">
+            <div class="seg-slice seg-downloads" style="width: ${dlPct.toFixed(2)}%;"></div>
+            <div class="seg-slice seg-db" style="width: ${dbPct.toFixed(2)}%;"></div>
+            <div class="seg-slice seg-other" style="width: ${otherPct.toFixed(2)}%;"></div>
+          </div>
+
+          <div class="seg-legend" style="justify-content: space-between; font-size: 0.73rem;">
+            <span><strong style="color:#f87171;">Downloads:</strong> ${formatBytes(d.downloadsBytes)}</span>
+            <span><strong style="color:#60a5fa;">DB Catalog:</strong> ${formatBytes(d.databaseBytes)}</span>
+            <span><strong style="color:#c084fc;">System/Other:</strong> ${formatBytes(d.otherUsedBytes)}</span>
+            <span><strong style="color:#94a3b8;">Free:</strong> ${formatBytes(d.freeBytes)}</span>
+          </div>
+
+          <div class="drive-card-actions" style="display: flex; gap: 0.45rem; justify-content: flex-end; margin-top: 0.15rem;"></div>
+        `;
+        const driveActions = card.querySelector('.drive-card-actions');
+        if (!d.isDefault && isCustom) {
+          const defBtn = document.createElement('button');
+          defBtn.type = 'button';
+          defBtn.className = 'btn btn-secondary btn-sm';
+          defBtn.textContent = 'Set as Default';
+          defBtn.addEventListener('click', () => setDefaultStorageDrive(d.id));
+          driveActions.appendChild(defBtn);
+        }
+        if (isCustom && d.id !== 'primary') {
+          const rmBtn = document.createElement('button');
+          rmBtn.type = 'button';
+          rmBtn.className = 'btn btn-danger btn-sm';
+          rmBtn.textContent = 'Remove';
+          rmBtn.addEventListener('click', () => deleteStorageDrive(d.id));
+          driveActions.appendChild(rmBtn);
+        }
+        container.appendChild(card);
+      }
+    }
+
+    async function handleAddStorageDrive(e) {
+      e.preventDefault();
+      const label = document.getElementById('newDriveLabel').value.trim();
+      const hostPath = document.getElementById('newDriveHostPath').value.trim();
+      const qbitPath = document.getElementById('newDriveQbitPath').value.trim() || hostPath;
+      const isDefault = document.getElementById('newDriveDefault').checked;
+
+      try {
+        await apiFetch('/api/admin/drives', {
+          method: 'POST',
+          body: JSON.stringify({ label, hostPath, qbitPath, isDefault })
+        });
+        document.getElementById('newDriveLabel').value = '';
+        document.getElementById('newDriveHostPath').value = '';
+        document.getElementById('newDriveQbitPath').value = '';
+        document.getElementById('newDriveDefault').checked = false;
+        await pollServerHealthAndStorage();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function setDefaultStorageDrive(driveId) {
+      try {
+        await apiFetch('/api/admin/drives/default', {
+          method: 'POST',
+          body: JSON.stringify({ driveId })
+        });
+        await pollServerHealthAndStorage();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function deleteStorageDrive(driveId) {
+      if (!confirm('Remove this drive configuration from MediaHub? (Files on disk will not be touched)')) return;
+      try {
+        await apiFetch(`/api/admin/drives/${encodeURIComponent(driveId)}`, { method: 'DELETE' });
+        await pollServerHealthAndStorage();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // --- WAREHOUSE TELEMETRY & CONTROLS ---
+    const HYDRATOR_JOBS = {
+      credits: 'Full cast & crew',
+      votes: 'Vote data',
+      gaps: 'Popularity gaps',
+      studios: 'Studio links'
+    };
+
+    const nf = (n) => Number(n || 0).toLocaleString();
+
+    /** The rate samples behind the sparkline: one every poll, ~2.5 minutes. */
+    const rateHistory = [];
+    const RATE_HISTORY = 60;
+
+    function renderRateSpark(rate, cap) {
+      if (Number.isFinite(rate)) {
+        rateHistory.push(rate);
+        while (rateHistory.length > RATE_HISTORY) rateHistory.shift();
+      }
+      if (!rateHistory.length) return;
+
+      const peak = Math.max(...rateHistory);
+      const avg = rateHistory.reduce((a, b) => a + b, 0) / rateHistory.length;
+      const n = rateHistory.length;
+      const h = 46;
+      const top = 5;
+      // Scale to the configured cap (floor 0.1 to prevent 0/0 NaN coordinates).
+      const ceiling = Number(cap) > 0 ? Number(cap) : peak;
+      const max = Math.max(0.1, peak, ceiling) * 1.1;
+      let points;
+      if (n === 1) {
+        const y = top + h - (Math.min(rateHistory[0], max) / max) * h;
+        points = `0.0,${y.toFixed(1)} 300.0,${y.toFixed(1)}`;
+      } else {
+        points = rateHistory.map((v, i) => {
+          const x = (i / (n - 1)) * 300;
+          const y = top + h - (Math.min(v, max) / max) * h;
+          return `${x.toFixed(1)},${y.toFixed(1)}`;
+        }).join(' ');
+      }
+      document.getElementById('hydSpark').setAttribute('points', points);
+      document.getElementById('hydSparkArea').setAttribute('points', `${points} 300,56 0,56`);
+      const capLine = document.getElementById('hydSparkCap');
+      if (capLine) {
+        const capY = Number(cap) > 0 ? top + h - (Math.min(Number(cap), max) / max) * h : -10;
+        capLine.setAttribute('y1', capY.toFixed(1));
+        capLine.setAttribute('y2', capY.toFixed(1));
+      }
+      document.getElementById('hydSparkSummary').textContent =
+        `now ${(Number(rate) || 0).toFixed(1)}/s · peak ${peak.toFixed(1)}/s · avg ${avg.toFixed(1)}/s` +
+        (Number(cap) > 0 ? ` · cap ${Number(cap)}/s` : '');
+    }
+
+    /**
+     * One poll for one card: what the catalogue holds (the finished core
+     * import) and what the background worker is still filling in, including
+     * the work it has already completed.
+     */
+    async function pollWarehouseStatus() {
+      if (pollInFlight.warehouse) return;
+      pollInFlight.warehouse = true;
+      try {
+        const st = await apiFetch('/api/admin/warehouse/status');
+        const h = st.hydrator;
+        const total = Number(st.totalCatalogCount || 0);
+        const hydrated = Number(st.hydratedCount || 0);
+        const unhydrated = Number(st.unhydratedCount || 0);
+        const percentage = Number(st.percentage || 0);
+
+        const concSel = document.getElementById('whConcurrencySelect');
+        if (concSel && document.activeElement !== concSel) {
+          const wanted = String(st.concurrency || '');
+          if ([...concSel.options].some((o) => o.value === wanted)) concSel.value = wanted;
+        }
+        const delaySel = document.getElementById('whDelaySelect');
+        if (delaySel && document.activeElement !== delaySel) {
+          const wanted = String(st.batchDelayMs || '');
+          if ([...delaySel.options].some((o) => o.value === wanted)) delaySel.value = wanted;
+        }
+
+        document.getElementById('whTotalCount').textContent = nf(total);
+        document.getElementById('whHydratedCount').textContent = nf(hydrated);
+        document.getElementById('whHydratedPct').textContent = `${percentage}%`;
+        document.getElementById('whCoreBar').style.width = `${Math.min(100, percentage)}%`;
+        document.getElementById('whMoviesTvSplit').textContent =
+          `${nf(st.moviesCount)} / ${nf(st.tvCount)}`;
+        document.getElementById('metricWarehouseTotal').textContent = nf(total);
+
+        const backfillState = !h ? 'backfill unknown'
+          : !h.running ? 'backfill stopped'
+            : h.paused ? 'backfill paused'
+              : `backfill ${h.requestsPerSec || 0}/s`;
+        document.getElementById('metricWarehouseSub').textContent =
+          `${nf(hydrated)} core (${percentage}%) · ${backfillState}`;
+
+        document.getElementById('whCoreLine').textContent = unhydrated > 0
+          ? `Core import: ${nf(total - unhydrated)} of ${nf(total)} (${percentage}%)`
+          : `Core import complete — ${nf(total)} titles at 100%`;
+
+        document.getElementById('whLastSyncLabel').textContent = st.lastSyncAt
+          ? `last: ${new Date(st.lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
+          : 'last: never';
+        document.getElementById('whNextSync').textContent = st.nextHourlySyncAt
+          ? new Date(st.nextHourlySyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : 'On the hour';
+
+        if (!h) return;
+
+        const badge = document.getElementById('whModeBadge');
+        if (!h.running) {
+          badge.textContent = 'BACKFILL STOPPED';
+          badge.style.color = 'var(--danger, #f87171)';
+        } else if (h.paused) {
+          badge.textContent = 'BACKFILL PAUSED';
+          badge.style.color = 'var(--warning, #fde047)';
+        } else {
+          badge.textContent = 'BACKFILL RUNNING';
+          badge.style.color = '#60a5fa';
+        }
+
+        const rate = Number(h.requestsPerSec || 0);
+        const cap = Number(h.rateCap || h.targetRate || 0);
+
+        // ---- overall progress, counting what is already finished ----
+        const workDone = Number(h.backfillDone || 0);
+        const workTotal = Number(h.backfillTotalWork || 0);
+        const overall = Number(h.backfillCoverage || 0);
+        document.getElementById('hydOverallPct').textContent = `${overall}%`;
+        document.getElementById('hydOverallBar').style.width = `${Math.min(100, overall)}%`;
+        document.getElementById('hydDoneTotal').textContent = nf(workDone);
+        document.getElementById('hydTotalWork').textContent = nf(workTotal);
+        document.getElementById('hydLeftTotal').textContent = nf(h.backfillRemaining);
+        document.getElementById('hydOverallEta').textContent = formatEta(h.backfillEtaSeconds);
+
+        // ---- worker strip ----
+        const job = !h.running ? 'Stopped'
+          : h.paused ? 'Paused'
+            : (HYDRATOR_JOBS[h.job] || h.job || '-');
+        const inFlight = Number(h.inFlight || 0);
+      document.getElementById('hydJob').textContent =
+        job + (inFlight > 1 ? ` · ${inFlight} in flight` : '');
+        document.getElementById('hydRate').textContent = `${rate}/s of ${cap}/s`;
+        document.getElementById('hydDone').textContent = `${nf(h.requestsDone)} requests`;
+        document.getElementById('hydStarted').textContent = h.startedAt
+          ? new Date(h.startedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : '-';
+
+        const errEl = document.getElementById('hydError');
+        errEl.textContent = h.lastError || 'None';
+        errEl.style.color = h.lastError ? 'var(--danger, #f87171)' : 'var(--success)';
+        errEl.title = h.lastError
+          ? `${h.lastError}${h.lastErrorAt ? ` (${new Date(h.lastErrorAt).toLocaleTimeString()})` : ''}`
+          : '';
+
+        // ---- queue cards ----
+        const fill = (prefix, remaining, done, coverage, eta, session) => {
+          document.getElementById(`${prefix}Left`).textContent = nf(remaining);
+          document.getElementById(`${prefix}Done`).textContent = nf(done);
+          document.getElementById(`${prefix}Pct`).textContent = `${coverage || 0}%`;
+          // A queue at 0.16% would otherwise draw nothing at all; a sliver tells
+          // the truth ("it has started") better than an empty bar.
+          const visible = coverage > 0 ? Math.max(1, Math.min(100, coverage)) : 0;
+          document.getElementById(`${prefix}Bar`).style.width = `${visible}%`;
+          document.getElementById(`${prefix}Eta`).textContent = formatEta(eta);
+          document.getElementById(`${prefix}Session`).textContent = nf(session);
+        };
+        fill('hydCredits', h.creditsRemaining, h.creditsDoneTotal, h.creditsCoverage,
+          h.creditsEtaSeconds, h.creditsDone);
+        fill('hydVotes', h.votesRemaining, h.votesDoneTotal, h.votesCoverage,
+          h.votesEtaSeconds, h.votesDone);
+        fill('hydStudios', h.studiosRemaining, h.studiosDoneTotal, h.studiosCoverage,
+          h.studiosEtaSeconds, h.studiosDone);
+
+        document.getElementById('hydCreditRows').textContent = nf(h.creditRows);
+        document.getElementById('hydStudioCount').textContent = nf(h.studioCount);
+        document.getElementById('hydStudioLinks').textContent = nf(h.studioLinks);
+        document.getElementById('hydLibrary').textContent = nf(h.libraryTitles);
+
+        // ---- toggle + speed state ----
+        const toggle = document.getElementById('hydToggle');
+        if (!h.running) {
+          toggle.textContent = 'Start Backfill';
+          toggle.className = 'btn btn-local btn-sm';
+        } else if (h.paused) {
+          toggle.textContent = 'Resume Backfill';
+          toggle.className = 'btn btn-local btn-sm';
+        } else {
+          toggle.textContent = 'Pause Backfill';
+          toggle.className = 'btn btn-secondary btn-sm';
+        }
+        const speed = document.getElementById('hydSpeed');
+        if (speed && document.activeElement !== speed) {
+          const wanted = String(Math.round(Number(h.targetRate || h.rateCap || 0)));
+          if ([...speed.options].some((o) => o.value === wanted)) speed.value = wanted;
+        }
+
+        renderRateSpark(rate, cap);
+
+        document.getElementById('hydStatsAt').textContent = h.statsAt
+          ? new Date(h.statsAt).toLocaleTimeString()
+          : '-';
+      } catch (_) {} finally {
+        pollInFlight.warehouse = false;
+      }
+    }
+
+    async function controlHydrator(action) {
+      try {
+        await apiFetch('/api/admin/hydrator/control', {
+          method: 'POST',
+          body: JSON.stringify({ action })
+        });
+        await pollWarehouseStatus();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    /** Speed presets, in requests per second. Persisted server-side. */
+    async function setHydratorSpeed(rate) {
+      try {
+        await apiFetch('/api/admin/hydrator/control', {
+          method: 'POST',
+          body: JSON.stringify({ action: 'speed', rate: Number(rate) })
+        });
+        await pollWarehouseStatus();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function triggerFullWarehouseSync(downloadExports = true) {
+      const concurrency = parseInt(document.getElementById('whConcurrencySelect').value, 10) || 4;
+      const batchDelayMs = parseInt(document.getElementById('whDelaySelect').value, 10) || 320;
+      try {
+        await apiFetch('/api/admin/warehouse/sync-full', {
+          method: 'POST',
+          body: JSON.stringify({ downloadExports, concurrency, batchDelayMs })
+        });
+        await pollWarehouseStatus();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function controlWarehouseWorker(action) {
+      try {
+        await apiFetch('/api/admin/warehouse/control', {
+          method: 'POST',
+          body: JSON.stringify({ action })
+        });
+        await pollWarehouseStatus();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function updateWarehouseThrottle() {
+      const concurrency = parseInt(document.getElementById('whConcurrencySelect').value, 10) || 4;
+      const batchDelayMs = parseInt(document.getElementById('whDelaySelect').value, 10) || 320;
+      try {
+        await apiFetch('/api/admin/warehouse/control', {
+          method: 'POST',
+          body: JSON.stringify({ concurrency, batchDelayMs })
+        });
+      } catch (_) {}
+    }
+
+    async function triggerHourlyWarehouseSync() {
+      try {
+        const res = await apiFetch('/api/admin/warehouse/sync-hourly', { method: 'POST' });
+        await pollWarehouseStatus();
+        alert(`Hourly incremental sync complete (${res.updatedCount || 0} titles updated).`);
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function vacuumWarehouseDb() {
+      try {
+        const res = await apiFetch('/api/admin/warehouse/vacuum', { method: 'POST' });
+        alert(res.message);
+        await pollServerHealthAndStorage();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function purgeWarehouseDb() {
+      // A single OK on a remote is not enough to delete 1.5 million titles.
+      const typed = prompt(
+        'MASTER ADMIN WARNING: this deletes every row in local_media_catalog and cannot be undone.\n' +
+        'Type PURGE to confirm.'
+      );
+      if (typed !== 'PURGE') return;
+      try {
+        const res = await apiFetch('/api/admin/warehouse/purge', { method: 'POST' });
+        alert(res.message);
+        await pollWarehouseStatus();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    // --- CORE ADMIN DATA ---
+    async function loadAdminDashboardData() {
+      const [metricsRes, usersRes, invitesRes, torrentsRes] = await Promise.allSettled([
+        apiFetch('/api/admin/metrics'),
+        apiFetch('/api/admin/users'),
+        apiFetch('/api/admin/invites'),
+        apiFetch('/api/admin/table/torrents')
+      ]);
+
+      if (metricsRes.status === 'fulfilled' && metricsRes.value) {
+        const metrics = metricsRes.value;
+        document.getElementById('metricTorrents').textContent = metrics.totalTorrents;
+        document.getElementById('metricPermanentSub').textContent = `${metrics.permanentTorrents || 0} Permanent Pinned`;
+        document.getElementById('metricUsersSessions').textContent = `${metrics.totalUsers} / ${metrics.activeSessions}`;
+        document.getElementById('metricIndexers').textContent = `Prowlarr: ${metrics.activeIndexers}`;
+      }
+
+      const uBody = document.getElementById('usersTableBody');
+      uBody.innerHTML = '';
+      if (usersRes.status === 'rejected') {
+        uBody.innerHTML = `<tr><td colspan="7" style="text-align: center; color: #fca5a5;">Failed to load accounts: ${escapeHtml(usersRes.reason?.message || 'Error')}</td></tr>`;
+      } else {
+        const users = usersRes.value || [];
+        for (const u of users) {
+          const isMaster = u.is_immutable_master;
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>#${u.id}</td>
+            <td><strong>${escapeHtml(u.username)}</strong></td>
+            <td>
+              ${
+                isMaster
+                  ? '<span class="badge" style="background: rgba(229,9,20,0.2); color: #fca5a5; border-color: var(--accent);">IMMUNE MASTER</span>'
+                  : (u.is_admin ? '<span class="badge" style="color: var(--success);">Admin</span>' : '<span class="badge">User</span>')
+              }
+            </td>
+            <td>${u.discord_username ? `<code>@${escapeHtml(u.discord_username)}</code>` : '<span style="color:var(--text-muted);">-</span>'}</td>
+            <td data-cell="streams"></td>
+            <td data-cell="perm"></td>
+            <td data-cell="actions"></td>
+          `;
+          if (isMaster) {
+            tr.querySelector('[data-cell="streams"]').textContent = 'Unlimited (99)';
+            tr.querySelector('[data-cell="perm"]').textContent = 'Always Allowed';
+            tr.querySelector('[data-cell="actions"]').innerHTML = '<span style="font-size: clamp(0.78rem, 1.5vw, 0.9rem); color: var(--text-muted);">Protected</span>';
+          } else {
+            const streamsInp = document.createElement('input');
+            streamsInp.type = 'number';
+            streamsInp.className = 'form-input';
+            streamsInp.style.cssText = 'width: 72px; padding: 0.25rem 0.45rem;';
+            streamsInp.value = String(u.max_streams || 3);
+            streamsInp.min = '1';
+            streamsInp.max = '20';
+            streamsInp.setAttribute('aria-label', `Max concurrent streams for ${u.username}`);
+            streamsInp.addEventListener('change', () => updateUserRoleAndQuotas(u.id, undefined, streamsInp.value, undefined));
+            tr.querySelector('[data-cell="streams"]').appendChild(streamsInp);
+
+            const permCb = document.createElement('input');
+            permCb.type = 'checkbox';
+            permCb.checked = Boolean(u.can_delete_permanent);
+            permCb.setAttribute('aria-label', `Allow ${u.username} to delete permanent downloads`);
+            permCb.addEventListener('change', () => updateUserRoleAndQuotas(u.id, undefined, undefined, permCb.checked));
+            tr.querySelector('[data-cell="perm"]').appendChild(permCb);
+
+            const roleBtn = document.createElement('button');
+            roleBtn.type = 'button';
+            roleBtn.className = `btn ${u.is_admin ? 'btn-danger' : 'btn-secondary'} btn-sm`;
+            roleBtn.textContent = u.is_admin ? 'Revoke Admin' : 'Make Admin';
+            roleBtn.addEventListener('click', () => updateUserRoleAndQuotas(u.id, !u.is_admin, undefined, undefined));
+            tr.querySelector('[data-cell="actions"]').appendChild(roleBtn);
+          }
+          uBody.appendChild(tr);
+        }
+      }
+
+      const invBody = document.getElementById('invitesTableBody');
+      invBody.innerHTML = '';
+      if (invitesRes.status === 'rejected') {
+        invBody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: #fca5a5;">Failed to load invites: ${escapeHtml(invitesRes.reason?.message || 'Error')}</td></tr>`;
+      } else {
+        const invites = invitesRes.value || [];
+        if (!invites.length) {
+          invBody.innerHTML = '<tr><td colspan="8" style="text-align: center; color: var(--text-muted);">No invites generated.</td></tr>';
+        } else {
+          for (const inv of invites) {
+            const isTimeExpired = inv.expires_at && new Date(inv.expires_at) <= new Date();
+            const effectivelyActive = inv.is_active && !isTimeExpired && inv.uses < inv.max_uses;
+            const statusLabel = effectivelyActive ? 'Active' : (isTimeExpired ? 'Expired' : 'Exhausted');
+            const expiresLabel = inv.expires_at
+              ? new Date(inv.expires_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })
+              : 'Never';
+            const claimedInfo = inv.claimed_by_username
+              ? `${escapeHtml(inv.claimed_by_username)} (${new Date(inv.claimed_at).toLocaleDateString()})`
+              : '-';
+
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td><code>${escapeHtml(inv.code)}</code></td>
+              <td>${inv.uses} / ${inv.max_uses}</td>
+              <td style="color: ${inv.grants_admin ? 'var(--danger)' : 'inherit'}">${inv.grants_admin ? 'Admin' : 'User'}</td>
+              <td style="color: ${effectivelyActive ? 'var(--success)' : 'var(--text-muted)'}">${statusLabel}</td>
+              <td>${escapeHtml(inv.created_by_username || 'Admin')}</td>
+              <td>${claimedInfo}</td>
+              <td style="color: var(--text-muted); font-size: clamp(0.78rem, 1.5vw, 0.9rem);">${expiresLabel}</td>
+              <td data-cell="actions" style="display: flex; gap: 0.4rem;"></td>
+            `;
+            const actCell = tr.querySelector('[data-cell="actions"]');
+            const copyBtn = document.createElement('button');
+            copyBtn.type = 'button';
+            copyBtn.className = 'btn btn-secondary btn-sm';
+            copyBtn.textContent = 'Copy Link';
+            copyBtn.addEventListener('click', () => copyInviteLink(inv.code, copyBtn));
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn btn-danger btn-sm';
+            delBtn.textContent = 'Delete';
+            delBtn.addEventListener('click', () => deleteAdminInvite(inv.code));
+            actCell.appendChild(copyBtn);
+            actCell.appendChild(delBtn);
+            invBody.appendChild(tr);
+          }
+        }
+      }
+
+      const torBody = document.getElementById('torrentsTableBody');
+      torBody.innerHTML = '';
+      if (torrentsRes.status === 'rejected') {
+        torBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: #fca5a5;">Failed to load cached streams: ${escapeHtml(torrentsRes.reason?.message || 'Error')}</td></tr>`;
+      } else {
+        const torrents = torrentsRes.value || [];
+        if (!torrents.length) {
+          torBody.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">Database is empty.</td></tr>';
+        } else {
+          for (const t of torrents) {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+              <td>
+                <div class="cell-clamp" style="max-width: 440px;" title="${escapeHtml(t.release_title)}">
+                  ${t.is_permanent ? '<span class="badge" style="color:#93c5fd;margin-right:0.35rem;">PERMANENT</span>' : ''}
+                  ${escapeHtml(t.release_title)}
+                </div>
+              </td>
+              <td>${escapeHtml(t.quality)}</td>
+              <td>${t.seeders}</td>
+              <td>${escapeHtml(t.source_indexer)}</td>
+              <td data-cell="actions"></td>
+            `;
+            const rmBtn = document.createElement('button');
+            rmBtn.type = 'button';
+            rmBtn.className = 'btn btn-secondary btn-sm';
+            rmBtn.textContent = 'Remove';
+            rmBtn.addEventListener('click', () => deleteCachedTorrent(t.info_hash));
+            tr.querySelector('[data-cell="actions"]').appendChild(rmBtn);
+            torBody.appendChild(tr);
+          }
+        }
+      }
+    }
+
+    async function updateUserRoleAndQuotas(userId, isAdmin, maxStreams, canDeletePermanent) {
+      try {
+        await apiFetch(`/api/admin/users/${userId}/role`, {
+          method: 'POST',
+          body: JSON.stringify({ isAdmin, maxStreams, canDeletePermanent })
+        });
+        await loadAdminDashboardData();
+        await loadAuditLogs();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function loadSystemSettings() {
+      try {
+        const settings = await apiFetch('/api/admin/settings');
+        if (settings.cleanup_rules) {
+          document.getElementById('cleanupEnabledToggle').checked = Boolean(settings.cleanup_rules.enabled);
+          document.getElementById('cleanupDaysInput').value = settings.cleanup_rules.maxInactiveDays ?? 14;
+          document.getElementById('cleanupRatioInput').value = settings.cleanup_rules.minRatio ?? 1.0;
+        }
+        const ic = settings.integrations_config || {};
+        const dc = settings.discord_config || {};
+        document.getElementById('omdbApiKeyInput').value = ic.omdbApiKey || '';
+        document.getElementById('discordBotTokenInput').value = ic.discordBotToken || '';
+        document.getElementById('discordWebhookInput').value = ic.webhookUrl || dc.webhookUrl || '';
+      } catch (_) {}
+    }
+
+    async function saveIntegrationsConfig() {
+      const value = {
+        omdbApiKey: document.getElementById('omdbApiKeyInput').value.trim(),
+        discordBotToken: document.getElementById('discordBotTokenInput').value.trim(),
+        webhookUrl: document.getElementById('discordWebhookInput').value.trim()
+      };
+      try {
+        await apiFetch('/api/admin/settings', {
+          method: 'POST',
+          body: JSON.stringify({ key: 'integrations_config', value })
+        });
+        alert('Integration keys saved.');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function saveCleanupSettings() {
+      const value = {
+        enabled: document.getElementById('cleanupEnabledToggle').checked,
+        maxInactiveDays: parseFloat(document.getElementById('cleanupDaysInput').value) || 14,
+        minRatio: parseFloat(document.getElementById('cleanupRatioInput').value) || 1.0
+      };
+      try {
+        await apiFetch('/api/admin/settings', {
+          method: 'POST',
+          body: JSON.stringify({ key: 'cleanup_rules', value })
+        });
+        alert('Cleanup rules updated.');
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function pollQbitStatus() {
+      if (pollInFlight.qbit) return;
+      pollInFlight.qbit = true;
+      const statusEl = document.getElementById('qbitStatusIndicator');
+      try {
+        const qbitList = await apiFetch('/api/qbit/status');
+        const qBody = document.getElementById('qbitTableBody');
+
+        statusEl.textContent = 'Live tracking & auto-remux active';
+        statusEl.style.color = 'var(--success)';
+
+        qBody.innerHTML = '';
+        if (!qbitList || !qbitList.length) {
+          qBody.innerHTML = '<tr><td colspan="6" style="text-align: center; color: var(--text-muted);">Transfer queue is empty.</td></tr>';
+          return;
+        }
+
+        for (const q of qbitList) {
+          const dlPct = Math.round((q.progress || 0) * 100);
+          const isPaused = /paused/i.test(q.state);
+          const isRemuxing = q.progress >= 1 && (q.remuxStatus === 'remuxing' || q.remuxStatus === 'inspecting');
+          const remuxPct = q.remuxProgressPct ?? 0;
+
+          let barWidth = dlPct;
+          let barColor = dlPct === 100 ? 'var(--success)' : 'var(--local-blue)';
+          let statusLabel = dlPct === 100 ? 'Ready on Server Disk' : `Downloading (${dlPct}%)`;
+
+          const verifyRunning = q.verifyStatus && !['ok', 'fixed', 'failed'].includes(q.verifyStatus);
+
+          if (verifyRunning) {
+            barWidth = q.verifyProgress ?? 0;
+            barColor = '#38bdf8';
+            statusLabel = `Verifying — ${q.verifyDetails || q.verifyStatus}`;
+          } else if (q.verifyStatus === 'ok' || q.verifyStatus === 'fixed') {
+            barWidth = 100;
+            barColor = 'var(--success)';
+            statusLabel = `Verified — ${q.verifyDetails || 'healthy'}`;
+          } else if (q.verifyStatus === 'failed') {
+            barWidth = 100;
+            barColor = 'var(--danger)';
+            statusLabel = `Verify failed — ${q.verifyDetails || 'see server logs'}`;
+          } else if (isRemuxing) {
+            barWidth = remuxPct;
+            barColor = 'var(--remux-purple)';
+            statusLabel = `Remuxing Video & Audio (${remuxPct}%)`;
+          } else if (q.progress >= 1 && q.remuxStatus === 'ready') {
+            statusLabel = 'Remuxed & Ready (MP4)';
+          } else if (q.progress >= 1 && q.remuxStatus === 'failed') {
+            barWidth = remuxPct;
+            barColor = 'var(--danger)';
+            statusLabel = 'Remux Failed — retrying';
+          }
+
+          const speedLines = [`DL ${formatBytes(q.dlspeed)}/s`];
+          if (q.verifySpeed) speedLines.push(`Verify ${formatBytes(q.verifySpeed)}/s`);
+          if (q.dlEta) speedLines.push(`DL ETA: ${formatEta(q.dlEta)}`);
+          if (q.verifyEta) speedLines.push(`Verify ETA: ${formatEta(q.verifyEta)}`);
+          speedLines.push(`<span style="color: var(--text-muted); font-size: 0.75rem;">UL ${formatBytes(q.upspeed)}/s</span>`);
+
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td><div class="cell-clamp" style="max-width: 300px;" title="${escapeHtml(q.name)}"><strong>${escapeHtml(q.name)}</strong></div></td>
+            <td><code>${escapeHtml(q.savePath || '/downloads')}</code></td>
+            <td data-cell="perm"></td>
+            <td style="min-width: 220px;">
+              <div style="display: flex; justify-content: space-between; font-size: clamp(0.74rem, 1.5vw, 0.82rem); margin-bottom: 0.25rem;">
+                <span title="${escapeHtml(statusLabel)}" style="color: ${barColor}; font-weight: 700; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(statusLabel)}</span>
+                <span style="font-variant-numeric: tabular-nums;">${barWidth}%</span>
+              </div>
+              <div style="height: 6px; background: rgba(255,255,255,0.08); border-radius: 99px; overflow: hidden;">
+                <div style="height: 100%; width: ${barWidth}%; background: ${barColor}; transition: width 0.3s ease;"></div>
+              </div>
+            </td>
+            <td style="font-variant-numeric: tabular-nums;">${speedLines.join('<br/>')}</td>
+            <td style="vertical-align: middle;">
+              <div data-cell="controls" style="display: flex; gap: 0.35rem; flex-wrap: wrap;"></div>
+            </td>
+          `;
+
+          const permBtn = document.createElement('button');
+          permBtn.type = 'button';
+          permBtn.className = 'btn btn-secondary btn-sm';
+          permBtn.textContent = q.isPermanent ? 'Permanent' : 'Standard';
+          permBtn.addEventListener('click', () => togglePermanentFromAdmin(q.hash, q.name || '', !q.isPermanent));
+          tr.querySelector('[data-cell="perm"]').appendChild(permBtn);
+
+          const ctrlBox = tr.querySelector('[data-cell="controls"]');
+          const verBtn = document.createElement('button');
+          verBtn.type = 'button';
+          verBtn.className = 'btn btn-secondary btn-sm';
+          if (verifyRunning) {
+            verBtn.disabled = true;
+            verBtn.textContent = 'Verifying…';
+          } else {
+            verBtn.textContent = 'Verify';
+            verBtn.title = 'Decode the whole file and repair it if anything is wrong';
+            verBtn.addEventListener('click', () => verifyDownload(q.hash));
+          }
+          ctrlBox.appendChild(verBtn);
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'btn btn-secondary btn-sm';
+          toggleBtn.textContent = isPaused ? 'Resume' : 'Pause';
+          toggleBtn.addEventListener('click', () => controlQbitTorrent(q.hash, isPaused ? 'resume' : 'pause'));
+          ctrlBox.appendChild(toggleBtn);
+
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'btn btn-danger btn-sm';
+          delBtn.textContent = 'Delete';
+          delBtn.addEventListener('click', () => controlQbitTorrent(q.hash, 'delete'));
+          ctrlBox.appendChild(delBtn);
+
+          qBody.appendChild(tr);
+        }
+      } catch (_) {
+        statusEl.textContent = 'qBittorrent Offline';
+        statusEl.style.color = 'var(--danger)';
+      } finally {
+        pollInFlight.qbit = false;
+      }
+    }
+
+    async function controlQbitTorrent(hash, action) {
+      if (action === 'delete' && !confirm('Delete this torrent and its files from disk?')) return;
+      try {
+        await apiFetch('/api/qbit/control', {
+          method: 'POST',
+          body: JSON.stringify({ hash, action, deleteFiles: true })
+        });
+        await pollQbitStatus();
+        await loadAuditLogs();
+      } catch (err) {
+        alert(err.message);
+        // Self-heal stale rows: if the torrent is already gone, re-poll
+        // so the dead row disappears from the table instead of lingering.
+        await pollQbitStatus();
+      }
+    }
+
+    async function verifyDownload(hash) {
+      try {
+        await apiFetch(`/api/admin/downloads/${hash}/verify`, { method: 'POST' });
+        await pollQbitStatus();
+      } catch (err) {
+        alert('Could not start verification: ' + err.message);
+      }
+    }
+
+    async function togglePermanentFromAdmin(infoHash, title, isPermanent) {
+      try {
+        await apiFetch('/api/torrents/permanent', {
+          method: 'POST',
+          body: JSON.stringify({ infoHash, title, isPermanent })
+        });
+        await pollQbitStatus();
+        await loadAdminDashboardData();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function loadAuditLogs() {
+      try {
+        const logs = await apiFetch('/api/admin/audit');
+        const body = document.getElementById('auditTableBody');
+        body.innerHTML = '';
+        if (!logs.length) {
+          body.innerHTML = '<tr><td colspan="5" style="text-align: center; color: var(--text-muted);">No audit events logged yet.</td></tr>';
+          return;
+        }
+        for (const l of logs) {
+          const ts = new Date(l.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'medium' });
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td style="color: var(--text-muted); white-space: nowrap;">${ts}</td>
+            <td><strong>${escapeHtml(l.username || 'System')}</strong></td>
+            <td><code>${escapeHtml(l.event_type)}</code></td>
+            <td>${escapeHtml(l.details)}</td>
+            <td style="color: var(--text-muted); font-family: monospace;">${escapeHtml(l.ip_address)}</td>
+          `;
+          body.appendChild(tr);
+        }
+      } catch (_) {}
+    }
+
+    async function createAdminInvite() {
+      const customCode = document.getElementById('newInviteCustomCode').value.trim();
+      const maxUses = parseInt(document.getElementById('newInviteMaxUses').value, 10) || 1;
+      const expiresInMinutes = parseInt(document.getElementById('newInviteExpiry').value, 10) || 0;
+      const grantsAdmin = document.getElementById('newInviteGrantsAdmin').checked;
+
+      try {
+        await apiFetch('/api/admin/invites', {
+          method: 'POST',
+          body: JSON.stringify({ customCode, maxUses, expiresInMinutes, grantsAdmin })
+        });
+        document.getElementById('newInviteCustomCode').value = '';
+        await loadAdminDashboardData();
+        await loadAuditLogs();
+      } catch (err) {
+        alert('Failed to generate invite: ' + err.message);
+      }
+    }
+
+    // navigator.clipboard only exists on secure origins (https/localhost); plain-http LAN addresses need the execCommand fallback
+    function legacyCopyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;pointer-events:none;';
+      document.body.appendChild(ta);
+      ta.select();
+      ta.setSelectionRange(0, text.length);
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (_) {}
+      ta.remove();
+      return ok;
+    }
+
+    function copyTextToClipboard(text) {
+      if (navigator.clipboard && window.isSecureContext) {
+        return navigator.clipboard.writeText(text).then(() => true).catch(() => legacyCopyText(text));
+      }
+      return Promise.resolve(legacyCopyText(text));
+    }
+
+    function copyInviteLink(code, btn) {
+      const inviteUrl = `${window.location.origin}/?invite=${encodeURIComponent(code)}`;
+      const original = btn ? (btn.dataset.label || (btn.dataset.label = btn.textContent)) : '';
+      copyTextToClipboard(inviteUrl).then(ok => {
+        if (!btn) return;
+        btn.textContent = ok ? 'Copied' : 'Copy failed';
+        clearTimeout(btn._copyTimer);
+        btn._copyTimer = setTimeout(() => { btn.textContent = original; }, 1800);
+      });
+    }
+
+    async function deleteAdminInvite(code) {
+      if (!confirm(`Delete invite code ${code}?`)) return;
+      try {
+        await apiFetch(`/api/admin/invites/${encodeURIComponent(code)}`, { method: 'DELETE' });
+        await loadAdminDashboardData();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function deleteCachedTorrent(hash) {
+      try {
+        await apiFetch(`/api/admin/table/torrents/${hash}`, { method: 'DELETE' });
+        await loadAdminDashboardData();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function flushDatabaseTorrents() {
+      if (!confirm('Flush all cached streams from PostgreSQL?')) return;
+      try {
+        await apiFetch('/api/admin/flush', { method: 'POST' });
+        await loadAdminDashboardData();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    function formatBytes(bytes) {
+      const b = parseInt(bytes, 10) || 0;
+      if (b === 0) return '0 B';
+      const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+      const i = Math.floor(Math.log(b) / Math.log(1024));
+      return `${(b / Math.pow(1024, i)).toFixed(i > 1 ? 2 : 0)} ${units[i]}`;
+    }
+
+    function formatEta(seconds) {
+      if (seconds === null || seconds === undefined || !isFinite(seconds) || seconds < 0) return 'Calculating...';
+      if (seconds === 0) return 'Complete';
+      const s = Math.round(seconds);
+      const d = Math.floor(s / 86400);
+      const h = Math.floor((s % 86400) / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const rem = s % 60;
+      if (d > 0) return `${d}d ${h}h ${m}m`;
+      if (h > 0) return `${h}h ${m}m ${rem}s`;
+      if (m > 0) return `${m}m ${rem}s`;
+      return `${rem}s`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+  </script>
+  <script src="/profile-nav.js" defer></script>
+</body>
+</html>

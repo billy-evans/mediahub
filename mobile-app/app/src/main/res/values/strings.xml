@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Watchtower</string>
+    <string name="tile_label">AI Watch</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_ai">AI</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_system">System</string>
+    <string name="nav_more">More</string>
+</resources>

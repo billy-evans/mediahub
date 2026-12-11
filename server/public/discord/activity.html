@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#07080c" />
+<link rel="manifest" href="/manifest.json" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<title>MediaHub Watch Party — Discord Activity</title>
+<style>
+  :root {
+    --bg-primary: #07080c;
+    --bg-secondary: #0f1219;
+    --bg-elevated: #171c28;
+    --accent: #e50914;
+    --accent-hover: #ff1420;
+    --local-blue: #3b82f6;
+    --text-main: #f8fafc;
+    --text-muted: #94a3b8;
+    --border-color: rgba(255, 255, 255, 0.08);
+    --border-hover: rgba(255, 255, 255, 0.22);
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --radius: 10px;
+    --radius-lg: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: radial-gradient(1200px 700px at 15% -10%, rgba(229, 9, 20, 0.16), transparent 60%), var(--bg-primary);
+    color: var(--text-main);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    line-height: 1.5;
+    min-height: 100%;
+    overflow-x: hidden;
+  }
+  .shell { max-width: 880px; margin: 0 auto; padding: clamp(12px, 2.4vw, 28px); display: flex; flex-direction: column; gap: 1rem; }
+  header { display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 0.6rem; font-weight: 800; letter-spacing: -0.02em; font-size: 1.1rem; }
+  .brand-mark { width: 30px; height: 30px; border-radius: 8px; background: linear-gradient(135deg, var(--accent), #7f1d1d); display: grid; place-items: center; font-size: 0.9rem; }
+  .pill { margin-left: auto; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; padding: 0.28rem 0.6rem; border-radius: 999px; border: 1px solid var(--border-color); color: var(--text-muted); background: var(--bg-elevated); }
+  .pill.ok { color: #a7f3d0; border-color: rgba(16, 185, 129, 0.4); }
+  .pill.warn { color: #fde68a; border-color: rgba(245, 158, 11, 0.4); }
+  .pill.err { color: #fecaca; border-color: rgba(239, 68, 68, 0.45); }
+  .card { background: var(--bg-secondary); border: 1px solid var(--border-color); border-radius: var(--radius-lg); padding: clamp(0.85rem, 2vw, 1.25rem); }
+  .card h2 { font-size: 1rem; margin-bottom: 0.65rem; letter-spacing: -0.01em; }
+  .card p.hint { color: var(--text-muted); font-size: 0.82rem; margin-bottom: 0.75rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0.65rem; }
+  label.field { display: flex; flex-direction: column; gap: 0.28rem; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
+  input, select {
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    color: var(--text-main);
+    font-size: 0.9rem;
+    padding: 0.55rem 0.65rem;
+    width: 100%;
+    min-width: 0;
+  }
+  input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible {
+    outline: 2px solid var(--local-blue);
+    outline-offset: 2px;
+  }
+  .row { display: flex; gap: 0.55rem; flex-wrap: wrap; align-items: center; }
+  button,
+  a.btn-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    border-radius: 8px;
+    padding: 0.55rem 0.9rem;
+    border: 1px solid var(--border-color);
+    background: var(--bg-elevated);
+    color: var(--text-main);
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s, transform 0.1s;
+  }
+  button:hover:not(:disabled),
+  a.btn-link:hover { border-color: var(--border-hover); }
+  button:active:not(:disabled),
+  a.btn-link:active { transform: scale(0.98); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  button.primary,
+  a.btn-link.primary { background: var(--accent); border-color: var(--accent); }
+  button.primary:hover:not(:disabled),
+  a.btn-link.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  button.blue { background: var(--local-blue); border-color: var(--local-blue); }
+  .status { font-size: 0.84rem; color: var(--text-muted); min-height: 1.3em; }
+  .status.error { color: #fecaca; }
+  .status.ok { color: #a7f3d0; }
+  .room-head { display: flex; align-items: baseline; gap: 0.6rem; flex-wrap: wrap; }
+  .room-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 1.15rem; letter-spacing: 0.06em; color: #fff; }
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.5rem; margin-top: 0.75rem; }
+  .stat { background: var(--bg-elevated); border: 1px solid var(--border-color); border-radius: 9px; padding: 0.55rem 0.7rem; min-width: 0; }
+  .stat span { display: block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); }
+  .stat strong { font-size: 0.98rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .members { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+  .member { font-size: 0.76rem; padding: 0.22rem 0.55rem; border-radius: 999px; background: rgba(59, 130, 246, 0.16); border: 1px solid rgba(59, 130, 246, 0.36); color: #dbeafe; }
+  .hidden { display: none !important; }
+  .sdk-note { font-size: 0.78rem; color: var(--text-muted); margin-top: 0.5rem; }
+  .sdk-note a { color: #93c5fd; }
+  @media (max-width: 480px) {
+    .shell { padding: 10px; gap: 0.75rem; }
+    .card { padding: 0.8rem; }
+    .brand { font-size: 1rem; }
+  }
+</style>
+</head>
+<body>
+<main class="shell" id="app">
+  <header>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">▶</span> MediaHub <span style="color: var(--text-muted); font-weight: 600;">Watch Party</span></div>
+    <span class="pill" id="authPill" role="status">Connecting…</span>
+  </header>
+
+  <section class="card" id="bootCard" aria-labelledby="bootTitle">
+    <h2 id="bootTitle">Starting the Activity</h2>
+    <p class="hint" id="bootHint">Negotiating the Discord Embedded App handshake…</p>
+    <div class="status" id="bootStatus" role="status" aria-live="polite"></div>
+  </section>
+  <p class="sdk-note" id="sdkNote"></p>
+
+  <section class="card hidden" id="joinCard" aria-labelledby="joinTitle">
+    <h2 id="joinTitle">Join a watch party</h2>
+    <p class="hint">Enter the room code the host shared in chat. Everything stays in sync through the MediaHub server clock.</p>
+    <form class="row" id="joinForm" autocomplete="off">
+      <label class="field" style="flex: 1 1 220px;">
+        <span>Room code</span>
+        <input id="joinCode" name="code" placeholder="PARTY-ABC123" maxlength="20" required aria-label="Watch party room code" />
+      </label>
+      <button class="primary" type="submit" id="joinBtn" style="align-self: flex-end;">Join room</button>
+    </form>
+    <div class="status" id="joinStatus" role="status" aria-live="polite"></div>
+  </section>
+
+  <section class="card hidden" id="createCard" aria-labelledby="createTitle">
+    <h2 id="createTitle">Host a watch party</h2>
+    <p class="hint">Pick something in MediaHub, then paste its identifiers here. Only the host can change the media.</p>
+    <form id="createForm" class="grid" autocomplete="off">
+      <label class="field"><span>Title</span><input id="createTitleInput" required placeholder="Blade Runner 2049" /></label>
+      <label class="field"><span>TMDB ID</span><input id="createTmdbId" inputmode="numeric" required placeholder="335984" /></label>
+      <label class="field"><span>Media type</span>
+        <select id="createMediaType"><option value="movie">Movie</option><option value="tv">TV</option></select>
+      </label>
+      <label class="field"><span>Info hash (optional)</span><input id="createInfoHash" placeholder="hex infohash" maxlength="64" /></label>
+      <div class="row" style="grid-column: 1 / -1;">
+        <button class="blue" type="submit" id="createBtn">Create room</button>
+        <span class="status" id="createStatus" role="status" aria-live="polite"></span>
+      </div>
+    </form>
+  </section>
+
+  <section class="card hidden" id="roomCard" aria-labelledby="roomTitle">
+    <div class="room-head">
+      <h2 id="roomTitle">Room</h2>
+      <span class="room-code" id="roomCode">—</span>
+      <button id="leaveBtn" type="button" style="margin-left: auto;">Leave</button>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><span>Now playing</span><strong id="roomMedia">—</strong></div>
+      <div class="stat"><span>Status</span><strong id="roomState">—</strong></div>
+      <div class="stat"><span>Playhead</span><strong id="roomTime">0:00</strong></div>
+      <div class="stat"><span>Host</span><strong id="roomHost">—</strong></div>
+    </div>
+    <div class="members" id="roomMembers" aria-label="Room members"></div>
+    <div class="row" style="margin-top: 0.85rem;">
+      <button id="playBtn" type="button" class="primary">Play</button>
+      <button id="pauseBtn" type="button">Pause</button>
+      <button id="backBtn" type="button" aria-label="Seek back 10 seconds">−10s</button>
+      <button id="fwdBtn" type="button" aria-label="Seek forward 10 seconds">+10s</button>
+      <button id="refreshBtn" type="button">Resync</button>
+    </div>
+    <div class="status" id="roomStatus" role="status" aria-live="polite"></div>
+    <p class="sdk-note">Open the full player: <a id="watchLink" href="/watch.html" target="_blank" rel="noopener">MediaHub watch page</a></p>
+  </section>
+
+  <section class="card hidden" id="errorCard" aria-labelledby="errorTitle">
+    <h2 id="errorTitle">Activity could not start</h2>
+    <p class="hint" id="errorText"></p>
+    <div class="row">
+      <a href="/" target="_blank" rel="noopener" class="btn-link primary">Open MediaHub</a>
+      <button type="button" id="retryBtn">Retry handshake</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  const els = {
+    authPill: document.getElementById('authPill'),
+    bootCard: document.getElementById('bootCard'),
+    bootTitle: document.getElementById('bootTitle'),
+    bootHint: document.getElementById('bootHint'),
+    bootStatus: document.getElementById('bootStatus'),
+    sdkNote: document.getElementById('sdkNote'),
+    joinCard: document.getElementById('joinCard'),
+    joinForm: document.getElementById('joinForm'),
+    joinCode: document.getElementById('joinCode'),
+    joinBtn: document.getElementById('joinBtn'),
+    joinStatus: document.getElementById('joinStatus'),
+    createCard: document.getElementById('createCard'),
+    createForm: document.getElementById('createForm'),
+    createTitleInput: document.getElementById('createTitleInput'),
+    createTmdbId: document.getElementById('createTmdbId'),
+    createMediaType: document.getElementById('createMediaType'),
+    createInfoHash: document.getElementById('createInfoHash'),
+    createBtn: document.getElementById('createBtn'),
+    createStatus: document.getElementById('createStatus'),
+    roomCard: document.getElementById('roomCard'),
+    roomCode: document.getElementById('roomCode'),
+    roomMedia: document.getElementById('roomMedia'),
+    roomState: document.getElementById('roomState'),
+    roomTime: document.getElementById('roomTime'),
+    roomHost: document.getElementById('roomHost'),
+    roomMembers: document.getElementById('roomMembers'),
+    roomStatus: document.getElementById('roomStatus'),
+    playBtn: document.getElementById('playBtn'),
+    pauseBtn: document.getElementById('pauseBtn'),
+    backBtn: document.getElementById('backBtn'),
+    fwdBtn: document.getElementById('fwdBtn'),
+    refreshBtn: document.getElementById('refreshBtn'),
+    leaveBtn: document.getElementById('leaveBtn'),
+    watchLink: document.getElementById('watchLink'),
+    errorCard: document.getElementById('errorCard'),
+    errorText: document.getElementById('errorText'),
+    retryBtn: document.getElementById('retryBtn')
+  };
+
+  const state = {
+    clientId: '',
+    sdkConfigured: false,
+    sdk: null,
+    user: null,
+    roomId: null,
+    room: null,
+    source: null,
+    clockAt: 0,
+    clockTimer: null
+  };
+
+  function setPill(text, cls) {
+    els.authPill.textContent = text;
+    els.authPill.className = 'pill' + (cls ? ' ' + cls : '');
+  }
+
+  function show(el) { el.classList.remove('hidden'); }
+  function hide(el) { el.classList.add('hidden'); }
+
+  function showError(message) {
+    hide(els.bootCard);
+    show(els.errorCard);
+    els.errorText.textContent = message;
+    setPill('Needs attention', 'err');
+  }
+
+  function formatTime(sec) {
+    const total = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const s = total % 60;
+    return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(s).padStart(2, '0');
+  }
+
+  async function jsonFetch(url, options) {
+    const opts = options || {};
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+    const res = await fetch(url, Object.assign({ credentials: 'include' }, opts, { headers }));
+    if (res.status === 204) return null;
+    let body = null;
+    try { body = await res.json(); } catch (_) { body = null; }
+    if (!res.ok) {
+      const err = new Error((body && (body.error || body.hint)) || ('HTTP ' + res.status));
+      err.status = res.status;
+      err.body = body;
+      throw err;
+    }
+    return body;
+  }
+
+  function roomLiveTime() {
+    if (!state.room) return 0;
+    if (!state.room.isPlaying) return state.room.currentTimeSec;
+    return state.room.currentTimeSec + (Date.now() - state.clockAt) / 1000;
+  }
+
+  function renderRoom() {
+    if (!state.room) return;
+    els.roomCode.textContent = state.room.roomId || state.roomId;
+    els.roomMedia.textContent = state.room.title || (state.room.tmdbId ? 'TMDB ' + state.room.tmdbId : '—');
+    els.roomState.textContent = state.room.isPlaying ? 'Playing' : 'Paused';
+    els.roomTime.textContent = formatTime(roomLiveTime());
+    els.roomHost.textContent = state.room.host || '—';
+    const members = Array.isArray(state.room.members) ? state.room.members : [];
+    els.roomMembers.innerHTML = '';
+    for (const name of members) {
+      const span = document.createElement('span');
+      span.className = 'member';
+      span.textContent = name;
+      els.roomMembers.appendChild(span);
+    }
+    els.playBtn.disabled = Boolean(state.room.isPlaying);
+    els.pauseBtn.disabled = !state.room.isPlaying;
+    if (state.room.roomId) els.watchLink.href = '/watch.html?party=' + encodeURIComponent(state.room.roomId);
+  }
+
+  function tickClock() {
+    if (state.room) els.roomTime.textContent = formatTime(roomLiveTime());
+  }
+
+  function startClock() {
+    stopClock();
+    state.clockTimer = setInterval(tickClock, 250);
+  }
+
+  function stopClock() {
+    if (state.clockTimer) {
+      clearInterval(state.clockTimer);
+      state.clockTimer = null;
+    }
+  }
+
+  async function sendAction(action, extra) {
+    if (!state.roomId) return;
+    const payload = Object.assign({
+      action: action,
+      currentTimeSec: roomLiveTime(),
+      isPlaying: Boolean(state.room && state.room.isPlaying)
+    }, extra || {});
+    try {
+      await jsonFetch('/api/watch-party/' + encodeURIComponent(state.roomId) + '/action', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      els.roomStatus.className = 'status ok';
+      els.roomStatus.textContent = 'Sent ' + action + '.';
+    } catch (err) {
+      els.roomStatus.className = 'status error';
+      els.roomStatus.textContent = err.message;
+    }
+  }
+
+  function connectEvents() {
+    if (state.source) { state.source.close(); state.source = null; }
+    if (!state.roomId) return;
+    const source = new EventSource('/api/watch-party/' + encodeURIComponent(state.roomId) + '/events');
+    state.source = source;
+    source.onopen = () => {
+      els.roomStatus.className = 'status ok';
+      els.roomStatus.textContent = 'Live sync connected.';
+    };
+    source.onmessage = (event) => {
+      let data = null;
+      try { data = JSON.parse(event.data); } catch (_) { return; }
+      if (!data || data.type === 'chat' || data.type === 'presence') {
+        if (data && data.members) { state.room.members = data.members; renderRoom(); }
+        return;
+      }
+      if (data.type === 'closed') {
+        leaveRoom('The host ended the watch party.');
+        return;
+      }
+      if (data.type === 'kicked') {
+        leaveRoom('You were removed from the watch party.');
+        return;
+      }
+      if (data.type === 'state' || data.type === 'play' || data.type === 'pause' || data.type === 'seek' || data.type === 'sync' || data.type === 'media') {
+        state.room = Object.assign({}, state.room, data);
+        state.clockAt = Date.now();
+        renderRoom();
+      }
+    };
+    source.onerror = () => {
+      els.roomStatus.className = 'status error';
+      els.roomStatus.textContent = 'Live sync disconnected — retrying…';
+    };
+  }
+
+  function openRoom(snapshot) {
+    state.room = snapshot;
+    state.clockAt = Date.now();
+    hide(els.bootCard);
+    show(els.roomCard);
+    renderRoom();
+    startClock();
+    connectEvents();
+    setPill('Connected as ' + (state.user ? state.user.username : 'guest'), 'ok');
+  }
+
+  async function joinRoom(code) {
+    const roomId = String(code || '').trim().toUpperCase();
+    if (!roomId) return;
+    els.joinBtn.disabled = true;
+    els.joinStatus.className = 'status';
+    els.joinStatus.textContent = 'Looking up room…';
+    try {
+      const snapshot = await jsonFetch('/api/watch-party/' + encodeURIComponent(roomId));
+      state.roomId = roomId;
+      openRoom(snapshot);
+      els.joinStatus.textContent = '';
+      hide(els.joinCard);
+      hide(els.createCard);
+    } catch (err) {
+      els.joinStatus.className = 'status error';
+      els.joinStatus.textContent = err.message;
+    } finally {
+      els.joinBtn.disabled = false;
+    }
+  }
+
+  async function createRoom(event) {
+    event.preventDefault();
+    els.createBtn.disabled = true;
+    els.createStatus.className = 'status';
+    els.createStatus.textContent = 'Creating room…';
+    try {
+      const payload = {
+        title: els.createTitleInput.value.trim(),
+        tmdbId: els.createTmdbId.value.trim(),
+        mediaType: els.createMediaType.value,
+        infoHash: els.createInfoHash.value.trim()
+      };
+      const created = await jsonFetch('/api/watch-party/create', { method: 'POST', body: JSON.stringify(payload) });
+      els.createStatus.className = 'status ok';
+      els.createStatus.textContent = 'Room ' + created.roomId + ' created.';
+      await joinRoom(created.roomId);
+    } catch (err) {
+      els.createStatus.className = 'status error';
+      els.createStatus.textContent = err.message;
+    } finally {
+      els.createBtn.disabled = false;
+    }
+  }
+
+  function leaveRoom(reason) {
+    stopClock();
+    if (state.source) { state.source.close(); state.source = null; }
+    state.room = null;
+    state.roomId = null;
+    hide(els.roomCard);
+    show(els.joinCard);
+    show(els.createCard);
+    els.roomCode.textContent = '—';
+    els.roomStatus.textContent = '';
+    if (reason) {
+      els.joinStatus.className = 'status error';
+      els.joinStatus.textContent = reason;
+    }
+    if (window.history && window.history.replaceState) window.history.replaceState(null, '', '/discord/activity');
+  }
+
+  window.addEventListener('pagehide', () => {
+    stopClock();
+    if (state.source) { state.source.close(); state.source = null; }
+  });
+
+  function wireControls() {
+    els.joinForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      joinRoom(els.joinCode.value);
+    });
+    els.createForm.addEventListener('submit', createRoom);
+    els.leaveBtn.addEventListener('click', leaveRoom);
+    els.playBtn.addEventListener('click', () => sendAction('play', { isPlaying: true }));
+    els.pauseBtn.addEventListener('click', () => sendAction('pause', { isPlaying: false }));
+    els.backBtn.addEventListener('click', () => sendAction('seek', { currentTimeSec: Math.max(0, roomLiveTime() - 10) }));
+    els.fwdBtn.addEventListener('click', () => sendAction('seek', { currentTimeSec: roomLiveTime() + 10 }));
+    els.refreshBtn.addEventListener('click', () => {
+      if (state.roomId) joinRoom(state.roomId);
+    });
+    els.retryBtn.addEventListener('click', boot);
+  }
+
+  function loadSdkScript() {
+    return new Promise((resolve, reject) => {
+      if (window.DiscordSDK) return resolve(window.DiscordSDK);
+      const script = document.createElement('script');
+      script.src = 'https://cdn.discordapp.com/embed/0.1.0/sdk.js';
+      script.async = true;
+      script.onload = () => window.DiscordSDK ? resolve(window.DiscordSDK) : reject(new Error('Discord SDK loaded without a global.'));
+      script.onerror = () => reject(new Error('Could not load the Discord Embedded App SDK (are you offline?).'));
+      document.head.appendChild(script);
+    });
+  }
+
+  async function authenticateInsideDiscord() {
+    const DiscordSDK = await loadSdkScript();
+    state.sdk = new DiscordSDK(state.clientId);
+    await state.sdk.ready();
+    const authorise = await state.sdk.commands.authorize({
+      client_id: state.clientId,
+      response_type: 'code',
+      state: '',
+      prompt: 'none',
+      scope: ['identify']
+    });
+    const result = await jsonFetch('/api/discord/activity/token', {
+      method: 'POST',
+      body: JSON.stringify({ code: authorise.code })
+    });
+    return result.user;
+  }
+
+  async function boot() {
+    hide(els.errorCard);
+    show(els.bootCard);
+    els.bootTitle.textContent = 'Starting the Activity';
+    els.bootHint.textContent = 'Negotiating the Discord Embedded App handshake…';
+    els.bootStatus.className = 'status';
+    els.bootStatus.textContent = '';
+    setPill('Connecting…');
+    hide(els.joinCard);
+    hide(els.createCard);
+    hide(els.roomCard);
+
+    try {
+      const config = await jsonFetch('/api/discord/activity/config');
+      state.clientId = config.clientId || '';
+      state.sdkConfigured = Boolean(config.configured);
+    } catch (_) {}
+
+    const insideDiscord = Boolean(window.parent && window.parent !== window) || /discordsays\.com$/i.test(location.hostname);
+
+    if (insideDiscord && state.clientId) {
+      try {
+        els.bootStatus.textContent = 'Authorising your Discord identity…';
+        state.user = await authenticateInsideDiscord();
+        els.bootStatus.className = 'status ok';
+        els.bootStatus.textContent = 'Signed in as ' + state.user.username + '.';
+      } catch (err) {
+        if (err.status === 403) {
+          showError(err.message + ' ' + (err.body && err.body.hint ? err.body.hint : ''));
+          return;
+        }
+        // Fall through to cookie mode: the proxied origin may already hold a session.
+        els.bootStatus.textContent = 'Discord sign-in unavailable (' + err.message + '). Trying existing MediaHub session…';
+      }
+    }
+
+    try {
+      if (!state.user) {
+        const me = await jsonFetch('/api/auth/me');
+        state.user = me.user || me;
+      }
+    } catch (_) {
+      state.user = null;
+    }
+
+    if (!state.user) {
+      showError('No MediaHub session. Open MediaHub, sign in, and link your Discord identity, then relaunch this Activity.');
+      els.sdkNote.innerHTML = '';
+      return;
+    }
+
+    hide(els.bootCard);
+    show(els.joinCard);
+    show(els.createCard);
+    setPill('Connected as ' + state.user.username, 'ok');
+
+    els.sdkNote.textContent = insideDiscord
+      ? 'Discord handshake complete.'
+      : 'Browser preview mode — the Discord Embedded App SDK handshake runs only inside Discord.';
+
+    const params = new URLSearchParams(location.search);
+    const requestedRoom = params.get('room') || params.get('party');
+    if (requestedRoom) {
+      els.joinCode.value = requestedRoom;
+      await joinRoom(requestedRoom);
+    }
+  }
+
+  wireControls();
+  boot();
+})();
+</script>
+</body>
+</html>

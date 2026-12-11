@@ -1,0 +1,34 @@
+{
+  "name": "media-hub",
+  "version": "5.0.0",
+  "private": true,
+  "description": "MediaHub v5 - self-hosted multi-user media streaming, discovery and warehouse platform",
+  "main": "server.js",
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.js",
+    "dev": "node --env-file-if-exists=.env --watch server.js",
+    "db:setup": "sudo bash scripts/setup-db.sh",
+    "db:verify": "bash scripts/verify-db.sh",
+    "test": "node tests/discord-notifier.test.js && node tests/subtitles.test.js && node tests/discovery.test.js && node tests/tv-remote.test.js && node tests/letterboxd-match.test.js && node tests/tv-parse.test.js",
+    "test:ui": "playwright test",
+    "test:discovery": "node scripts/test-discovery-cron.js"
+  },
+  "dependencies": {
+    "axios": "^1.21.0",
+    "bcrypt": "^6.0.0",
+    "cookie-parser": "^1.4.7",
+    "cors": "^2.8.6",
+    "express": "^4.22.3",
+    "express-rate-limit": "^7.5.1",
+    "pg": "^8.23.1",
+    "webtorrent": "^3.0.21"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0"
+  }
+}

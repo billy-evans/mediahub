@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exposes the generated channel logo to the TV provider, which cannot read
+     files out of the app's cache itself. -->
+<paths>
+    <cache-path name="shared" path="." />
+</paths>

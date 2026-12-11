@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Watchtower talks to a private LAN / Tailscale host over plain HTTP. Cleartext
+     is permitted here (the app warns loudly for non-private hosts at runtime);
+     there is no public endpoint. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

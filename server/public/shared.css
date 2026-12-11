@@ -1,0 +1,534 @@
+/* ==============================================================================
+ * MEDIAHUB SHARED WEB STYLES (public/shared.css)
+ * ==============================================================================
+ * Static home for components that used to be injected at runtime (tickbox
+ * pills) plus the shared toast and prompt surfaces from util.js.
+ * ============================================================================== */
+
+/* Interactive Tickbox Pills for Navbar & Filter Bars */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--local-blue, #3b82f6);
+  outline-offset: 2px;
+}
+
+.tickbox-bar {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(7, 8, 12, 0.72);
+  border: 1px solid var(--border-color, rgba(255, 255, 255, 0.09));
+  padding: 0.22rem 0.38rem;
+  border-radius: 9px;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tickbox-bar::-webkit-scrollbar { display: none; }
+
+.tickbox-bar-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted, #94a3b8);
+  padding: 0 0.22rem;
+  user-select: none;
+  white-space: nowrap;
+}
+.tickbox-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.25rem 0.56rem;
+  border-radius: 6px;
+  background: var(--bg-elevated, #171c28);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-muted, #94a3b8);
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.tickbox-pill:hover {
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #fff;
+}
+.tickbox-pill input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 3px;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.45);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+  margin: 0;
+  transition: all 0.14s ease;
+  flex-shrink: 0;
+}
+.tickbox-pill input[type="checkbox"]::before {
+  content: "";
+  width: 7.5px;
+  height: 7.5px;
+  transform: scale(0);
+  transition: 0.12s transform ease-in-out;
+  box-shadow: inset 1em 1em #fff;
+  clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.tickbox-pill input[type="checkbox"]:checked {
+  background: var(--accent, #e50914);
+  border-color: var(--accent, #e50914);
+}
+.tickbox-pill input[type="checkbox"]:checked::before {
+  transform: scale(1);
+}
+.tickbox-pill:has(input:checked) {
+  background: rgba(229, 9, 20, 0.16);
+  border-color: rgba(229, 9, 20, 0.48);
+  color: #fff;
+}
+
+/* Shared toast surface (util.js MHUtil.toast) */
+.mh-toast-host {
+  position: fixed;
+  left: 50%;
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 10050;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+  width: min(92vw, 34rem);
+  pointer-events: none;
+}
+.mh-toast {
+  pointer-events: auto;
+  max-width: 100%;
+  padding: 0.7rem 1rem;
+  border-radius: 10px;
+  background: rgba(15, 18, 25, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  box-shadow: 0 16px 42px rgba(0, 0, 0, 0.62);
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  animation: mhToastIn 0.18s ease;
+}
+.mh-toast.is-error { border-color: rgba(239, 68, 68, 0.62); color: #fecaca; }
+.mh-toast.is-success { border-color: rgba(16, 185, 129, 0.62); color: #a7f3d0; }
+.mh-toast.is-warning { border-color: rgba(245, 158, 11, 0.62); color: #fde68a; }
+@keyframes mhToastIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mh-toast { animation: none; }
+}
+
+/* Shared prompt (util.js MHUtil.prompt) */
+.mh-prompt-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.25rem;
+  background: rgba(4, 5, 8, 0.82);
+  backdrop-filter: blur(8px);
+}
+.mh-prompt {
+  width: min(30rem, 94vw);
+  max-height: 88vh;
+  overflow: auto;
+  padding: 1.4rem;
+  border-radius: 16px;
+  background: #0f1219;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.72);
+  color: #f8fafc;
+}
+.mh-prompt-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.1rem;
+  font-weight: 800;
+}
+.mh-prompt-message {
+  margin: 0 0 0.9rem;
+  color: #94a3b8;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.mh-prompt-input {
+  width: 100%;
+  min-height: 42px;
+  padding: 0.6rem 0.75rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: #06070b;
+  color: #fff;
+  font-size: 0.92rem;
+  outline: none;
+}
+.mh-prompt-input:focus { border-color: var(--accent, #e50914); }
+.mh-prompt-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 1rem;
+}
+.mh-prompt-actions .btn {
+  min-height: 40px;
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mh-prompt-actions .btn-primary {
+  background: var(--accent, #e50914);
+  border-color: var(--accent, #e50914);
+}
+
+@media (max-width: 768px) {
+  .tickbox-bar-label { display: none; }
+  .tickbox-bar { width: 100%; justify-content: space-between; }
+  .tickbox-pill { flex: 1; justify-content: center; padding: 0.26rem 0.35rem; font-size: 0.72rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tickbox-pill,
+  .tickbox-pill input[type="checkbox"] { transition: none; }
+}
+
+/* ==============================================================================
+ * MEDIAHUB WEB V2 — CINEMA DESIGN SYSTEM, MOTION & COMMAND PALETTE
+ * ==============================================================================
+ * Additive layer. Never overrides existing component contracts; only enriches
+ * cards, overlays and new V2 surfaces (command palette, TV companion remote).
+ * ============================================================================== */
+
+:root {
+  --bg-primary: #07080c;
+  --bg-secondary: #0f1219;
+  --bg-elevated: #171c28;
+  --bg-glass: rgba(15, 18, 25, 0.88);
+  --accent: #e50914;
+  --accent-hover: #ff1420;
+  --local-blue: #3b82f6;
+  --local-blue-hover: #2563eb;
+  --text-main: #f8fafc;
+  --text-muted: #94a3b8;
+  --v2-glass-border: 1px solid rgba(255, 255, 255, 0.08);
+  --v2-focus-ring: 0 0 0 2px rgba(229, 9, 20, 0.85), 0 0 24px rgba(229, 9, 20, 0.45);
+  --v2-shadow-lift: 0 22px 46px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+/* --- Smooth same-document view transition styling (no cross-document opt-in,
+       which Chromium aborts with an uncaught error and would surface as a
+       console/pageerror regression). --- */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 0.22s; animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; }
+}
+
+/* --- Card hover lift (generous padding added at row level) ---
+   26px clears the 6px lift plus half of the 4% scale on the tallest cards, so
+   the hovered card is never clipped by the scroller's overflow box. Pages with
+   their own .horizontal-scroller rule override this (they repeat the padding
+   together with matching negative margins). Scoped strictly to poster/media
+   cards so editor panels (.card) never zoom or shift under the pointer. */
+.horizontal-scroller { padding-top: 26px; padding-bottom: 26px; }
+.media-card,
+.poster-card,
+.row-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+.media-card:hover,
+.poster-card:hover,
+.row-card:hover {
+  transform: translateY(-6px) scale(1.04);
+  box-shadow: var(--v2-shadow-lift);
+  z-index: 4;
+}
+
+/* --- Skeleton shimmer loaders --- */
+.mh-skeleton {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #12151f 0%, #0d1017 100%);
+  border-radius: 10px;
+}
+.mh-skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.08) 45%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.08) 55%, transparent 100%);
+  animation: mhShimmer 1.35s infinite;
+}
+@keyframes mhShimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .mh-skeleton::after { animation: none; } }
+
+/* --- Cinema vignette for modal / hero backdrop --- */
+.mh-vignette::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(0, 0, 0, 0) 0%, rgba(7, 8, 12, 0.55) 62%, rgba(7, 8, 12, 0.96) 100%),
+    linear-gradient(180deg, rgba(7, 8, 12, 0.15) 0%, rgba(7, 8, 12, 0.55) 55%, rgba(7, 8, 12, 0.98) 100%);
+}
+
+/* ==============================================================================
+ * COMMAND PALETTE (Ctrl/Cmd+K, "/")
+ * ============================================================================== */
+#mhPalette { position: fixed; inset: 0; z-index: 10080; display: none; align-items: flex-start; justify-content: center; padding: 12vh 1.1rem 1.1rem; background: rgba(4, 5, 8, 0.72); backdrop-filter: blur(9px); }
+#mhPalette.open { display: flex; }
+.mh-palette-panel { width: min(46rem, 96vw); max-height: 68vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: linear-gradient(180deg, rgba(23, 28, 40, 0.98), rgba(15, 18, 25, 0.99)); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.8); }
+.mh-palette-input-row { display: flex; align-items: center; gap: 0.7rem; padding: 0.95rem 1.1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.mh-palette-input-row input { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: #f8fafc; font-size: 1.02rem; font-weight: 600; }
+.mh-palette-hint { font-size: 0.68rem; font-weight: 800; color: #94a3b8; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 6px; padding: 0.12rem 0.4rem; white-space: nowrap; }
+.mh-palette-results { overflow-y: auto; padding: 0.5rem; }
+.mh-palette-section { font-size: 0.68rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; color: #64748b; padding: 0.6rem 0.7rem 0.3rem; }
+.mh-palette-item { display: flex; align-items: center; gap: 0.75rem; padding: 0.6rem 0.7rem; border-radius: 10px; cursor: pointer; color: #e2e8f0; }
+.mh-palette-item[aria-selected="true"], .mh-palette-item:hover { background: rgba(229, 9, 20, 0.18); box-shadow: inset 0 0 0 1px rgba(229, 9, 20, 0.45); }
+.mh-palette-thumb { width: 34px; height: 48px; border-radius: 6px; object-fit: cover; flex-shrink: 0; background: #0d1017; }
+.mh-palette-ico { width: 34px; height: 34px; display: grid; place-content: center; border-radius: 8px; background: rgba(255, 255, 255, 0.06); font-size: 1rem; flex-shrink: 0; }
+.mh-palette-meta { display: flex; flex-direction: column; min-width: 0; }
+/* Two lines so a long title is readable in the quick search; the row grows
+   instead of hiding the rest of the name behind an ellipsis. */
+.mh-palette-title {
+  font-size: 0.9rem; font-weight: 700;
+  line-height: 1.25;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden; white-space: normal; overflow-wrap: anywhere;
+}
+.mh-palette-sub { font-size: 0.72rem; color: #94a3b8; }
+
+/* ==============================================================================
+ * TV COMPANION REMOTE (Google TV Streamer 4K live bridge)
+ * ============================================================================== */
+#mhTvBar { position: fixed; right: 1.1rem; bottom: 1.1rem; z-index: 9000; width: min(24rem, 92vw); border-radius: 16px; padding: 0.75rem 0.85rem; background: var(--bg-glass); backdrop-filter: blur(16px) saturate(1.25); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 26px 70px rgba(0, 0, 0, 0.66); color: #f8fafc; transform: translateY(14px); opacity: 0; visibility: hidden; pointer-events: none; transition: transform 0.24s ease, opacity 0.24s ease, visibility 0.24s; }
+#mhTvBar.is-online { transform: translateY(0); opacity: 1; visibility: visible; pointer-events: auto; }
+#mhTvBar .mh-tv-head { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.45rem; }
+#mhTvBar .mh-tv-dot { width: 9px; height: 9px; border-radius: 50%; background: #10b981; box-shadow: 0 0 12px #10b981; flex-shrink: 0; }
+#mhTvBar .mh-tv-dot.off { background: #64748b; box-shadow: none; }
+#mhTvBar .mh-tv-name { font-size: 0.78rem; font-weight: 800; letter-spacing: 0.02em; }
+#mhTvBar .mh-tv-now { font-size: 0.72rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1; }
+#mhTvBar .mh-tv-close { margin-left: auto; background: transparent; border: none; color: #94a3b8; cursor: pointer; font-size: 1rem; line-height: 1; }
+#mhTvBar .mh-tv-controls { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+button.mh-tv-btn,
+#mhTvBar button.mh-tv-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.38rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  border-radius: 9px;
+  padding: 0.36rem 0.68rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+}
+button.mh-tv-btn:hover,
+#mhTvBar button.mh-tv-btn:hover {
+  background: rgba(229, 9, 20, 0.22);
+  border-color: rgba(229, 9, 20, 0.55);
+}
+button.mh-tv-btn:disabled,
+#mhTvBar button.mh-tv-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#mhHandoffTvBtn {
+  align-self: flex-end;
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.9), rgba(59, 130, 246, 0.92));
+  border: 1px solid rgba(147, 197, 253, 0.45);
+  color: #ffffff;
+  padding: 0.42rem 0.85rem;
+  min-height: 36px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45);
+}
+#mhHandoffTvBtn:hover {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  border-color: rgba(191, 219, 254, 0.8);
+}
+#mhTvBar .mh-tv-sync { font-variant-numeric: tabular-nums; color: #cbd5e1; padding: 0.34rem 0.2rem; font-size: 0.74rem; font-weight: 700; }
+#mhTvBar .mh-tv-search { display: flex; gap: 0.35rem; margin-top: 0.45rem; }
+#mhTvBar .mh-tv-search input { flex: 1; min-width: 0; background: #06070b; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 8px; padding: 0.34rem 0.5rem; color: #fff; font-size: 0.78rem; outline: none; }
+#mhTvBar .mh-tv-search input:focus { border-color: var(--accent); }
+.mh-play-on-tv-btn { display: none !important; background: linear-gradient(135deg, #1d4ed8, #3b82f6) !important; border-color: rgba(59, 130, 246, 0.6) !important; color: #fff !important; }
+html.mh-tv-bridge .mh-play-on-tv-btn { display: inline-flex !important; }
+.mh-play-on-tv-btn[disabled] { opacity: 0.55 !important; filter: grayscale(0.4); }
+
+@media (max-width: 640px) {
+  #mhTvBar { right: 0.6rem; left: 0.6rem; width: auto; bottom: 0.6rem; }
+}
+
+
+/* --- Hover detail card ----------------------------------------------------
+   The rails clip on both axes (overflow-x: auto forces overflow-y: auto too),
+   so a popover positioned inside a card is always cut off — which is why the
+   year/rating line and long titles vanished when a card near the top of the
+   page was hovered. This is a fixed-position layer on <body> instead: nothing
+   clips it, and it flips below the card when there is no room above so the
+   top of the page stays visible. */
+.mh-hover-card {
+  position: fixed;
+  z-index: 5000;
+  width: min(23rem, 84vw);
+  padding: 0.8rem 0.9rem;
+  border-radius: 12px;
+  background: var(--bg-glass, rgba(12, 14, 20, 0.92));
+  -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  backdrop-filter: blur(18px) saturate(1.3);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.74);
+  color: #f8fafc;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 0.14s ease, transform 0.14s ease;
+}
+.mh-hover-card.is-visible { opacity: 1; transform: translateY(0); }
+.mh-hover-card .mh-hc-title {
+  font-size: 1rem;
+  font-weight: 800;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mh-hover-card .mh-hc-meta {
+  margin-top: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #cbd5e1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+}
+.mh-hover-card .mh-hc-meta span {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  padding: 0.14rem 0.5rem;
+}
+.mh-hover-card .mh-hc-hint {
+  margin-top: 0.55rem;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mh-hover-card { transition: none; }
+}
+
+/* --- Cast & Director Pills with Circular Avatars --- */
+.cast-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.24rem 0.65rem 0.24rem 0.26rem;
+}
+.cast-pill-dir {
+  border-color: rgba(229, 9, 20, 0.45);
+  background: rgba(229, 9, 20, 0.1);
+}
+.cast-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex: 0 0 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.cast-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.cast-avatar-init {
+  width: 100%;
+  height: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #e2e8f0;
+  background: rgba(59, 130, 246, 0.26);
+  line-height: 1;
+}
+.cast-pill-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+/* --- Shared Empty & Error State Panels --- */
+.mh-state-panel {
+  grid-column: 1 / -1;
+  background: rgba(15, 18, 25, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  padding: 2rem 1.4rem;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  color: var(--text-muted, #94a3b8);
+}
+.mh-state-panel.is-error {
+  border-color: rgba(239, 68, 68, 0.4);
+}
+.mh-state-panel h3 {
+  margin: 0;
+  color: #f8fafc;
+  font-size: 1.05rem;
+  font-weight: 800;
+}
+.mh-state-panel p {
+  margin: 0;
+  max-width: 34rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+}
+.mh-state-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  justify-content: center;
+  margin-top: 0.25rem;
+}

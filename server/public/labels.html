@@ -1,0 +1,1411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <title>MediaHub — Cover Labels</title>
+  <link rel="stylesheet" href="/shared.css" />
+  <style>
+    @font-face {
+      font-family: 'MH Roboto';
+      src: url('/fonts/roboto-bold.woff2') format('woff2');
+      font-weight: 700;
+      font-style: normal;
+      font-display: swap;
+    }
+    :root {
+      --bg: #07080c;
+      --panel: #11141b;
+      --panel-2: #171b24;
+      --panel-3: #1d2330;
+      --line: rgba(255,255,255,0.09);
+      --line-strong: rgba(255,255,255,0.18);
+      --muted: #8b95a8;
+      --text: #f8fafc;
+      --accent: #e50914;
+      --ok: #10b981;
+      --warn: #f59e0b;
+      --bad: #ef4444;
+      --preview-w: 270px;
+    }
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, select, input { font: inherit; }
+    button, select, input[type="text"], input[type="number"] {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 0.48rem 0.72rem;
+      font-size: 0.86rem;
+    }
+    button { cursor: pointer; transition: border-color .15s, background .15s, transform .1s; }
+    button:hover { border-color: var(--line-strong); }
+    button:active { transform: translateY(1px); }
+    button.primary { background: var(--accent); border-color: var(--accent); font-weight: 800; }
+    button.primary:hover { background: #f6121d; border-color: #f6121d; }
+    button:disabled { opacity: .45; cursor: default; transform: none; }
+    button.ghost { background: transparent; }
+    button.small { padding: 0.24rem 0.55rem; font-size: 0.76rem; border-radius: 7px; }
+    input[type="range"] { width: 100%; accent-color: var(--accent); }
+    input[type="checkbox"] { accent-color: var(--accent); width: 16px; height: 16px; }
+    input[type="color"] { padding: 0; width: 40px; height: 34px; border-radius: 8px; cursor: pointer; }
+    a { color: #93c5fd; }
+
+    /* ---------------------------------------------------------------- lock */
+    #loadingGate {
+      min-height: 78vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 0.75rem;
+      text-align: center;
+      padding: 2rem;
+      color: var(--muted);
+    }
+    #lock {
+      min-height: 78vh;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 0.75rem;
+      text-align: center;
+      padding: 2rem;
+    }
+    #lock h1 { margin: 0; font-size: 1.5rem; }
+    #lock p { margin: 0; color: var(--muted); max-width: 32rem; }
+    #app { display: none; }
+    body.ready #loadingGate,
+    body.ready #lock { display: none; }
+    body.ready #app { display: block; }
+    body.locked #loadingGate { display: none; }
+    body.locked #lock { display: flex; }
+
+    /* ---------------------------------------------------------------- top */
+    .top {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.65rem 0.85rem;
+      padding: 0.8rem 1.2rem;
+      border-bottom: 1px solid var(--line);
+      background: rgba(7,8,12,0.94);
+      backdrop-filter: blur(12px);
+    }
+    .nav-link-btn {
+      display: inline-flex;
+      align-items: center;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 0.42rem 0.72rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: border-color .15s, background .15s;
+    }
+    .nav-link-btn:hover { border-color: var(--line-strong); background: var(--panel-3); }
+    .brand { display: flex; align-items: center; gap: 0.7rem; min-width: 0; }
+    .brand-mark {
+      width: 34px; height: 34px; border-radius: 10px;
+      display: grid; place-items: center;
+      background: linear-gradient(135deg, #e50914, #7c3aed);
+      font-weight: 900; font-size: 0.72rem; letter-spacing: .02em;
+      flex: 0 0 auto;
+    }
+    .brand h1 { margin: 0; font-size: 1.02rem; font-weight: 800; line-height: 1.15; }
+    .brand p { margin: 0.12rem 0 0; font-size: 0.74rem; color: var(--muted); }
+    .top .spacer { flex: 1; }
+    .top-actions { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; justify-content: flex-end; }
+    .status {
+      display: inline-flex; align-items: center; gap: 0.35rem;
+      font-size: 0.75rem; color: var(--muted);
+      padding: 0.28rem 0.55rem; border-radius: 999px;
+      border: 1px solid var(--line);
+      background: rgba(255,255,255,0.02);
+      white-space: nowrap;
+    }
+    .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+    .status.ok { color: #a7f3d0; border-color: rgba(16,185,129,.3); }
+    .status.ok::before { background: var(--ok); }
+    .status.warn { color: #fde68a; border-color: rgba(245,158,11,.3); }
+    .status.warn::before { background: var(--warn); }
+    .status.bad { color: #fecaca; border-color: rgba(239,68,68,.3); }
+    .status.bad::before { background: var(--bad); }
+
+    /* ---------------------------------------------------------------- layout */
+    .layout {
+      display: grid;
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 1rem;
+      padding: 1rem 1.2rem 3rem;
+      align-items: start;
+      max-width: 1500px;
+      margin: 0 auto;
+    }
+    .layout > section { min-width: 0; }
+    @media (max-width: 1100px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 480px) {
+      :root { --preview-w: min(270px, calc(100vw - 4.2rem)); }
+      .layout { padding: 0.75rem 0.7rem 2.5rem; }
+      .top { padding: 0.65rem 0.75rem; }
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 15px;
+      padding: 1rem 1.05rem;
+      min-width: 0;
+      transition: none;
+    }
+    .card:hover {
+      transform: none;
+      box-shadow: none;
+    }
+    .card + .card { margin-top: 1rem; }
+    .card-head { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; margin-bottom: .65rem; }
+    .card h2 { font-size: 0.92rem; margin: 0; font-weight: 800; }
+    .card h3 { font-size: 0.78rem; margin: 1rem 0 .4rem; color: #cbd5e1; text-transform: uppercase; letter-spacing: .06em; }
+    .hint { color: var(--muted); font-size: 0.76rem; line-height: 1.4; margin: 0; }
+    .preview-card { position: sticky; top: 4.6rem; }
+    @media (max-width: 1100px) { .preview-card { position: static; } }
+
+    /* ---------------------------------------------------------------- preview */
+    .segmented { display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--line); border-radius: 9px; background: rgba(0,0,0,.2); }
+    .segmented button { border: 0; background: transparent; padding: .3rem .55rem; border-radius: 7px; font-size: .74rem; color: var(--muted); }
+    .segmented button.active { background: var(--panel-3); color: #fff; }
+    .place-tabs { display: flex; gap: .35rem; flex-wrap: wrap; margin: .55rem 0 .7rem; }
+    .place-tabs button { padding: .3rem .55rem; border-radius: 7px; font-size: .74rem; color: var(--muted); }
+    .place-tabs button.active { background: #172033; border-color: #3b82f6; color: #bfdbfe; }
+
+    .stage {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: .9rem 0 .5rem;
+      min-height: 300px;
+    }
+    .poster-wrap { width: var(--preview-w); }
+    .poster {
+      position: relative;
+      width: var(--preview-w);
+      overflow: hidden;
+      border-radius: 12px;
+      background: #151b26;
+      border: 2px solid rgba(255,255,255,.92);
+      box-shadow: 0 20px 55px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.12) inset;
+    }
+    .poster.resting { border-color: rgba(255,255,255,.16); box-shadow: 0 16px 42px rgba(0,0,0,.55); }
+    .poster .art { position: absolute; inset: 0; }
+    .art.mid {
+      background:
+        radial-gradient(110% 70% at 78% 14%, rgba(124,58,237,.38), transparent 62%),
+        radial-gradient(90% 60% at 18% 92%, rgba(229,9,20,.30), transparent 66%),
+        linear-gradient(160deg, #1b2432 0%, #2a3446 48%, #101722 100%);
+    }
+    .art.dark {
+      background:
+        radial-gradient(100% 60% at 80% 12%, rgba(30,64,175,.30), transparent 60%),
+        linear-gradient(155deg, #090d14 0%, #131a25 55%, #05070a 100%);
+    }
+    .art.bright {
+      background:
+        radial-gradient(100% 70% at 70% 20%, rgba(251,191,36,.42), transparent 62%),
+        radial-gradient(80% 60% at 20% 90%, rgba(236,72,153,.38), transparent 68%),
+        linear-gradient(150deg, #d9c7a3 0%, #8b9bb4 52%, #dbeafe 100%);
+    }
+    .art.busy {
+      background:
+        repeating-linear-gradient(115deg, rgba(255,255,255,.09) 0 10px, transparent 10px 22px),
+        radial-gradient(90% 60% at 20% 20%, rgba(34,197,94,.35), transparent 60%),
+        radial-gradient(90% 60% at 80% 80%, rgba(249,115,22,.38), transparent 60%),
+        linear-gradient(160deg, #22303f, #0b111a);
+    }
+    .poster .scrim {
+      position: absolute; left: 0; right: 0; top: 0;
+      background: linear-gradient(to bottom, rgba(0,0,0,.62), rgba(0,0,0,0));
+      pointer-events: none;
+    }
+    .poster .caption {
+      position: absolute; left: 0; right: 0; bottom: 0;
+      padding: calc(6px * var(--s, 1)) calc(10px * var(--s, 1)) calc(8px * var(--s, 1));
+      background: rgba(0,0,0,.70);
+      pointer-events: none;
+    }
+    .poster .caption .t {
+      font-weight: 700;
+      font-size: calc(15px * var(--s, 1));
+      line-height: 1.2;
+    }
+    .poster .caption .m,
+    .poster .caption .h {
+      font-size: calc(10px * var(--s, 1));
+      line-height: 1.2;
+      color: #cbd5e1;
+      margin-top: calc(1px * var(--s, 1));
+    }
+    .poster .caption .h { color: #8b95a5; }
+    .poster-caption { margin: .55rem 0 0; text-align: left; }
+    .poster-caption .t { font-weight: 800; font-size: .9rem; }
+    .poster-caption .m { color: var(--muted); font-size: .73rem; margin-top: 2px; }
+    .poster-note { text-align: center; color: var(--muted); font-size: .72rem; margin-top: .45rem; }
+
+    .labelrow {
+      position: absolute;
+      left: 0;
+      right: 0;
+      display: flex;
+      flex-direction: column;
+      pointer-events: none;
+    }
+    .labelrow.labels-top { top: 0; }
+    .labelrow.labels-bottom { bottom: 0; }
+    .labelside {
+      display: flex;
+      flex-wrap: wrap;
+      min-width: 0;
+      align-content: flex-start;
+    }
+    .labelside.start { justify-content: flex-start; }
+    .labelside.end { justify-content: flex-end; }
+    .labelside.half { flex: 1 1 0; }
+    .labelside.full { flex: 1 1 100%; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      color: #fff;
+      font-family: 'MH Roboto', Roboto, system-ui, sans-serif;
+      font-weight: 700;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      max-width: 100%;
+      line-height: 1.2;
+      flex: 0 0 auto;
+    }
+
+    .preview-note {
+      margin: .55rem 0 0;
+      padding: .55rem .65rem;
+      border-radius: 9px;
+      background: rgba(255,255,255,.025);
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .74rem;
+      line-height: 1.45;
+    }
+    .preview-note strong { color: #e2e8f0; }
+    .preview-note .hidden-list { display: block; margin-top: .2rem; }
+
+    .sample-box { margin-top: .75rem; padding-top: .7rem; border-top: 1px solid var(--line); }
+    .sample-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .55rem; }
+    .sample-grid label { display: flex; align-items: center; gap: .38rem; font-size: .78rem; color: #cbd5e1; cursor: pointer; }
+    .sample-grid .dot { width: 8px; height: 8px; border-radius: 50%; flex: 0 0 auto; }
+    .sample-actions { display: flex; align-items: center; gap: .4rem; margin-top: .55rem; flex-wrap: wrap; }
+    .rank-field { display: flex; align-items: center; gap: .4rem; font-size: .76rem; color: var(--muted); margin-left: auto; }
+    .rank-field input { width: 62px; padding: .3rem .4rem; }
+
+    function syncLabelMetaLive(key) {
+      const label = config && config.labels && config.labels[key];
+      if (!label) return;
+      document.querySelectorAll(`[data-place-row="${CSS.escape(key)}"]`).forEach((rowEl) => {
+        const dotEl = rowEl.querySelector('.dot');
+        const textEl = rowEl.querySelector('[data-role="placeText"]');
+        if (dotEl) dotEl.style.background = label.color;
+        if (textEl) textEl.textContent = label.text;
+      });
+      document.querySelectorAll(`[data-sample-label="${CSS.escape(key)}"]`).forEach((wrap) => {
+        const dotEl = wrap.querySelector('.dot');
+        const textEl = wrap.querySelector('[data-role="factText"]');
+        if (dotEl) dotEl.style.background = label.color;
+        if (textEl) textEl.textContent = label.text;
+      });
+    }
+
+    /* ---------------------------------------------------------------- labels */
+    .label-list { display: flex; flex-direction: column; gap: .55rem; }
+    .label-row {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--panel-2);
+      padding: .6rem .7rem .65rem;
+      transition: border-color .15s, opacity .15s;
+    }
+    .label-row.off { opacity: .55; }
+    .label-row.dragging { opacity: .35; }
+    .label-row.drag-over { border-color: #3b82f6; }
+    .label-row .row-main { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+    .grip {
+      cursor: grab; color: var(--muted); font-size: 1rem; line-height: 1;
+      user-select: none; padding: .2rem .1rem; flex: 0 0 auto;
+    }
+    .grip:active { cursor: grabbing; }
+    .color-dot { width: 12px; height: 12px; border-radius: 4px; border: 1px solid rgba(255,255,255,.25); flex: 0 0 auto; }
+    .label-row input[type="text"].label-text { flex: 1; min-width: 0; padding: .4rem .55rem; font-weight: 700; }
+    .key-pill {
+      font-size: .64rem; letter-spacing: .05em; color: var(--muted);
+      border: 1px solid var(--line); border-radius: 999px; padding: .14rem .4rem;
+      white-space: nowrap;
+    }
+    .switch { display: inline-flex; align-items: center; gap: .3rem; font-size: .72rem; color: var(--muted); white-space: nowrap; cursor: pointer; }
+    .row-actions { display: flex; gap: .18rem; }
+    .row-actions button { padding: .22rem .38rem; font-size: .78rem; line-height: 1; }
+    .row-controls {
+      display: grid;
+      grid-template-columns: 1.1fr 1.2fr 1.2fr;
+      gap: .45rem .6rem;
+      margin-top: .5rem;
+      padding-top: .5rem;
+      border-top: 1px solid var(--line);
+    }
+    @media (max-width: 720px) { .row-controls { grid-template-columns: 1fr; } }
+    .field { display: flex; flex-direction: column; gap: .2rem; font-size: .7rem; color: var(--muted); min-width: 0; }
+    .field .inline { display: flex; align-items: center; gap: .35rem; }
+    .field input[type="text"], .field select { padding: .34rem .45rem; font-size: .78rem; width: 100%; }
+    .field output { color: #cbd5e1; font-variant-numeric: tabular-nums; }
+    .field output.global { color: var(--muted); font-style: italic; }
+    .color-field { display: flex; align-items: center; gap: .35rem; }
+    .color-field input[type="text"] { flex: 1; min-width: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .74rem; }
+
+    /* ---------------------------------------------------------------- tables */
+    .table-scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 11px; }
+    table.places { width: 100%; border-collapse: collapse; min-width: 620px; font-size: .78rem; }
+    table.places th, table.places td { padding: .45rem .5rem; border-bottom: 1px solid var(--line); text-align: center; white-space: nowrap; }
+    table.places th:first-child, table.places td:first-child { text-align: left; position: sticky; left: 0; background: var(--panel); z-index: 1; }
+    table.places thead th { color: var(--muted); font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: var(--panel); }
+    table.places tbody tr:last-child td { border-bottom: 0; }
+    table.places tbody tr:hover td { background: rgba(255,255,255,.025); }
+    table.places tbody tr:hover td:first-child { background: #151a23; }
+    table.places .row-label { display: flex; align-items: center; gap: .4rem; }
+    table.places .row-label .dot { width: 9px; height: 9px; border-radius: 3px; }
+    table.places input[type="checkbox"] { width: 17px; height: 17px; }
+
+    .place-master { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .45rem; }
+    @media (max-width: 720px) { .place-master { grid-template-columns: 1fr 1fr; } }
+    .place-toggle {
+      display: flex; align-items: center; gap: .45rem;
+      padding: .5rem .55rem; border: 1px solid var(--line); border-radius: 9px;
+      background: var(--panel-2); font-size: .78rem; cursor: pointer;
+    }
+    .place-toggle small { display: block; color: var(--muted); font-size: .65rem; }
+    .place-toggle:has(input:checked) { border-color: rgba(59,130,246,.5); background: rgba(59,130,246,.08); }
+
+    /* ---------------------------------------------------------------- controls */
+    .grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: .7rem; }
+    .slider-field { display: flex; flex-direction: column; gap: .25rem; font-size: .72rem; color: var(--muted); }
+    .slider-field .top { display: flex; justify-content: space-between; gap: .4rem; }
+    .slider-field output { color: #e2e8f0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .check-row { display: flex; flex-wrap: wrap; gap: .8rem; margin-top: .7rem; }
+    .check-row label { display: inline-flex; align-items: center; gap: .35rem; font-size: .78rem; color: #cbd5e1; cursor: pointer; }
+
+    /* ---------------------------------------------------------------- history */
+    details.history summary { cursor: pointer; color: var(--muted); font-size: .82rem; user-select: none; }
+    details.history summary:hover { color: #e2e8f0; }
+    .histitem { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: .42rem 0; border-top: 1px solid var(--line); font-size: .76rem; }
+    .histitem .when { color: #cbd5e1; }
+    .histitem .who { color: var(--muted); font-size: .7rem; }
+    .empty { color: var(--muted); font-size: .78rem; padding: .35rem 0; }
+
+    /* ---------------------------------------------------------------- toast */
+    #toast {
+      position: fixed; left: 50%; bottom: 1.2rem; transform: translateX(-50%) translateY(20px);
+      background: #151a23; border: 1px solid var(--line-strong); color: #fff;
+      padding: .65rem .9rem; border-radius: 10px; font-size: .84rem;
+      box-shadow: 0 18px 50px rgba(0,0,0,.65); opacity: 0; pointer-events: none;
+      transition: opacity .2s, transform .2s; z-index: 100; max-width: min(92vw, 34rem);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast.bad { border-color: rgba(239,68,68,.55); }
+  </style>
+</head>
+<body>
+  <div id="loadingGate" role="status" aria-live="polite">
+    <p>Loading cover label settings…</p>
+  </div>
+
+  <div id="lock">
+    <h1>MediaHub — Cover Labels</h1>
+    <p id="lockText">Sign in to the hub as an admin to edit the labels.</p>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;justify-content:center;">
+      <a href="/admin.html" class="nav-link-btn">Open the admin page</a>
+      <a href="/" class="nav-link-btn">Discovery Home</a>
+    </div>
+  </div>
+
+  <div id="app">
+    <header class="top">
+      <div class="brand">
+        <div class="brand-mark">MH</div>
+        <div>
+          <h1>Cover labels</h1>
+          <p>Changes reach the TV within ten seconds.</p>
+        </div>
+      </div>
+      <span class="spacer"></span>
+      <div class="top-actions">
+        <a href="/admin.html" class="nav-link-btn">Admin</a>
+        <a href="/" class="nav-link-btn">Home</a>
+        <span class="status" id="status">Loading…</span>
+        <button id="resetBtn" class="ghost">Reset</button>
+        <button id="saveBtn" class="primary" disabled>Save changes</button>
+      </div>
+    </header>
+
+    <main class="layout">
+      <!-- ------------------------------------------------------------ preview -->
+      <section class="card preview-card">
+        <div class="card-head">
+          <h2>Live preview</h2>
+          <span class="hint" id="scaleNote">TV scale</span>
+        </div>
+
+        <div class="place-tabs" id="placeTabs"></div>
+
+        <div class="stage">
+          <div class="poster-wrap">
+            <div class="poster" id="poster">
+              <div class="art mid" id="art"></div>
+              <div class="scrim" id="scrim" style="height:0;"></div>
+              <div class="labelrow labels-top" id="topRow">
+                <div class="labelside start" id="stack-top-start"></div>
+                <div class="labelside end" id="stack-top-end"></div>
+              </div>
+              <div class="labelrow labels-bottom" id="bottomRow">
+                <div class="labelside start" id="stack-bottom-start"></div>
+                <div class="labelside end" id="stack-bottom-end"></div>
+              </div>
+              <div class="caption" id="captionOverlay" style="display:none;">
+                <div class="t">The Sample Title</div>
+                <div class="m">2026 · Film · 8.4</div>
+                <div class="h">Hold OK for more options</div>
+              </div>
+            </div>
+            <div class="poster-caption" id="captionBelow">
+              <div class="t">The Sample Title</div>
+              <div class="m">2026 · Film · 8.4</div>
+            </div>
+          </div>
+        </div>
+        <div class="poster-note" id="posterNote"></div>
+
+        <div class="segmented" id="cardTabs" style="margin-top:.35rem;">
+          <button data-card="grid" class="active">Grid card</button>
+          <button data-card="shelf">Shelf poster</button>
+          <button data-card="focused">Focused card</button>
+        </div>
+        <div class="sample-actions" style="margin-top:.45rem;">
+          <label class="hint" for="artSelect">Artwork</label>
+          <select id="artSelect" style="padding:.28rem .4rem;font-size:.74rem;">
+            <option value="mid">Mid tones</option>
+            <option value="dark">Dark</option>
+            <option value="bright">Bright</option>
+            <option value="busy">Busy</option>
+          </select>
+        </div>
+
+        <div class="preview-note" id="previewNote"></div>
+
+        <div class="sample-box">
+          <div class="card-head" style="margin-bottom:.35rem;">
+            <h2 style="font-size:.82rem;">What this title is</h2>
+            <span class="hint">tick the facts it really has</span>
+          </div>
+          <div class="sample-grid" id="sampleFacts"></div>
+          <div class="sample-actions">
+            <button class="small" id="allFacts">All</button>
+            <button class="small" id="noneFacts">None</button>
+            <label class="rank-field" id="rankField">Top 10 rank
+              <input type="number" id="sampleRank" min="1" max="10" value="3" />
+            </label>
+          </div>
+        </div>
+      </section>
+
+      <!-- ------------------------------------------------------------- editor -->
+      <section>
+        <div class="card">
+          <div class="card-head">
+            <h2>Labels</h2>
+            <span class="hint">Drag the handle, or use the arrows, to change the order.</span>
+          </div>
+          <div class="label-list" id="labelList"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <h2>Where each label appears</h2>
+            <span class="hint">A tick means this label is allowed there.</span>
+          </div>
+          <div class="table-scroll">
+            <table class="places" id="placesGrid"></table>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Global look</h2>
+          <p class="hint" style="margin:.2rem 0 .75rem;">Every label starts from these values. A label can override its size and corner below.</p>
+          <div class="grid2">
+            <label class="slider-field">Size
+              <div class="top"><input type="range" id="size" min="8" max="26" step="1" /><output id="sizeOut"></output></div>
+            </label>
+            <label class="slider-field">Corner radius
+              <div class="top"><input type="range" id="radius" min="0" max="18" step="1" /><output id="radiusOut"></output></div>
+            </label>
+            <label class="slider-field">Side padding
+              <div class="top"><input type="range" id="paddingX" min="0" max="24" step="1" /><output id="paddingXOut"></output></div>
+            </label>
+            <label class="slider-field">Top/bottom padding
+              <div class="top"><input type="range" id="paddingY" min="0" max="14" step="1" /><output id="paddingYOut"></output></div>
+            </label>
+            <label class="slider-field">Gap between labels
+              <div class="top"><input type="range" id="gap" min="0" max="20" step="1" /><output id="gapOut"></output></div>
+            </label>
+            <label class="slider-field">Opacity
+              <div class="top"><input type="range" id="opacity" min="0.2" max="1" step="0.02" /><output id="opacityOut"></output></div>
+            </label>
+            <label class="slider-field">Letter spacing
+              <div class="top"><input type="range" id="letterSpacing" min="0" max="3" step="0.1" /><output id="letterSpacingOut"></output></div>
+            </label>
+            <label class="slider-field">Where labels sit
+              <select id="place">
+                <option value="top-start">Top left</option>
+                <option value="top-end">Top right</option>
+                <option value="bottom-start">Bottom left</option>
+                <option value="bottom-end">Bottom right</option>
+              </select>
+            </label>
+          </div>
+          <div class="check-row">
+            <label><input type="checkbox" id="uppercase" /> UPPERCASE</label>
+            <label><input type="checkbox" id="shadow" /> Shadow behind the text</label>
+            <label><input type="checkbox" id="hideOnOwnPage" /> Hide a label on its own page</label>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>When labels count</h2>
+          <p class="hint" style="margin:.2rem 0 .75rem;">The date windows behind NEW and IN CINEMAS. A series also counts as NEW when it aired an episode inside the episode window.</p>
+          <div class="grid2">
+            <label class="field">NEW window (days)
+              <input type="number" id="newDays" min="1" max="365" />
+            </label>
+            <label class="field">Episode window (days)
+              <input type="number" id="episodeDays" min="1" max="365" />
+            </label>
+            <label class="field">IN CINEMAS window (days)
+              <input type="number" id="cinemasDays" min="1" max="365" />
+            </label>
+            <label class="field">Top 10 size
+              <input type="number" id="topTen" min="3" max="20" />
+            </label>
+          </div>
+
+          <h2 style="margin-top:1rem;">Places</h2>
+          <p class="hint" style="margin:.2rem 0 .6rem;">Turn a place off and no label is drawn there at all.</p>
+          <div class="place-master" id="placesMaster"></div>
+        </div>
+
+        <div class="card">
+          <details class="history" id="historyDetails">
+            <summary id="historySummary">History (last 20 saves)</summary>
+            <div id="historyList" style="margin-top:.5rem;"></div>
+          </details>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const PLACES = ['Home', 'Search', 'Browse', 'My List', 'Downloads', 'Title page'];
+    const CORNERS = ['top-start', 'top-end', 'bottom-start', 'bottom-end'];
+    const CORNER_LABEL = {
+      'top-start': 'Top left',
+      'top-end': 'Top right',
+      'bottom-start': 'Bottom left',
+      'bottom-end': 'Bottom right'
+    };
+    const LABEL_KEYS = ['NEW', 'IN CINEMAS', 'UPCOMING', 'TOP 10', 'OFFLINE', 'IN MY LIST'];
+    const CARD_PRESETS = {
+      grid: { widthDp: 150, aspect: 2 / 3, edgeDp: 6, bottomDp: 6, caption: 'below', note: 'grid card · 150 dp wide' },
+      shelf: { widthDp: 104, aspect: 2 / 3, edgeDp: 7, bottomDp: 8, caption: 'none', note: 'shelf poster · 104 dp wide' },
+      focused: { widthDp: 300, aspect: 16 / 9, edgeDp: 7, bottomDp: 58, caption: 'overlay', note: 'focused row card · 300 dp wide' }
+    };
+    const PREVIEW_W = 270;
+
+    let config = null;
+    let history = [];
+    let previewPlace = 'Home';
+    let previewCard = 'grid';
+    let dirty = false;
+    let saving = false;
+    let dragKey = null;
+    let sample = {
+      'NEW': true,
+      'IN CINEMAS': false,
+      'UPCOMING': false,
+      'TOP 10': false,
+      'OFFLINE': false,
+      'IN MY LIST': true
+    };
+    let sampleRank = 3;
+
+    const $ = (id) => document.getElementById(id);
+
+    /* ---------------------------------------------------------------- api */
+    async function api(url, options = {}) {
+      const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+      const res = await fetch(url, {
+        credentials: 'include',
+        ...options,
+        headers
+      });
+      if (res.status === 204) return null;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('Request failed (' + res.status + ')'));
+      return data;
+    }
+
+    function escapeHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, (c) => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[c]));
+    }
+
+    function hexToRgba(hex, alpha) {
+      const clean = String(hex || '#475569').replace('#', '');
+      const r = parseInt(clean.slice(0, 2), 16) || 0;
+      const g = parseInt(clean.slice(2, 4), 16) || 0;
+      const b = parseInt(clean.slice(4, 6), 16) || 0;
+      return `rgba(${r},${g},${b},${alpha})`;
+    }
+
+    function clamp(n, min, max) { return Math.min(max, Math.max(min, Number(n))); }
+
+    /* ---------------------------------------------------------------- status */
+    function setStatus(text, kind = '') {
+      const el = $('status');
+      el.textContent = text;
+      el.className = 'status ' + kind;
+    }
+
+    function markDirty() {
+      dirty = true;
+      setStatus('Unsaved changes', 'warn');
+      updateSaveButton();
+    }
+
+    function updateSaveButton() {
+      const btn = $('saveBtn');
+      btn.disabled = saving || !dirty;
+      btn.textContent = saving ? 'Saving…' : 'Save changes';
+    }
+
+    function toast(message, bad = false) {
+      const el = $('toast');
+      el.textContent = message;
+      el.className = 'show' + (bad ? ' bad' : '');
+      clearTimeout(toast._timer);
+      toast._timer = setTimeout(() => { el.className = ''; }, 3200);
+    }
+
+    /* ---------------------------------------------------------------- config */
+    function ensureConfig() {
+      if (!config) config = {};
+      config.size ??= 10;
+      config.radius ??= 3;
+      config.paddingX ??= 5;
+      config.paddingY ??= 2;
+      config.gap ??= 4;
+      config.opacity ??= 0.92;
+      config.uppercase ??= true;
+      config.letterSpacing ??= 0.6;
+      config.shadow ??= true;
+      config.place ??= 'top-start';
+      config.hideOnOwnPage ??= true;
+      config.placesOn ??= {};
+      PLACES.forEach((p) => { config.placesOn[p] ??= true; });
+      config.order = Array.isArray(config.order) && config.order.length
+        ? config.order.filter((k) => config.labels && config.labels[k])
+        : Object.keys(config.labels || {});
+      config.windows ??= {};
+      config.windows.newDays ??= 30;
+      config.windows.episodeDays ??= 14;
+      config.windows.cinemasDays ??= 45;
+      config.windows.topTen ??= 10;
+      config.labels ??= {};
+      config.order.forEach((key) => {
+        const label = config.labels[key];
+        if (!label) return;
+        label.text ??= key;
+        label.color ??= '#475569';
+        label.enabled ??= true;
+        label.size ??= 0;
+        label.place ??= '';
+        label.places ??= {};
+        PLACES.forEach((p) => { label.places[p] ??= false; });
+      });
+      // Keep any label the server knows about but the order forgot.
+      Object.keys(config.labels).forEach((key) => {
+        if (!config.order.includes(key)) config.order.push(key);
+      });
+    }
+
+    function resolvedSize(label) {
+      return Number(label.size) > 0 ? Number(label.size) : Number(config.size);
+    }
+
+    function resolvedCorner(label) {
+      return CORNERS.includes(label.place) ? label.place : (CORNERS.includes(config.place) ? config.place : 'top-start');
+    }
+
+    /* ---------------------------------------------------------------- preview */
+    function sampleHas(key) {
+      if (key === 'TOP 10') {
+        return Boolean(sample[key]) && sampleRank >= 1 && sampleRank <= Number(config.windows.topTen);
+      }
+      return Boolean(sample[key]);
+    }
+
+    function labelText(key, label) {
+      const base = config.uppercase ? label.text.toUpperCase() : label.text;
+      if (key === 'TOP 10') return base + ' · #' + sampleRank;
+      return base;
+    }
+
+    function hiddenReason(key, label) {
+      if (!label.enabled) return 'switched off';
+      if (config.placesOn[previewPlace] === false) return 'this place is switched off';
+      if (!label.places || !label.places[previewPlace]) return 'not ticked for ' + previewPlace;
+      if (config.hideOnOwnPage) {
+        if (key === 'IN MY LIST' && previewPlace === 'My List') return 'hidden on its own page';
+        if (key === 'OFFLINE' && previewPlace === 'Downloads') return 'hidden on its own page';
+      }
+      if (!sampleHas(key)) {
+        if (key === 'TOP 10') return 'the sample is not in the Top 10 row';
+        return 'the sample title is not ' + key.toLowerCase();
+      }
+      return null;
+    }
+
+    function renderPreview() {
+      const preset = CARD_PRESETS[previewCard];
+      const scale = PREVIEW_W / preset.widthDp;
+      const poster = $('poster');
+      poster.style.height = (PREVIEW_W / preset.aspect) + 'px';
+      poster.style.setProperty('--s', scale);
+      poster.classList.toggle('resting', previewCard === 'shelf');
+      $('art').className = 'art ' + ($('artSelect').value || 'mid');
+      $('scaleNote').textContent = preset.widthDp + ' dp wide';
+
+      const stacks = {
+        'top-start': [],
+        'top-end': [],
+        'bottom-start': [],
+        'bottom-end': []
+      };
+      const shown = [];
+      const hidden = [];
+
+      config.order.forEach((key) => {
+        const label = config.labels[key];
+        if (!label) return;
+        const reason = hiddenReason(key, label);
+        if (reason) {
+          hidden.push({ key, reason });
+          return;
+        }
+        shown.push(key);
+        stacks[resolvedCorner(label)].push({ key, label });
+      });
+
+      // The caption sits inside the focused card and below the grid card,
+      // exactly as the app draws it.
+      $('captionOverlay').style.display = preset.caption === 'overlay' ? 'block' : 'none';
+      $('captionBelow').style.display = preset.caption === 'below' ? 'block' : 'none';
+
+      const edge = preset.edgeDp * scale;
+      const bottom = preset.bottomDp * scale;
+      const gapPx = Number(config.gap) * scale;
+      $('topRow').style.padding = `${edge}px ${edge}px 0`;
+      $('bottomRow').style.padding = `0 ${edge}px ${bottom}px`;
+
+      $('topRow').style.gap = gapPx + 'px';
+      $('bottomRow').style.gap = gapPx + 'px';
+
+      const renderSide = (id, list, isStart) => {
+        const el = $(id);
+        el.className = 'labelside ' + (isStart ? 'start' : 'end') + ' full';
+        el.style.display = list.length ? 'flex' : 'none';
+        el.style.gap = gapPx + 'px';
+        el.innerHTML = list.map(({ key, label }) => {
+          const size = resolvedSize(label) * scale;
+          const radius = Number(config.radius) * scale;
+          const padX = Number(config.paddingX) * scale;
+          const padY = Number(config.paddingY) * scale;
+          const spacing = Number(config.letterSpacing) * scale;
+          const shadow = config.shadow ? `text-shadow:0 ${1.5 * scale}px ${4 * scale}px rgba(0,0,0,.8);` : '';
+          return `<span class="chip" style="`
+            + `font-size:${size}px;`
+            + `line-height:1.2;`
+            + `padding:${padY}px ${padX}px;`
+            + `border-radius:${radius}px;`
+            + `letter-spacing:${spacing}px;`
+            + `background:${hexToRgba(label.color, Number(config.opacity))};`
+            + shadow
+            + `">${escapeHtml(labelText(key, label))}</span>`;
+        }).join('');
+      };
+
+      renderSide('stack-top-start', stacks['top-start'], true);
+      renderSide('stack-top-end', stacks['top-end'], false);
+      renderSide('stack-bottom-start', stacks['bottom-start'], true);
+      renderSide('stack-bottom-end', stacks['bottom-end'], false);
+
+      const hasTop = stacks['top-start'].length || stacks['top-end'].length;
+      // The grid deliberately has no scrim; the row card does. Keep the
+      // preview honest about that difference.
+      $('scrim').style.display = hasTop && previewCard !== 'grid' ? 'block' : 'none';
+      $('scrim').style.height = (46 * scale) + 'px';
+
+      const placeOff = config.placesOn[previewPlace] === false;
+      const note = [];
+      note.push(`<strong>${shown.length}</strong> label${shown.length === 1 ? '' : 's'} on ${escapeHtml(previewPlace.toLowerCase())} · ${preset.note}.`);
+      if (placeOff) {
+        note.push('This place is switched off, so nothing is drawn here.');
+      } else if (!shown.length) {
+        note.push('Nothing would show for this sample. Tick a fact above or allow a label for this place.');
+      }
+      const usefulHidden = placeOff
+        ? []
+        : hidden.filter((h) => {
+            if (h.reason === 'the sample title is not ' + h.key.toLowerCase()) return false;
+            if (h.key === 'TOP 10' && !sample['TOP 10']) return false;
+            return true;
+          });
+      if (usefulHidden.length) {
+        note.push(`<span class="hidden-list">Hidden: ${usefulHidden.map((h) => `<strong>${escapeHtml(h.key)}</strong> (${escapeHtml(h.reason)})`).join(', ')}.</span>`);
+      }
+      $('previewNote').innerHTML = note.join(' ');
+      $('posterNote').textContent = preset.caption === 'overlay'
+        ? 'The caption strip is why bottom labels lift on the focused card.'
+        : 'Labels are drawn at the same size the TV uses.';
+    }
+
+    function syncLabelMetaLive(key) {
+      const label = config && config.labels && config.labels[key];
+      if (!label) return;
+      document.querySelectorAll(`[data-place-row="${CSS.escape(key)}"]`).forEach((rowEl) => {
+        const dotEl = rowEl.querySelector('.dot');
+        const textEl = rowEl.querySelector('[data-role="placeText"]');
+        if (dotEl) dotEl.style.background = label.color;
+        if (textEl) textEl.textContent = label.text;
+      });
+      document.querySelectorAll(`[data-sample-label="${CSS.escape(key)}"]`).forEach((wrap) => {
+        const dotEl = wrap.querySelector('.dot');
+        const textEl = wrap.querySelector('[data-role="factText"]');
+        if (dotEl) dotEl.style.background = label.color;
+        if (textEl) textEl.textContent = label.text;
+      });
+    }
+
+    /* ---------------------------------------------------------------- labels */
+    function renderLabels() {
+      const list = $('labelList');
+      list.innerHTML = config.order.map((key, index) => {
+        const label = config.labels[key];
+        if (!label) return '';
+        const sizeValue = Number(label.size) > 0 ? Number(label.size) : 0;
+        const sizeText = sizeValue > 0 ? sizeValue + ' sp' : 'Global (' + config.size + ')';
+        return `
+          <div class="label-row ${label.enabled ? '' : 'off'}" draggable="false" data-key="${escapeHtml(key)}">
+            <div class="row-main">
+              <span class="grip" draggable="true" title="Drag to reorder">⠿</span>
+              <span class="color-dot" data-role="dot" style="background:${escapeHtml(label.color)}"></span>
+              <input type="text" class="label-text" data-role="text" value="${escapeHtml(label.text)}" maxlength="24" aria-label="Wording for ${escapeHtml(key)}" />
+              <span class="key-pill">${escapeHtml(key)}</span>
+              <label class="switch"><input type="checkbox" data-role="enabled" ${label.enabled ? 'checked' : ''} /> On</label>
+              <div class="row-actions">
+                <button class="small" data-role="up" title="Move up" ${index === 0 ? 'disabled' : ''}>↑</button>
+                <button class="small" data-role="down" title="Move down" ${index === config.order.length - 1 ? 'disabled' : ''}>↓</button>
+              </div>
+            </div>
+            <div class="row-controls">
+              <label class="field">Colour
+                <span class="color-field">
+                  <input type="color" data-role="color" value="${escapeHtml(label.color)}" aria-label="Colour for ${escapeHtml(key)}" />
+                  <input type="text" data-role="hex" value="${escapeHtml(label.color)}" spellcheck="false" aria-label="Hex colour for ${escapeHtml(key)}" />
+                </span>
+              </label>
+              <label class="field">Size
+                <span class="inline">
+                  <input type="range" data-role="size" min="0" max="26" step="1" value="${sizeValue}" />
+                  <output data-role="sizeOut" class="${sizeValue ? '' : 'global'}">${sizeText}</output>
+                </span>
+              </label>
+              <label class="field">Corner
+                <select data-role="place">
+                  <option value="" ${label.place ? '' : 'selected'}>Use global corner</option>
+                  ${CORNERS.map((c) => `<option value="${c}" ${label.place === c ? 'selected' : ''}>${CORNER_LABEL[c]}</option>`).join('')}
+                </select>
+              </label>
+            </div>
+          </div>`;
+      }).join('');
+
+      list.querySelectorAll('.label-row').forEach((row) => {
+        const key = row.getAttribute('data-key');
+        const label = config.labels[key];
+        if (!label) return;
+
+        row.addEventListener('dragover', (e) => { e.preventDefault(); row.classList.add('drag-over'); });
+        row.addEventListener('dragleave', (e) => {
+          if (e.relatedTarget && row.contains(e.relatedTarget)) return;
+          row.classList.remove('drag-over');
+        });
+        row.addEventListener('drop', (e) => {
+          e.preventDefault();
+          row.classList.remove('drag-over');
+          if (!dragKey || dragKey === key) return;
+          const order = config.order.filter((k) => k !== dragKey);
+          const at = order.indexOf(key);
+          order.splice(at < 0 ? order.length : at, 0, dragKey);
+          config.order = order;
+          dragKey = null;
+          markDirty();
+          renderAll();
+        });
+
+        row.querySelector('.grip').addEventListener('dragstart', (e) => {
+          dragKey = key;
+          row.classList.add('dragging');
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', key);
+        });
+        row.querySelector('.grip').addEventListener('dragend', () => {
+          dragKey = null;
+          row.classList.remove('dragging');
+          list.querySelectorAll('.drag-over').forEach((el) => el.classList.remove('drag-over'));
+        });
+
+        row.querySelector('[data-role="text"]').addEventListener('input', (e) => {
+          label.text = e.target.value;
+          markDirty();
+          syncLabelMetaLive(key);
+          renderPreview();
+        });
+
+        row.querySelector('[data-role="enabled"]').addEventListener('change', (e) => {
+          label.enabled = e.target.checked;
+          row.classList.toggle('off', !label.enabled);
+          markDirty();
+          renderPreview();
+        });
+
+        const color = row.querySelector('[data-role="color"]');
+        const hex = row.querySelector('[data-role="hex"]');
+        const dot = row.querySelector('[data-role="dot"]');
+        const applyColor = (value) => {
+          if (!/^#[0-9a-fA-F]{6}$/.test(value)) return false;
+          label.color = value.toLowerCase();
+          color.value = label.color;
+          hex.value = label.color;
+          dot.style.background = label.color;
+          return true;
+        };
+        color.addEventListener('input', (e) => {
+          if (applyColor(e.target.value)) {
+            markDirty();
+            syncLabelMetaLive(key);
+            renderPreview();
+          }
+        });
+        hex.addEventListener('input', (e) => {
+          if (applyColor(e.target.value)) {
+            markDirty();
+            syncLabelMetaLive(key);
+            renderPreview();
+          }
+        });
+        hex.addEventListener('blur', () => { hex.value = label.color; });
+
+        const size = row.querySelector('[data-role="size"]');
+        const sizeOut = row.querySelector('[data-role="sizeOut"]');
+        size.addEventListener('input', (e) => {
+          label.size = Number(e.target.value);
+          const global = label.size === 0;
+          sizeOut.textContent = global ? 'Global (' + config.size + ')' : label.size + ' sp';
+          sizeOut.className = global ? 'global' : '';
+          markDirty();
+          renderPreview();
+        });
+
+        row.querySelector('[data-role="place"]').addEventListener('change', (e) => {
+          label.place = e.target.value;
+          markDirty();
+          renderPreview();
+        });
+
+        row.querySelector('[data-role="up"]').addEventListener('click', () => moveLabel(key, -1));
+        row.querySelector('[data-role="down"]').addEventListener('click', () => moveLabel(key, 1));
+      });
+    }
+
+    function moveLabel(key, delta) {
+      const at = config.order.indexOf(key);
+      const to = at + delta;
+      if (at < 0 || to < 0 || to >= config.order.length) return;
+      const order = config.order.slice();
+      [order[at], order[to]] = [order[to], order[at]];
+      config.order = order;
+      markDirty();
+      renderAll();
+    }
+
+    /* ---------------------------------------------------------------- places */
+    function renderPlaces() {
+      const table = $('placesGrid');
+      table.innerHTML = `
+        <thead><tr><th>Label</th>${PLACES.map((p) => `<th>${escapeHtml(p)}</th>`).join('')}</tr></thead>
+        <tbody>${config.order.map((key) => {
+          const label = config.labels[key];
+          if (!label) return '';
+          return `<tr data-place-row="${escapeHtml(key)}">
+            <td><span class="row-label"><span class="dot" style="background:${escapeHtml(label.color)}"></span><span data-role="placeText">${escapeHtml(label.text)}</span> <span class="key-pill">${escapeHtml(key)}</span></span></td>
+            ${PLACES.map((p) => `<td><input type="checkbox" data-label="${escapeHtml(key)}" data-place="${escapeHtml(p)}" ${label.places[p] ? 'checked' : ''} aria-label="${escapeHtml(label.text)} on ${escapeHtml(p)}" /></td>`).join('')}
+          </tr>`;
+        }).join('')}</tbody>`;
+
+      table.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+        box.addEventListener('change', (e) => {
+          const key = e.target.getAttribute('data-label');
+          const place = e.target.getAttribute('data-place');
+          config.labels[key].places[place] = e.target.checked;
+          markDirty();
+          renderPreview();
+        });
+      });
+
+      const master = $('placesMaster');
+      master.innerHTML = PLACES.map((p) => `
+        <label class="place-toggle">
+          <input type="checkbox" data-master="${escapeHtml(p)}" ${config.placesOn[p] !== false ? 'checked' : ''} />
+          <span>${escapeHtml(p)}<small>${config.placesOn[p] !== false ? 'labels on' : 'labels off'}</small></span>
+        </label>`).join('');
+      master.querySelectorAll('input[type="checkbox"]').forEach((box) => {
+        box.addEventListener('change', (e) => {
+          const place = e.target.getAttribute('data-master');
+          config.placesOn[place] = e.target.checked;
+          box.closest('.place-toggle').querySelector('small').textContent = e.target.checked ? 'labels on' : 'labels off';
+          markDirty();
+          renderPreview();
+        });
+      });
+    }
+
+    /* ---------------------------------------------------------------- tabs */
+    function renderTabs() {
+      const tabs = $('placeTabs');
+      tabs.innerHTML = PLACES.map((p) => `<button data-place="${escapeHtml(p)}" class="${p === previewPlace ? 'active' : ''}">${escapeHtml(p)}</button>`).join('');
+      tabs.querySelectorAll('button').forEach((b) => {
+        b.addEventListener('click', () => {
+          previewPlace = b.getAttribute('data-place');
+          renderTabs();
+          renderPreview();
+        });
+      });
+    }
+
+    function renderCardTabs() {
+      $('cardTabs').querySelectorAll('button').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-card') === previewCard);
+        b.onclick = () => {
+          previewCard = b.getAttribute('data-card');
+          renderCardTabs();
+          renderPreview();
+        };
+      });
+    }
+
+    function renderSampleFacts() {
+      const box = $('sampleFacts');
+      box.innerHTML = LABEL_KEYS.map((key) => {
+        const label = config.labels[key];
+        const color = label ? label.color : '#475569';
+        return `<label data-sample-label="${escapeHtml(key)}"><input type="checkbox" data-fact="${escapeHtml(key)}" ${sample[key] ? 'checked' : ''} />
+          <span class="dot" style="background:${escapeHtml(color)}"></span><span data-role="factText">${escapeHtml(label ? label.text : key)}</span></label>`;
+      }).join('');
+      box.querySelectorAll('input[type="checkbox"]').forEach((boxEl) => {
+        boxEl.addEventListener('change', (e) => {
+          const fact = e.target.getAttribute('data-fact');
+          sample[fact] = e.target.checked;
+          if (fact === 'TOP 10') {
+            $('rankField').style.display = sample['TOP 10'] ? 'flex' : 'none';
+          }
+          renderPreview();
+        });
+      });
+      $('rankField').style.display = sample['TOP 10'] ? 'flex' : 'none';
+    }
+
+    /* ---------------------------------------------------------------- history */
+    async function loadHistory() {
+      try {
+        const h = await api('/api/admin/labels/history');
+        history = h.history || [];
+      } catch (_) { history = []; }
+      renderHistory();
+    }
+
+    function renderHistory() {
+      $('historySummary').textContent = `History (${history.length} of the last 20 saves)`;
+      const box = $('historyList');
+      if (!history.length) {
+        box.innerHTML = '<div class="empty">Nothing saved yet. Press Save to keep the first version.</div>';
+        return;
+      }
+      box.innerHTML = history.map((entry, index) => `
+        <div class="histitem">
+          <span><span class="when">${new Date(entry.savedAt).toLocaleString()}</span><br /><span class="who">${escapeHtml(entry.by || 'admin')}</span></span>
+          <button class="small" data-restore="${index}">Restore</button>
+        </div>`).join('');
+      box.querySelectorAll('[data-restore]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const entry = history[Number(b.getAttribute('data-restore'))];
+          if (!entry || !entry.config) return;
+          config = JSON.parse(JSON.stringify(entry.config));
+          ensureConfig();
+          dirty = true;
+          renderAll();
+          setStatus('Version restored — press Save', 'warn');
+          toast('Restored. Press Save to put it on the TV.');
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+      });
+    }
+
+    /* ---------------------------------------------------------------- globals */
+    function bindRange(id, key, out, suffix = '') {
+      const input = $(id);
+      const output = $(out);
+      input.value = config[key];
+      output.textContent = config[key] + suffix;
+      input.oninput = (e) => {
+        config[key] = Number(e.target.value);
+        output.textContent = config[key] + suffix;
+        // A per-label size of 0 means "global", so those outputs must follow.
+        document.querySelectorAll('[data-role="sizeOut"]').forEach((el) => {
+          if (el.classList.contains('global')) el.textContent = 'Global (' + config.size + ')';
+        });
+        markDirty();
+        renderPreview();
+      };
+    }
+
+    function bindGlobals() {
+      bindRange('size', 'size', 'sizeOut', ' sp');
+      bindRange('radius', 'radius', 'radiusOut', ' dp');
+      bindRange('paddingX', 'paddingX', 'paddingXOut', ' dp');
+      bindRange('paddingY', 'paddingY', 'paddingYOut', ' dp');
+      bindRange('gap', 'gap', 'gapOut', ' dp');
+      bindRange('opacity', 'opacity', 'opacityOut');
+      bindRange('letterSpacing', 'letterSpacing', 'letterSpacingOut', ' sp');
+
+      const place = $('place');
+      place.value = config.place;
+      place.onchange = (e) => {
+        config.place = e.target.value;
+        markDirty();
+        renderPreview();
+      };
+
+      const checks = {
+        uppercase: 'uppercase',
+        shadow: 'shadow',
+        hideOnOwnPage: 'hideOnOwnPage'
+      };
+      Object.entries(checks).forEach(([id, key]) => {
+        const box = $(id);
+        box.checked = config[key] !== false;
+        box.onchange = (e) => {
+          config[key] = e.target.checked;
+          markDirty();
+          renderPreview();
+        };
+      });
+
+      const windows = {
+        newDays: { key: 'newDays', min: 1, max: 365 },
+        episodeDays: { key: 'episodeDays', min: 1, max: 365 },
+        cinemasDays: { key: 'cinemasDays', min: 1, max: 365 },
+        topTen: { key: 'topTen', min: 3, max: 20 }
+      };
+      Object.entries(windows).forEach(([id, spec]) => {
+        const input = $(id);
+        input.value = clamp(config.windows[spec.key], spec.min, spec.max);
+        input.oninput = (e) => {
+          const n = Number(e.target.value);
+          if (Number.isFinite(n) && n >= spec.min && n <= spec.max) {
+            config.windows[spec.key] = Math.round(n);
+            if (spec.key === 'topTen') $('sampleRank').max = String(config.windows.topTen);
+            markDirty();
+            renderPreview();
+          }
+        };
+        input.onblur = () => {
+          const n = Number(input.value);
+          const clamped = Number.isFinite(n) ? Math.round(clamp(n, spec.min, spec.max)) : config.windows[spec.key];
+          input.value = String(clamped);
+          if (config.windows[spec.key] !== clamped) {
+            config.windows[spec.key] = clamped;
+            if (spec.key === 'topTen') $('sampleRank').max = String(config.windows.topTen);
+            markDirty();
+            renderPreview();
+          }
+        };
+      });
+      $('sampleRank').max = String(clamp(config.windows.topTen || 10, 3, 20));
+    }
+
+    function renderAll() {
+      renderTabs();
+      renderCardTabs();
+      renderLabels();
+      renderPlaces();
+      renderSampleFacts();
+      bindGlobals();
+      renderPreview();
+      renderHistory();
+      updateSaveButton();
+    }
+
+    /* ---------------------------------------------------------------- load */
+    async function load() {
+      try {
+        const me = await api('/api/auth/me');
+        if (!me?.user?.isAdmin) throw new Error('admin required');
+      } catch (_) {
+        $('lockText').textContent = 'Sign in to the hub as an admin to edit the labels.';
+        document.body.classList.add('locked');
+        return;
+      }
+      try {
+        const data = await api('/api/labels/config');
+        config = data.config;
+        ensureConfig();
+        document.body.classList.remove('locked');
+        document.body.classList.add('ready');
+        setStatus(data.updatedAt ? 'Saved ' + new Date(data.updatedAt).toLocaleString() : 'Using defaults', 'ok');
+        await loadHistory();
+        renderAll();
+        dirty = false;
+        updateSaveButton();
+      } catch (err) {
+        $('lockText').textContent = err.message;
+        document.body.classList.add('locked');
+      }
+    }
+
+    /* ---------------------------------------------------------------- actions */
+    async function save() {
+      if (saving || !dirty) return;
+      saving = true;
+      updateSaveButton();
+      setStatus('Saving…');
+      try {
+        const saved = await api('/api/admin/labels/config', {
+          method: 'PUT',
+          body: JSON.stringify({ config })
+        });
+        config = saved.config;
+        ensureConfig();
+        dirty = false;
+        setStatus('Saved just now', 'ok');
+        await loadHistory();
+        renderAll();
+        toast('Saved. The TV picks this up within ten seconds.');
+      } catch (err) {
+        setStatus(err.message, 'bad');
+        toast(err.message, true);
+      } finally {
+        saving = false;
+        updateSaveButton();
+      }
+    }
+
+    async function reset() {
+      if (!confirm('Reset every label setting to the defaults?')) return;
+      try {
+        const out = await api('/api/admin/labels/reset', { method: 'POST', body: '{}' });
+        config = out.config;
+        ensureConfig();
+        dirty = false;
+        setStatus('Reset to defaults', 'ok');
+        await loadHistory();
+        renderAll();
+        toast('Reset to defaults. The TV will pick it up within ten seconds.');
+      } catch (err) {
+        setStatus(err.message, 'bad');
+        toast(err.message, true);
+      }
+    }
+
+    $('saveBtn').addEventListener('click', save);
+    $('resetBtn').addEventListener('click', reset);
+    $('artSelect').addEventListener('change', renderPreview);
+    $('sampleRank').addEventListener('input', (e) => {
+      const maxRank = clamp((config && config.windows && config.windows.topTen) || 10, 3, 20);
+      sampleRank = Math.round(clamp(e.target.value || 1, 1, maxRank));
+      renderPreview();
+    });
+    $('sampleRank').addEventListener('blur', (e) => {
+      const maxRank = clamp((config && config.windows && config.windows.topTen) || 10, 3, 20);
+      sampleRank = Math.round(clamp(e.target.value || 1, 1, maxRank));
+      e.target.value = String(sampleRank);
+      renderPreview();
+    });
+    $('allFacts').addEventListener('click', () => {
+      LABEL_KEYS.forEach((k) => { sample[k] = true; });
+      renderSampleFacts();
+      renderPreview();
+    });
+    $('noneFacts').addEventListener('click', () => {
+      LABEL_KEYS.forEach((k) => { sample[k] = false; });
+      renderSampleFacts();
+      renderPreview();
+    });
+    window.addEventListener('beforeunload', (e) => {
+      if (!dirty) return;
+      e.preventDefault();
+      e.returnValue = '';
+    });
+    document.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        save();
+      }
+    });
+
+    load();
+  </script>
+</body>
+</html>

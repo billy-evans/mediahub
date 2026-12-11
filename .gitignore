@@ -1,0 +1,50 @@
+# Secrets & environment
+.env
+.env.*
+!.env.example
+keystore.properties
+*.keystore
+*.jks
+local.properties
+
+# Runtime data & media
+data/
+logs/
+backups/
+media/
+tmdb-exports/
+manual-subtitles/
+server/data/
+server/logs/
+server/backups/
+server/media/
+server/tmdb-exports/
+server/manual-subtitles/
+server/.env
+server/.env.*
+!server/.env.example
+
+# Node.js
+node_modules/
+server/node_modules/
+npm-debug.log*
+test-results/
+playwright-report/
+
+# Android / Gradle
+.gradle/
+**/build/
+**/.gradle/
+**/.idea/
+*.iml
+captures/
+.navigation/
+.cxx/
+*.apk
+*.aab
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+*.swp
+*~

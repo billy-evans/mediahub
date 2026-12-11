@@ -1,0 +1,37 @@
+# dependencies
+node_modules/
+
+# secrets / local config
+.env
+.env.*
+!.env.example
+
+# runtime data
+data/
+logs/
+backups/
+docker/
+*.log
+
+# media library (large binaries, never commit)
+media/
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+*.swp
+
+# downloaded binaries (re-fetchable, not source)
+bin/yt-dlp
+
+# generated frame galleries (npm run frames)
+docs/frames/
+
+# runtime caches
+manual-subtitles/opensub_cache/
+tmdb-exports/
+
+# test artifacts
+test-results/
+playwright-report/
+.playwright/

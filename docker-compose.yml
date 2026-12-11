@@ -1,0 +1,111 @@
+# ============================================================================
+# MediaHub Modular Docker Compose Stack
+# ============================================================================
+# Choose only the components you need via Docker Compose profiles:
+#
+#   Server + bundled PostgreSQL (most common):
+#     docker compose --profile postgres up -d --build
+#
+#   Server only (connecting to your existing PostgreSQL server):
+#     docker compose up -d --build
+#
+#   Full stack (Server + PostgreSQL + Prowlarr + qBittorrent):
+#     docker compose --profile postgres --profile torrents up -d --build
+#
+# Configure ports, database credentials, and API keys in .env (see .env.example).
+
+services:
+  server:
+    build:
+      context: ./server
+      dockerfile: Dockerfile
+    container_name: mediahub-server
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "${PORT:-3000}"
+      PG_HOST: "${PG_HOST:-postgres}"
+      PG_PORT: "${PG_PORT:-5432}"
+      PG_DB: "${PG_DB:-hubdb}"
+      PG_USER: "${PG_USER:-mediahub}"
+      PG_PASSWORD: "${PG_PASSWORD:-change-me-strong-password}"
+      STREAM_CACHE_DIR: "/app/data/tmp"
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - "${MEDIA_DIR:-./media}:/app/media"
+      - mediahub_data:/app/data
+      - mediahub_subs:/app/manual-subtitles
+      - mediahub_exports:/app/tmdb-exports
+    networks:
+      - mediahub
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: mediahub-postgres
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: "${PG_DB:-hubdb}"
+      POSTGRES_USER: "${PG_USER:-mediahub}"
+      POSTGRES_PASSWORD: "${PG_PASSWORD:-change-me-strong-password}"
+    volumes:
+      - mediahub_pgdata:/var/lib/postgresql/data
+      - ./server/scripts/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-mediahub} -d ${PG_DB:-hubdb}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - mediahub
+
+  prowlarr:
+    image: lscr.io/linuxserver/prowlarr:latest
+    container_name: mediahub-prowlarr
+    profiles: ["torrents"]
+    restart: unless-stopped
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      TZ: "${TZ:-UTC}"
+    ports:
+      - "${PROWLARR_PORT:-9696}:9696"
+    volumes:
+      - mediahub_prowlarr:/config
+    networks:
+      - mediahub
+
+  qbittorrent:
+    image: lscr.io/linuxserver/qbittorrent:latest
+    container_name: mediahub-qbittorrent
+    profiles: ["torrents"]
+    restart: unless-stopped
+    environment:
+      PUID: "${PUID:-1000}"
+      PGID: "${PGID:-1000}"
+      TZ: "${TZ:-UTC}"
+      WEBUI_PORT: "${QBIT_WEBUI_PORT:-8080}"
+    ports:
+      - "${QBIT_WEBUI_PORT:-8080}:${QBIT_WEBUI_PORT:-8080}"
+    volumes:
+      - mediahub_qbit:/config
+      - "${MEDIA_DIR:-./media}:/downloads"
+    networks:
+      - mediahub
+
+volumes:
+  mediahub_data:
+  mediahub_subs:
+  mediahub_exports:
+  mediahub_pgdata:
+  mediahub_prowlarr:
+  mediahub_qbit:
+
+networks:
+  mediahub:
+    driver: bridge
