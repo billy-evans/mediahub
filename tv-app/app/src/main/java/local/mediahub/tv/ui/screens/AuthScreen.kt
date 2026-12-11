@@ -60,6 +60,8 @@ import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
 import local.mediahub.tv.ui.components.ToastHost
+import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
 
@@ -136,7 +138,9 @@ private fun ChoosePanel(
             icon = Icons.Rounded.Link,
             style = TvButtonStyle.Primary,
             focusRequester = linkFocus,
-            modifier = Modifier.focusProperties { right = passFocus },
+            modifier = Modifier
+                .blockDpadEdges(left = true, up = true)
+                .focusProperties { right = passFocus },
             onClick = onLink
         )
         TvButton(
@@ -144,7 +148,9 @@ private fun ChoosePanel(
             icon = Icons.Rounded.Key,
             style = TvButtonStyle.Secondary,
             focusRequester = passFocus,
-            modifier = Modifier.focusProperties { left = linkFocus },
+            modifier = Modifier
+                .blockDpadEdges(right = true, up = true)
+                .focusProperties { left = linkFocus },
             onClick = onPassword
         )
     }
@@ -158,6 +164,7 @@ private fun ChoosePanel(
     TvButton(
         text = "Change server",
         style = TvButtonStyle.Ghost,
+        modifier = Modifier.blockDpadEdges(left = true, right = true, down = true),
         onClick = onSettings
     )
 }
@@ -272,12 +279,23 @@ private fun LinkPanel(vm: AppViewModel, onBack: () -> Unit) {
         style = MaterialTheme.typography.bodyMedium
     )
     Spacer(Modifier.height(18.dp))
+    val linkBtnCount = if (error != null) 2 else 1
+    val backFocus = remember { FocusRequester() }
+    RequestFocusOnAppear(backFocus, key = "link-back")
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TvButton(text = "Back", icon = Icons.AutoMirrored.Rounded.ArrowBack, style = TvButtonStyle.Secondary, onClick = onBack)
+        TvButton(
+            text = "Back",
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            style = TvButtonStyle.Secondary,
+            focusRequester = backFocus,
+            modifier = Modifier.strictRowEdges(0, linkBtnCount, blockUp = true, blockDown = true),
+            onClick = onBack
+        )
         if (error != null) {
             TvButton(
                 text = "Try again",
                 style = TvButtonStyle.Primary,
+                modifier = Modifier.strictRowEdges(1, linkBtnCount, blockUp = true, blockDown = true),
                 onClick = {
                     error = null
                     session = null
@@ -336,9 +354,10 @@ private fun PasswordPanel(vm: AppViewModel, onBack: () -> Unit) {
         modifier = Modifier
             .width(360.dp)
             .focusRequester(userFocus)
+            .blockDpadEdges(up = true)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                    passFocus.requestFocus()
+                    runCatching { passFocus.requestFocus() }
                     true
                 } else {
                     false
@@ -362,7 +381,7 @@ private fun PasswordPanel(vm: AppViewModel, onBack: () -> Unit) {
             .focusRequester(passFocus)
             .onPreviewKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                    signInFocus.requestFocus()
+                    runCatching { signInFocus.requestFocus() }
                     true
                 } else {
                     false
@@ -380,12 +399,14 @@ private fun PasswordPanel(vm: AppViewModel, onBack: () -> Unit) {
     }
 
     Spacer(Modifier.height(16.dp))
+    val signInEnabled = !busy && username.isNotBlank() && password.isNotBlank()
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         TvButton(
             text = if (busy) "Signing in…" else "Sign in",
             style = TvButtonStyle.Primary,
-            enabled = !busy && username.isNotBlank() && password.isNotBlank(),
+            enabled = signInEnabled,
             focusRequester = signInFocus,
+            modifier = Modifier.strictRowEdges(0, 2, blockDown = true),
             onClick = {
                 busy = true
                 error = null
@@ -395,6 +416,12 @@ private fun PasswordPanel(vm: AppViewModel, onBack: () -> Unit) {
                 }
             }
         )
-        TvButton(text = "Back", icon = Icons.AutoMirrored.Rounded.ArrowBack, style = TvButtonStyle.Secondary, onClick = onBack)
+        TvButton(
+            text = "Back",
+            icon = Icons.AutoMirrored.Rounded.ArrowBack,
+            style = TvButtonStyle.Secondary,
+            modifier = Modifier.strictRowEdges(if (signInEnabled) 1 else 0, if (signInEnabled) 2 else 1, blockDown = true),
+            onClick = onBack
+        )
     }
 }

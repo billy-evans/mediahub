@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,6 +36,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,13 +72,10 @@ fun SearchTileGrid(
     onNavigateUp: (() -> Unit)? = null
 ) {
     var focused by remember { mutableStateOf<SearchTile?>(null) }
-    var focusedIndex by remember { mutableStateOf(-1) }
-    val navUp = if (onNavigateUp != null) {
-        Modifier.upToNavBar({ onNavigateUp() }, { focusedIndex in 0 until 5 })
-    } else {
-        Modifier
-    }
-    Row(modifier = Modifier.fillMaxSize().then(navUp)) {
+    val gridState = rememberLazyGridState()
+    val gridController = rememberTvLazyGridController(gridState)
+    val scope = rememberCoroutineScope()
+    Row(modifier = Modifier.fillMaxSize()) {
         BoxWithConstraints(modifier = Modifier.weight(1f)) {
             val metrics = gridMetrics(
                 availableWidth = maxWidth,
@@ -79,8 +83,11 @@ fun SearchTileGrid(
                 horizontalPadding = TvDimens.ScreenPaddingH + 12.dp,
                 minColumns = 5
             )
+            val cols = metrics.columns
+            val lastRow = (items.lastIndex).coerceAtLeast(0) / cols
             LazyVerticalGrid(
-                columns = GridCells.Fixed(metrics.columns),
+                columns = GridCells.Fixed(cols),
+                state = gridState,
                 contentPadding = PaddingValues(
                     start = TvDimens.ScreenPaddingH,
                     end = 12.dp,
@@ -93,20 +100,63 @@ fun SearchTileGrid(
             ) {
                 itemsIndexed(items, key = { _, tile -> tile.key }) { index, tile ->
                     var isFocused by remember { mutableStateOf(false) }
-                    val requester = remember { FocusRequester() }
+                    val row = index / cols
+                    val col = index % cols
+                    val tileRequester = if (index == 0 && firstFocusRequester != null) {
+                        firstFocusRequester
+                    } else {
+                        gridController.requesterFor(index)
+                    }
                     val ringShape = if (tile.round) CircleShape else RoundedCornerShape(TvDimens.Radius)
                     Column(
                         modifier = Modifier
                             .width(metrics.cardWidth)
                             .clip(RoundedCornerShape(TvDimens.Radius))
+                            .blockDpadEdges(
+                                left = col == 0,
+                                right = col == cols - 1 || index == items.lastIndex,
+                                down = row >= lastRow
+                            )
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (val move = resolveStrictGridMove(index, items.size, cols, event.key)) {
+                                    is GridMoveResult.MoveTo -> {
+                                        if (move.index == 0 && firstFocusRequester != null) {
+                                            runCatching { firstFocusRequester.requestFocus() }
+                                            gridController.centerItem(0, isTopRow = true, isBottomRow = lastRow == 0, scope = scope)
+                                        } else {
+                                            gridController.focusTarget(
+                                                scope = scope,
+                                                targetLayoutIndex = move.index,
+                                                isTopRow = move.index < cols,
+                                                isBottomRow = move.index / cols >= lastRow
+                                            )
+                                        }
+                                        true
+                                    }
+                                    is GridMoveResult.Action -> when (move.action) {
+                                        GridKeyAction.EdgeUp -> {
+                                            onNavigateUp?.invoke()
+                                            true
+                                        }
+                                        GridKeyAction.EdgeLeft, GridKeyAction.Stay -> true
+                                    }
+                                    null -> false
+                                }
+                            }
                             .tvClickable(
-                                focusRequester = if (index == 0) firstFocusRequester else requester,
+                                focusRequester = tileRequester,
                                 onFocusChanged = {
                                     isFocused = it
                                     if (it) {
-                                        focusedIndex = index
                                         focused = tile
                                         onFocusItem(tile)
+                                        gridController.noteFocused(
+                                            layoutIndex = index,
+                                            isTopRow = row == 0,
+                                            isBottomRow = row >= lastRow,
+                                            scope = scope
+                                        )
                                     }
                                 },
                                 onClick = { onOpen(tile) }

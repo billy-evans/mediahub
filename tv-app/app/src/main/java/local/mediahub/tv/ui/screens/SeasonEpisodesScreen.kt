@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -35,6 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,9 +68,11 @@ import local.mediahub.tv.core.ProgressUpdate
 import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
 import local.mediahub.tv.ui.components.rememberRowItem
+import local.mediahub.tv.ui.components.rememberTvLazyColumnController
 import local.mediahub.tv.ui.components.tvClickable
 import local.mediahub.tv.ui.components.clipToShape
 import local.mediahub.tv.ui.theme.MediaHubColors
@@ -82,8 +91,9 @@ fun SeasonEpisodesScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
-    val firstEpisodeFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
+    val listState = rememberLazyListState()
+    val listController = rememberTvLazyColumnController(listState)
     val rowMemory = rememberRowFocusMemory()
     val scope = rememberCoroutineScope()
 
@@ -125,7 +135,7 @@ fun SeasonEpisodesScreen(
     }
 
     if (episodes.isNotEmpty()) {
-        RequestFocusOnAppear(firstEpisodeFocus, episodes.size)
+        RequestFocusOnAppear(listController.requesterFor(0), episodes.size)
     } else {
         RequestFocusOnAppear(backFocus, "season-back")
     }
@@ -139,7 +149,20 @@ fun SeasonEpisodesScreen(
                 .padding(start = TvDimens.ScreenPaddingH, end = TvDimens.ScreenPaddingH, top = 36.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BackButton(onClick = onClose, focusRequester = backFocus)
+            Box(
+                modifier = Modifier
+                    .blockDpadEdges(left = true, right = true, up = true, down = episodes.isEmpty())
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && episodes.isNotEmpty()) {
+                            listController.focusRemembered(scope, fallbackIndex = 0)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+            ) {
+                BackButton(onClick = onClose, focusRequester = backFocus)
+            }
             Spacer(Modifier.width(14.dp))
             Column {
                 Row(
@@ -170,11 +193,13 @@ fun SeasonEpisodesScreen(
             error != null -> ErrorState(error.orEmpty(), onRetry = { retryTick++ })
             episodes.isEmpty() -> EmptyState("No episodes", "TMDB has no episode data for this season.")
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().rememberRowContainer("episodes"),
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = TvDimens.ScreenPaddingH,
                     end = TvDimens.ScreenPaddingH,
-                    bottom = 40.dp
+                    top = 8.dp,
+                    bottom = 48.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -188,10 +213,29 @@ fun SeasonEpisodesScreen(
                         imageUrl = vm.api.imageUrl(episode.stillPath, "w780"),
                         progressFraction = if (watched) 0f else fraction,
                         watched = watched,
-                        modifier = Modifier.rememberRowItem("episodes", index),
+                        modifier = Modifier
+                            .blockDpadEdges(left = true, right = true, down = index == episodes.lastIndex)
+                            .onPreviewKeyEvent { event ->
+                                if (index == 0 && event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
+                                    runCatching { backFocus.requestFocus() }
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                            .onFocusChanged { st ->
+                                if (st.hasFocus) {
+                                    listController.noteFocused(
+                                        layoutIndex = index,
+                                        isTopItem = index == 0,
+                                        isBottomItem = index == episodes.lastIndex,
+                                        scope = scope
+                                    )
+                                }
+                            },
                         onClick = { onEpisode(route.season, episode.episodeNumber) },
                         onLongClick = { menuEp = episode },
-                        focusRequester = if (index == 0) firstEpisodeFocus else null
+                        focusRequester = listController.requesterFor(index)
                     )
                 }
             }

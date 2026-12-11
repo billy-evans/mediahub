@@ -434,11 +434,15 @@ fun PosterGrid(
                     page = page,
                     focusRequester = requester,
                     modifier = Modifier
-                        // Grid edges wrap instead of escaping. Left off an edge
-                        // goes one row up to the right-most title; right off an
-                        // edge goes one row down to the left-most; Down on the
-                        // bottom row holds position. Only Up from the top row and
-                        // Back leave the grid.
+                        // Strict directional grid edges: Left on col 0 and Right on
+                        // the last column/tile stay put; Down on a short final row
+                        // moves to the last available tile; Down on the bottom row
+                        // stays put. Only Up from the top row leaves the grid.
+                        .blockDpadEdges(
+                            left = index % cols == 0,
+                            right = index % cols == cols - 1 || index >= items.lastIndex,
+                            down = index / cols >= (items.size - 1) / cols
+                        )
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             // Navigate from the logical cursor, not from the card
@@ -449,19 +453,15 @@ fun PosterGrid(
                             val row = here / cols
                             val lastRow = (items.size - 1) / cols
                             when (event.key) {
-                                Key.DirectionLeft -> when {
-                                    // Top-left corner: no row above to wrap into.
-                                    here == 0 -> true
-                                    // Left edge of a lower row: up one, right-most.
-                                    here % cols == 0 -> { moveTo(here - 1, false); true }
-                                    else -> false
+                                Key.DirectionLeft -> if (here % cols == 0) {
+                                    true
+                                } else {
+                                    false
                                 }
-                                Key.DirectionRight -> when {
-                                    // Final tile: no row below to wrap into.
-                                    here >= items.lastIndex -> true
-                                    // Right edge: down one, left-most.
-                                    here % cols == cols - 1 -> { moveTo(here + 1, true); true }
-                                    else -> false
+                                Key.DirectionRight -> if (here % cols == cols - 1 || here >= items.lastIndex) {
+                                    true
+                                } else {
+                                    false
                                 }
                                 Key.DirectionUp -> when {
                                     // Top row: leave it to the screen, which hands
@@ -495,9 +495,10 @@ fun PosterGrid(
                                     // Bottom row: the grid is not left by Down.
                                     row == lastRow -> true
                                     // A short last row leaves holes under some
-                                    // columns; fall to that row's left-most title.
+                                    // columns: land on the last available tile on
+                                    // that final row (closest visually downward).
                                     here + cols > items.lastIndex -> {
-                                        moveTo((row + 1) * cols, true); true
+                                        moveTo(items.lastIndex, true); true
                                     }
                                     // Otherwise keep the same column. Handled
                                     // explicitly so a row that has not been

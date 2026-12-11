@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,11 +27,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -40,12 +48,17 @@ import local.mediahub.tv.core.StudioPageDto
 import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.CountPill
+import local.mediahub.tv.ui.components.GridKeyAction
+import local.mediahub.tv.ui.components.GridMoveResult
 import local.mediahub.tv.ui.components.PosterCard
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.StudioLogoTarget
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.clipToShape
 import local.mediahub.tv.ui.components.rememberArtworkRequest
+import local.mediahub.tv.ui.components.rememberTvLazyGridController
+import local.mediahub.tv.ui.components.resolveStrictGridMove
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
 
@@ -66,8 +79,10 @@ fun StudioScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var retryTick by remember { mutableIntStateOf(0) }
-    val firstCardFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
+    val gridState = rememberLazyGridState()
+    val gridController = rememberTvLazyGridController(gridState)
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(route.studioId, route.kind, retryTick) {
         loading = true
@@ -87,7 +102,7 @@ fun StudioScreen(
     val titles = data?.titles.orEmpty()
 
     if (!loading && error == null && titles.isNotEmpty()) {
-        RequestFocusOnAppear(firstCardFocus)
+        RequestFocusOnAppear(gridController.requesterFor(0))
     } else {
         // Loading, empty or failed: Back is the only control that exists, so
         // it holds the remote rather than leaving the route dead.
@@ -102,7 +117,20 @@ fun StudioScreen(
                 .padding(start = TvDimens.ScreenPaddingH, end = TvDimens.ScreenPaddingH, top = 32.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BackButton(onClick = onClose, focusRequester = backFocus)
+            Box(
+                modifier = Modifier
+                    .blockDpadEdges(left = true, right = true, up = true, down = titles.isEmpty())
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && titles.isNotEmpty()) {
+                            gridController.focusRemembered(scope, fallbackLayoutIndex = 0)
+                            true
+                        } else {
+                            false
+                        }
+                    }
+            ) {
+                BackButton(onClick = onClose, focusRequester = backFocus)
+            }
             Spacer(Modifier.width(14.dp))
             val logo = vm.api.imageUrl(data?.logoPath, "w300")
             if (logo != null) {
@@ -157,27 +185,67 @@ fun StudioScreen(
             titles.isEmpty() -> EmptyState("Nothing here", "No titles are recorded for this studio.")
             else -> LazyVerticalGrid(
                 columns = GridCells.Fixed(5),
+                state = gridState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = TvDimens.ScreenPaddingH,
                     end = TvDimens.ScreenPaddingH,
                     top = TvDimens.GridTopPadding,
-                    bottom = 48.dp
+                    bottom = 56.dp
                 ),
                 horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                val cols = 5
+                val lastRow = (titles.lastIndex).coerceAtLeast(0) / cols
                 itemsIndexed(titles, key = { _, it -> "${it.mediaType}-${it.tmdbId}-${it.id}" }) { index, item ->
-                    // TMDB-only titles are dimmed rather than hidden: they are
-                    // part of the studio's output, and their absence from the
-                    // catalogue is information, not a reason to lie by omission.
+                    val row = index / cols
+                    val col = index % cols
                     Box(
-                        modifier = Modifier.graphicsLayer { alpha = if (item.available) 1f else 0.45f }
+                        modifier = Modifier
+                            .graphicsLayer { alpha = if (item.available) 1f else 0.45f }
+                            .blockDpadEdges(
+                                left = col == 0,
+                                right = col == cols - 1 || index == titles.lastIndex,
+                                down = row >= lastRow
+                            )
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (val move = resolveStrictGridMove(index, titles.size, cols, event.key)) {
+                                    is GridMoveResult.MoveTo -> {
+                                        gridController.focusTarget(
+                                            scope = scope,
+                                            targetLayoutIndex = move.index,
+                                            isTopRow = move.index < cols,
+                                            isBottomRow = move.index / cols >= lastRow
+                                        )
+                                        true
+                                    }
+                                    is GridMoveResult.Action -> when (move.action) {
+                                        GridKeyAction.EdgeUp -> {
+                                            runCatching { backFocus.requestFocus() }
+                                            true
+                                        }
+                                        GridKeyAction.EdgeLeft, GridKeyAction.Stay -> true
+                                    }
+                                    null -> false
+                                }
+                            }
+                            .onFocusChanged { st ->
+                                if (st.hasFocus) {
+                                    gridController.noteFocused(
+                                        layoutIndex = index,
+                                        isTopRow = row == 0,
+                                        isBottomRow = row >= lastRow,
+                                        scope = scope
+                                    )
+                                }
+                            }
                     ) {
                         PosterCard(
                             item = item,
                             imageUrl = vm.api.imageUrl(item.posterPath, "w500"),
-                            focusRequester = if (index == 0) firstCardFocus else null,
+                            focusRequester = gridController.requesterFor(index),
                             onClick = { onOpenTitle(item) }
                         )
                     }

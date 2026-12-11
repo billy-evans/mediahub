@@ -18,7 +18,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Casino
@@ -72,8 +73,12 @@ import local.mediahub.tv.ui.components.TvChip
 import local.mediahub.tv.ui.components.TvDialogShell
 import local.mediahub.tv.ui.components.TvMultiPickerDialog
 import local.mediahub.tv.ui.components.TvPickerDialog
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.keepFullyVisibleOnFocus
+import local.mediahub.tv.ui.components.rememberTvLazyRowController
+import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvClickable
+import local.mediahub.tv.ui.components.tvLazyRowItem
 import local.mediahub.tv.ui.components.upToNavBar
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
@@ -234,7 +239,6 @@ fun BrowseScreen(
     var showSurprise by remember { mutableStateOf(false) }
     var rolling by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    val firstFilterFocus = remember { FocusRequester() }
     val rowMemory = rememberRowFocusMemory()
 
     // Where the remote was before it went up to the bar: the filter bench or
@@ -247,31 +251,36 @@ fun BrowseScreen(
     // Down from the nav bar lands on the filter bench, the top rung of this
     // page. It used to restore the grid directly from the bar, which left the
     // filters unreachable without pressing Back.
-    LaunchedEffect(focusTick) {
-        if (focusTick > 0) {
-            runCatching { firstFilterFocus.requestFocus() }
-        }
-    }
-
-    // Moving up from the top of the grid returns to the bench rather than
-    // jumping over it to the nav bar.
-    fun focusBench() {
-        runCatching { firstFilterFocus.requestFocus() }
-    }
-
-    // The page opens on the filter bench rather than the grid: choosing what to
-    // browse is the job of this screen, and the grid is one Down away.
-    RequestFocusOnAppear(firstFilterFocus)
-
-    // Back from the grid returns the remote to the settings bar, not the nav
-    // bar; from the bar this handler is off and the shell takes Back to the
-    // nav bar (its usual behaviour).
-    androidx.activity.compose.BackHandler(enabled = gridWasLast) { focusBench() }
+    val filtersListState = rememberLazyListState()
+    val filtersController = rememberTvLazyRowController(filtersListState)
 
     fun isDefault(): Boolean =
         type == "" && sort == "popularity.desc" && genre.isEmpty() &&
             decade.isEmpty() && votes == "100" && rating.isEmpty() &&
             runtime.isEmpty() && language.isEmpty() && listMode == "both"
+
+    val totalFilterChips = if (isDefault()) 10 else 11
+
+    LaunchedEffect(focusTick) {
+        if (focusTick > 0) {
+            filtersController.focusRemembered(scope, totalFilterChips)
+        }
+    }
+
+    // Moving up from the top of the grid returns to the bench (remembered chip,
+    // never failing if Genre scrolled off-screen).
+    fun focusBench() {
+        filtersController.focusRemembered(scope, totalFilterChips)
+    }
+
+    // The page opens on the filter bench rather than the grid: choosing what to
+    // browse is the job of this screen, and the grid is one Down away.
+    RequestFocusOnAppear(filtersController.requesterFor(0))
+
+    // Back from the grid returns the remote to the settings bar, not the nav
+    // bar; from the bar this handler is off and the shell takes Back to the
+    // nav bar (its usual behaviour).
+    androidx.activity.compose.BackHandler(enabled = gridWasLast) { focusBench() }
 
     fun resetFilters() {
         type = ""; sort = "popularity.desc"; genre = ""
@@ -410,18 +419,15 @@ fun BrowseScreen(
 
             // Horizontal LazyRow keeps every filter crisp even when Reset appears
             // or multi-select genre counts grow.
-            val chipFocus = Modifier
-                .keepFullyVisibleOnFocus()
-                .onFocusChanged { if (it.isFocused) gridWasLast = false }
             LazyRow(
+                state = filtersListState,
                 contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .rememberRowContainer("browse-filters")
                     .upToNavBar(onNavigateUp)
                     .onPreviewKeyEvent { event ->
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                            gridRestoreTick++
+                            if (items.isNotEmpty()) gridRestoreTick++
                             true
                         } else {
                             false
@@ -429,62 +435,172 @@ fun BrowseScreen(
                     },
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                var chipIdx = 0
+                val genreIdx = chipIdx++
                 item {
                     FilterChip(
                         name = "Genre",
                         value = genreChipLabel(genre),
                         active = genre.isNotEmpty(),
-                        focusRequester = firstFilterFocus,
-                        modifier = chipFocus.rememberRowItem("browse-filters", 0)
+                        focusRequester = filtersController.requesterFor(genreIdx),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = genreIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        )
                     ) { openPicker = FilterKind.Genre }
                 }
+                val typeIdx = chipIdx++
                 item {
-                    FilterChip("Type", label(BROWSE_TYPES, type, "All"), type != "", chipFocus.rememberRowItem("browse-filters", 1)) {
-                        openPicker = FilterKind.Type
-                    }
+                    FilterChip(
+                        name = "Type",
+                        value = label(BROWSE_TYPES, type, "All"),
+                        active = type != "",
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = typeIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(typeIdx)
+                    ) { openPicker = FilterKind.Type }
                 }
+                val yearIdx = chipIdx++
                 item {
-                    FilterChip("Year", label(BROWSE_DECADES, decade, "Any"), decade.isNotEmpty(), chipFocus.rememberRowItem("browse-filters", 2)) {
-                        openPicker = FilterKind.Decade
-                    }
+                    FilterChip(
+                        name = "Year",
+                        value = label(BROWSE_DECADES, decade, "Any"),
+                        active = decade.isNotEmpty(),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = yearIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(yearIdx)
+                    ) { openPicker = FilterKind.Decade }
                 }
+                val votesIdx = chipIdx++
                 item {
-                    FilterChip("Votes", label(BROWSE_VOTES, votes, "100+"), votes != "100", chipFocus.rememberRowItem("browse-filters", 3)) {
-                        openPicker = FilterKind.Votes
-                    }
+                    FilterChip(
+                        name = "Votes",
+                        value = label(BROWSE_VOTES, votes, "100+"),
+                        active = votes != "100",
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = votesIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(votesIdx)
+                    ) { openPicker = FilterKind.Votes }
                 }
+                val ratingIdx = chipIdx++
                 item {
-                    FilterChip("Rating", label(BROWSE_RATINGS, rating, "Any"), rating.isNotEmpty(), chipFocus.rememberRowItem("browse-filters", 4)) {
-                        openPicker = FilterKind.Rating
-                    }
+                    FilterChip(
+                        name = "Rating",
+                        value = label(BROWSE_RATINGS, rating, "Any"),
+                        active = rating.isNotEmpty(),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = ratingIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(ratingIdx)
+                    ) { openPicker = FilterKind.Rating }
                 }
+                val lengthIdx = chipIdx++
                 item {
-                    FilterChip("Length", label(BROWSE_RUNTIMES, runtime, "Any"), runtime.isNotEmpty(), chipFocus.rememberRowItem("browse-filters", 5)) {
-                        openPicker = FilterKind.Runtime
-                    }
+                    FilterChip(
+                        name = "Length",
+                        value = label(BROWSE_RUNTIMES, runtime, "Any"),
+                        active = runtime.isNotEmpty(),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = lengthIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(lengthIdx)
+                    ) { openPicker = FilterKind.Runtime }
                 }
+                val langIdx = chipIdx++
                 item {
-                    FilterChip("Language", label(BROWSE_LANGS, language, "Any"), language.isNotEmpty(), chipFocus.rememberRowItem("browse-filters", 6)) {
-                        openPicker = FilterKind.Language
-                    }
+                    FilterChip(
+                        name = "Language",
+                        value = label(BROWSE_LANGS, language, "Any"),
+                        active = language.isNotEmpty(),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = langIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(langIdx)
+                    ) { openPicker = FilterKind.Language }
                 }
+                val listIdx = chipIdx++
                 item {
-                    FilterChip("My List", label(BROWSE_LISTS, listMode, "All"), listMode != "both", chipFocus.rememberRowItem("browse-filters", 7)) {
-                        openPicker = FilterKind.List_
-                    }
+                    FilterChip(
+                        name = "My List",
+                        value = label(BROWSE_LISTS, listMode, "All"),
+                        active = listMode != "both",
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = listIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(listIdx)
+                    ) { openPicker = FilterKind.List_ }
                 }
                 if (!isDefault()) {
+                    val resetIdx = chipIdx++
                     item {
-                        FilterChip("Reset", "All", true, chipFocus.rememberRowItem("browse-filters", 8)) { resetFilters() }
+                        FilterChip(
+                            name = "Reset",
+                            value = "All",
+                            active = true,
+                            modifier = Modifier.tvLazyRowItem(
+                                controller = filtersController,
+                                index = resetIdx,
+                                totalCount = totalFilterChips,
+                                onFocused = { gridWasLast = false }
+                            ),
+                            focusRequester = filtersController.requesterFor(resetIdx)
+                        ) { resetFilters() }
                     }
                 }
+                val surpriseIdx = chipIdx++
                 item {
-                    SurpriseChip(rolling, chipFocus.rememberRowItem("browse-filters", 9)) { showSurprise = true }
+                    SurpriseChip(
+                        rolling = rolling,
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = surpriseIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(surpriseIdx)
+                    ) { showSurprise = true }
                 }
+                val sortIdx = chipIdx
                 item {
-                    FilterChip("Sort", label(BROWSE_SORTS, sort, "Popular"), sort != "popularity.desc", chipFocus.rememberRowItem("browse-filters", 10), menu = true) {
-                        openPicker = FilterKind.Sort
-                    }
+                    FilterChip(
+                        name = "Sort",
+                        value = label(BROWSE_SORTS, sort, "Popular"),
+                        active = sort != "popularity.desc",
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = filtersController,
+                            index = sortIdx,
+                            totalCount = totalFilterChips,
+                            onFocused = { gridWasLast = false }
+                        ),
+                        focusRequester = filtersController.requesterFor(sortIdx),
+                        menu = true
+                    ) { openPicker = FilterKind.Sort }
                 }
             }
         }
@@ -722,6 +838,7 @@ private fun FilterChip(
 private fun SurpriseChip(
     rolling: Boolean,
     modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit
 ) {
     var focused by remember { mutableStateOf(false) }
@@ -745,6 +862,7 @@ private fun SurpriseChip(
             .background(if (focused) MediaHubColors.FocusFill else MediaHubColors.Accent)
             .tvClickable(
                 enabled = !rolling,
+                focusRequester = focusRequester,
                 onFocusChanged = { focused = it },
                 onClick = onClick
             )
@@ -811,7 +929,7 @@ private fun SurpriseDialog(
             )
             Spacer(Modifier.height(14.dp))
 
-            SurpriseChipRow("Type", typeOptions, type) { type = it }
+            SurpriseChipRow("Type", typeOptions, type, isTopRow = true) { type = it }
             Spacer(Modifier.height(12.dp))
             SurpriseChipRow("Genre", genreOptions, genre) { genre = it }
             Spacer(Modifier.height(12.dp))
@@ -824,9 +942,15 @@ private fun SurpriseDialog(
                     icon = Icons.Rounded.Casino,
                     style = TvButtonStyle.Primary,
                     focusRequester = rollFocus,
+                    modifier = Modifier.strictRowEdges(0, 2, blockDown = true),
                     onClick = { onRoll(type, genre, decade) }
                 )
-                TvButton(text = "Cancel", style = TvButtonStyle.Secondary, onClick = onDismiss)
+                TvButton(
+                    text = "Cancel",
+                    style = TvButtonStyle.Secondary,
+                    modifier = Modifier.strictRowEdges(1, 2, blockDown = true),
+                    onClick = onDismiss
+                )
             }
         }
     }
@@ -838,8 +962,11 @@ private fun SurpriseChipRow(
     label: String,
     options: List<FilterOption>,
     selected: String,
+    isTopRow: Boolean = false,
     onSelect: (String) -> Unit
 ) {
+    val listState = rememberLazyListState()
+    val controller = rememberTvLazyRowController(listState)
     Column {
         Text(
             text = label.uppercase(),
@@ -847,11 +974,21 @@ private fun SurpriseChipRow(
             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
         )
         Spacer(Modifier.height(6.dp))
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            items(options) { option ->
+        LazyRow(
+            state = listState,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            itemsIndexed(options) { index, option ->
                 TvChip(
                     text = option.label,
                     selected = option.value == selected,
+                    focusRequester = controller.requesterFor(index),
+                    modifier = Modifier.tvLazyRowItem(
+                        controller = controller,
+                        index = index,
+                        totalCount = options.size,
+                        blockUp = isTopRow
+                    ),
                     onClick = { onSelect(option.value) }
                 )
             }

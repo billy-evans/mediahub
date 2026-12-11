@@ -53,7 +53,11 @@ import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
+import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.rememberTvVerticalScrollController
 import local.mediahub.tv.ui.components.tvClickable
+import local.mediahub.tv.ui.components.tvVerticalScrollItem
+import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.ui.components.upToNavBar
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
@@ -85,6 +89,9 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
     val scope = rememberCoroutineScope()
     val firstKey = remember { FocusRequester() }
     val backspaceFocus = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    val scrollController = rememberTvVerticalScrollController(scrollState)
+    val joinEnabled = !busy && code.length == PARTY_CODE_LENGTH
 
     RequestFocusOnAppear(firstKey)
 
@@ -147,7 +154,8 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
         Column(
             modifier = Modifier
                 .width(520.dp)
-                .verticalScroll(rememberScrollState())
+                .tvVerticalScrollViewport(scrollController)
+                .verticalScroll(scrollState)
         ) {
             Text(
                 text = "Join a Watch Party",
@@ -229,6 +237,9 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
                             KeypadKey(
                                 label = key,
                                 focusRequester = if (rowIndex == 0 && keyIndex == 0) firstKey else null,
+                                modifier = Modifier
+                                    .tvVerticalScrollItem(scrollController, isTopItem = rowIndex == 0)
+                                    .blockDpadEdges(left = keyIndex == 0, right = keyIndex == rowKeys.lastIndex),
                                 onClick = {
                                     if (code.length < PARTY_CODE_LENGTH) {
                                         code += key
@@ -248,11 +259,17 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
                         width = 1,
                         icon = true,
                         focusRequester = backspaceFocus,
+                        modifier = Modifier
+                            .tvVerticalScrollItem(scrollController, isBottomItem = !joinEnabled)
+                            .blockDpadEdges(left = true, down = !joinEnabled),
                         onClick = { code = code.dropLast(1) }
                     )
                     KeypadKey(
                         label = "0",
                         width = 1,
+                        modifier = Modifier
+                            .tvVerticalScrollItem(scrollController, isBottomItem = !joinEnabled)
+                            .blockDpadEdges(down = !joinEnabled),
                         onClick = {
                             if (code.length < PARTY_CODE_LENGTH) {
                                 code += "0"
@@ -263,6 +280,9 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
                     KeypadKey(
                         label = "clear",
                         width = 1,
+                        modifier = Modifier
+                            .tvVerticalScrollItem(scrollController, isBottomItem = !joinEnabled)
+                            .blockDpadEdges(right = true, down = !joinEnabled),
                         onClick = { code = "" }
                     )
                 }
@@ -274,10 +294,13 @@ fun PartyScreen(vm: AppViewModel, focusTick: Int = 0, onNavigateUp: () -> Unit =
                     text = if (busy) "Joining…" else "Join party",
                     icon = Icons.Rounded.Group,
                     style = TvButtonStyle.Primary,
-                    enabled = !busy && code.length == PARTY_CODE_LENGTH,
+                    enabled = joinEnabled,
                     // Up must return to the keypad; without this the search
                     // jumps clean over it to the tab bar.
-                    modifier = Modifier.focusProperties { up = backspaceFocus },
+                    modifier = Modifier
+                        .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                        .blockDpadEdges(left = true, right = true, down = true)
+                        .focusProperties { up = backspaceFocus },
                     onClick = { join() }
                 )
             }

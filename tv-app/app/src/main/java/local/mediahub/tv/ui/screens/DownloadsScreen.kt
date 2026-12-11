@@ -40,6 +40,7 @@ import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.SortBar
 import local.mediahub.tv.ui.components.SortOrder
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.sortedFor
 import local.mediahub.tv.ui.components.upToNavBar
 import local.mediahub.tv.ui.theme.MediaHubColors
@@ -120,7 +121,9 @@ fun DownloadsScreen(
                 selected = sortOrder,
                 onSelect = { sortOrder = it },
                 firstFocus = sortFocus,
-                modifier = Modifier.upToNavBar(onNavigateUp)
+                modifier = Modifier
+                    .upToNavBar(onNavigateUp)
+                    .blockDpadEdges(down = items.isEmpty())
             )
         }
 
@@ -164,7 +167,7 @@ fun DownloadsScreen(
                     autoFocusFirst = true,
                     focusTick = focusTick,
                     resetKey = sortOrder,
-                    onNavigateUp = { sortFocus.requestFocus() }
+                    onNavigateUp = { runCatching { sortFocus.requestFocus() } }
                 )
             }
         }

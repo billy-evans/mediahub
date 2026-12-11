@@ -32,7 +32,9 @@ import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
 import local.mediahub.tv.ui.components.TvDialogShell
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.enterOnAppear
+import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.theme.MediaHubColors
 
 @Composable
@@ -123,11 +125,18 @@ private fun ProfileGateBody(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 maxItemsInEachRow = 6
             ) {
-                profiles.forEach { profile ->
+                profiles.forEachIndexed { index, profile ->
+                    val col = index % 6
+                    val row = index / 6
                     ProfileCard(
                         profile = profile,
                         selected = profile.id == vm.profiles?.activeProfileId,
-                        focusRequester = if (profile === profiles.first()) firstFocus else null,
+                        focusRequester = if (index == 0) firstFocus else null,
+                        modifier = Modifier.blockDpadEdges(
+                            left = col == 0,
+                            right = col == 5 || index == profiles.lastIndex,
+                            up = row == 0
+                        ),
                         onClick = {
                             if (managing) {
                                 onEdit(profile)
@@ -142,21 +151,26 @@ private fun ProfileGateBody(
             }
 
             Spacer(Modifier.height(26.dp))
+            val actionCount = 3 + (if (onSettings != null) 1 else 0) + (if (allowDismiss) 1 else 0)
+            var actionIdx = 0
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvButton(
                     text = "Add profile",
                     style = TvButtonStyle.Primary,
+                    modifier = Modifier.strictRowEdges(actionIdx++, actionCount, blockDown = true),
                     onClick = onCreate
                 )
                 TvButton(
                     text = if (managing) "Done" else "Manage profiles",
                     style = TvButtonStyle.Secondary,
+                    modifier = Modifier.strictRowEdges(actionIdx++, actionCount, blockDown = true),
                     onClick = onToggleManage
                 )
                 if (onSettings != null) {
                     TvButton(
                         text = "Settings",
                         style = TvButtonStyle.Ghost,
+                        modifier = Modifier.strictRowEdges(actionIdx++, actionCount, blockDown = true),
                         onClick = onSettings
                     )
                 }
@@ -164,12 +178,14 @@ private fun ProfileGateBody(
                     TvButton(
                         text = "Cancel",
                         style = TvButtonStyle.Secondary,
+                        modifier = Modifier.strictRowEdges(actionIdx++, actionCount, blockDown = true),
                         onClick = onDismiss
                     )
                 }
                 TvButton(
                     text = "Sign out",
                     style = TvButtonStyle.Danger,
+                    modifier = Modifier.strictRowEdges(actionIdx, actionCount, blockDown = true),
                     onClick = { vm.signOut() }
                 )
             }

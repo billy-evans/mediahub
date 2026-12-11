@@ -107,6 +107,8 @@ fun TvPickerDialog(
     val firstRequester = remember { FocusRequester() }
     val focusIndex = options.indexOfFirst { it.value == focusValue }.takeIf { it >= 0 } ?: 0
     val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.8f).dp
+    val scrollState = rememberScrollState()
+    val scrollController = rememberTvVerticalScrollController(scrollState)
     TvDialogShell(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
@@ -132,7 +134,8 @@ fun TvPickerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
+                    .tvVerticalScrollViewport(scrollController)
+                    .verticalScroll(scrollState),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 options.forEachIndexed { index, option ->
@@ -140,6 +143,18 @@ fun TvPickerDialog(
                         option = option,
                         selected = option.value == selected,
                         focusRequester = if (index == focusIndex) firstRequester else null,
+                        modifier = Modifier
+                            .tvVerticalScrollItem(
+                                controller = scrollController,
+                                isTopItem = index == 0,
+                                isBottomItem = index == options.lastIndex
+                            )
+                            .blockDpadEdges(
+                                left = true,
+                                right = true,
+                                up = index == 0,
+                                down = index == options.lastIndex
+                            ),
                         onClick = {
                             onSelect(option.value)
                             onDismiss()
@@ -203,7 +218,8 @@ fun TvMultiPickerDialog(
 
             // Three columns so the whole set fits without scrolling — the Done
             // button must never be the thing that fell off the bottom.
-            options.chunked(3).forEachIndexed { rowIndex, rowOptions ->
+            val chunked = options.chunked(3)
+            chunked.forEachIndexed { rowIndex, rowOptions ->
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -213,7 +229,13 @@ fun TvMultiPickerDialog(
                             label = option.label,
                             selected = option.value in selected,
                             focusRequester = if (rowIndex == 0 && colIndex == 0) firstRequester else null,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .blockDpadEdges(
+                                    left = colIndex == 0,
+                                    right = colIndex == rowOptions.lastIndex,
+                                    up = rowIndex == 0
+                                ),
                             onClick = { onToggle(option.value) }
                         )
                     }
@@ -228,13 +250,17 @@ fun TvMultiPickerDialog(
                 TvButton(
                     text = "Clear",
                     style = TvButtonStyle.Secondary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .strictRowEdges(0, 2, blockDown = true),
                     onClick = onClear
                 )
                 TvButton(
                     text = "Done",
                     style = TvButtonStyle.Primary,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .strictRowEdges(1, 2, blockDown = true),
                     onClick = onDismiss
                 )
             }
@@ -314,7 +340,6 @@ private fun PickerRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .keepFullyVisibleOnFocus()
             .graphicsLayer {
                 shadowElevation = if (focused) 12f else 0f
                 ambientShadowColor = Color.White
@@ -417,6 +442,7 @@ fun TvConfirmDialog(
                     text = confirmLabel,
                     focusRequester = confirmRequester,
                     style = if (destructive) TvButtonStyle.Danger else TvButtonStyle.Primary,
+                    modifier = Modifier.strictRowEdges(0, 2, blockUp = true, blockDown = true),
                     onClick = {
                         onConfirm()
                         onDismiss()
@@ -425,6 +451,7 @@ fun TvConfirmDialog(
                 TvButton(
                     text = dismissLabel,
                     style = TvButtonStyle.Secondary,
+                    modifier = Modifier.strictRowEdges(1, 2, blockUp = true, blockDown = true),
                     onClick = onDismiss
                 )
             }
@@ -478,6 +505,12 @@ fun TvActionMenu(
                     style = MaterialTheme.typography.titleMedium,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .blockDpadEdges(
+                            left = true,
+                            right = true,
+                            up = index == 0,
+                            down = index == actions.lastIndex
+                        )
                         .graphicsLayer {
                             shadowElevation = if (focused) 12f else 0f
                             ambientShadowColor = Color.White

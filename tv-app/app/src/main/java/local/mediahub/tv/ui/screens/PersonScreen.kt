@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,10 +60,12 @@ import local.mediahub.tv.ui.components.LocalRowFocusMemory
 import local.mediahub.tv.ui.components.PosterCard
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.rememberArtworkRequest
 import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
 import local.mediahub.tv.ui.components.rememberRowItem
+import local.mediahub.tv.ui.components.rememberTvLazyGridController
 import local.mediahub.tv.ui.components.tvClickable
 import local.mediahub.tv.ui.components.clipToShape
 import local.mediahub.tv.ui.theme.MediaHubColors
@@ -110,11 +113,12 @@ fun PersonScreen(
     val data = person
     val sections = data?.sections.orEmpty()
     val grid = rememberLazyGridState()
+    val gridController = rememberTvLazyGridController(grid)
+    val scope = rememberCoroutineScope()
     var pendingJump by remember { mutableStateOf<String?>(null) }
-    // The grid swallows Left/Right for its own traversal, so focus at the first
-    // column would never reach the jump menu on the left. This hands it over
-    // explicitly, and the menu's first item is focused directly.
-    val jumpMenuFocus = remember { FocusRequester() }
+    val jumpRequesters = remember(sections.size) { List(sections.size.coerceAtLeast(1)) { FocusRequester() } }
+    var lastJumpIndex by remember { mutableIntStateOf(0) }
+    val jumpMenuFocus = jumpRequesters.first()
     // The page must own the remote when it opens (see StudioScreen).
     val backFocus = remember { FocusRequester() }
     if (!loading && error == null && sections.isNotEmpty()) {
@@ -124,22 +128,41 @@ fun PersonScreen(
         // so the D-pad is never dead on this page.
         RequestFocusOnAppear(backFocus, "person-back")
     }
-    var focusedCreditColumn by remember { mutableStateOf(-1) }
 
-    // Item number of each group's heading, so a jump is exact.
+    // Item number of each group's heading & first title in LazyVerticalGrid layout indices.
+    val sectionStartGridIndices = remember(sections) {
+        val list = mutableListOf<Int>()
+        var idx = 0
+        sections.forEach { section ->
+            list += idx // heading at idx, first title at idx + 1
+            idx += 1 + section.titles.size
+        }
+        list
+    }
     val headingIndex = remember(sections) {
         val map = mutableMapOf<String, Int>()
-        var index = 0
-        sections.forEach { section ->
-            map[section.department] = index
-            index += 1 + section.titles.size
+        sections.forEachIndexed { sIdx, section ->
+            map[section.department] = sectionStartGridIndices[sIdx]
         }
         map
     }
+    val firstTitleGridIndex = remember(sections) {
+        sections.indices.firstOrNull { sections[it].titles.isNotEmpty() }
+            ?.let { sectionStartGridIndices[it] + 1 } ?: -1
+    }
     LaunchedEffect(pendingJump, sections.size) {
         val target = pendingJump ?: return@LaunchedEffect
+        val sIdx = sections.indexOfFirst { it.department == target }
         val index = headingIndex[target] ?: return@LaunchedEffect
         grid.animateScrollToItem(index)
+        if (sIdx >= 0 && sections[sIdx].titles.isNotEmpty()) {
+            gridController.focusTarget(
+                scope = scope,
+                targetLayoutIndex = index + 1,
+                isTopRow = sIdx == 0,
+                isBottomRow = sIdx == sections.lastIndex && sections[sIdx].titles.size <= 5
+            )
+        }
         pendingJump = null
     }
 
@@ -154,6 +177,12 @@ fun PersonScreen(
             api = { path -> vm.api.imageUrl(path, "w300") },
             counts = data?.counts?.let { "${it.available} of ${it.total} in your library" }.orEmpty(),
             backFocus = backFocus,
+            hasContent = sections.isNotEmpty(),
+            onNavigateDown = {
+                if (sections.isNotEmpty()) {
+                    runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, sections.lastIndex)].requestFocus() }
+                }
+            },
             onClose = onClose
         )
 
@@ -168,8 +197,7 @@ fun PersonScreen(
                     modifier = Modifier
                         .width(210.dp)
                         .fillMaxHeight()
-                        .padding(start = TvDimens.ScreenPaddingH, end = 8.dp)
-                        .rememberRowContainer("person-jump"),
+                        .padding(start = TvDimens.ScreenPaddingH, end = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     sections.forEachIndexed { jumpIndex, section ->
@@ -178,6 +206,25 @@ fun PersonScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .blockDpadEdges(left = true, down = jumpIndex == sections.lastIndex)
+                                .onPreviewKeyEvent { event ->
+                                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                    when (event.key) {
+                                        Key.DirectionUp -> if (jumpIndex == 0) {
+                                            runCatching { backFocus.requestFocus() }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                        Key.DirectionRight -> {
+                                            if (firstTitleGridIndex >= 0) {
+                                                gridController.focusRemembered(scope, fallbackLayoutIndex = firstTitleGridIndex)
+                                            }
+                                            true
+                                        }
+                                        else -> false
+                                    }
+                                }
                                 .graphicsLayer {
                                     shadowElevation = if (focused) 12f else 0f
                                     ambientShadowColor = Color.White
@@ -191,10 +238,12 @@ fun PersonScreen(
                                     if (focused) MediaHubColors.FocusFill else MediaHubColors.Border,
                                     shape
                                 )
-                                .rememberRowItem("person-jump", jumpIndex)
                                 .tvClickable(
-                                    focusRequester = if (jumpIndex == 0) jumpMenuFocus else null,
-                                    onFocusChanged = { focused = it },
+                                    focusRequester = jumpRequesters.getOrNull(jumpIndex),
+                                    onFocusChanged = {
+                                        focused = it
+                                        if (it) lastJumpIndex = jumpIndex
+                                    },
                                     onClick = { pendingJump = section.department }
                                 )
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -217,36 +266,23 @@ fun PersonScreen(
                     }
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown &&
-                                event.key == Key.DirectionLeft &&
-                                focusedCreditColumn == 0
-                            ) {
-                                runCatching { jumpMenuFocus.requestFocus() }
-                                true
-                            } else {
-                                false
-                            }
-                        }
-                ) {
+                Box(modifier = Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(5),
                     state = grid,
-                    modifier = Modifier.fillMaxSize().rememberRowContainer("person-credits"),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 4.dp,
                         end = TvDimens.ScreenPaddingH,
                         top = TvDimens.GridTopPadding,
-                        bottom = 48.dp
+                        bottom = 56.dp
                     ),
                     horizontalArrangement = Arrangement.spacedBy(TvDimens.CardGap),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    var runningIndex = 0
-                    sections.forEach { section ->
+                    val cols = 5
+                    sections.forEachIndexed { sectionIndex, section ->
+                        val headerGridIdx = sectionStartGridIndices[sectionIndex]
                         item(
                             span = { GridItemSpan(maxLineSpan) },
                             key = "head-${section.department}"
@@ -266,26 +302,113 @@ fun PersonScreen(
                                 )
                             }
                         }
-                        val sectionOffset = runningIndex
-                        runningIndex += section.titles.size
+                        val lastSectionRow = (section.titles.lastIndex).coerceAtLeast(0) / cols
                         itemsIndexed(
                             items = section.titles,
                             key = { _, credit -> "c-${section.department}-${credit.mediaType}-${credit.id}" }
                         ) { creditIndex, credit ->
                             val item = credit.asItem()
+                            val layoutIndex = headerGridIdx + 1 + creditIndex
+                            val row = creditIndex / cols
+                            val col = creditIndex % cols
+                            val isTopSectionRow = sectionIndex == 0 && row == 0
+                            val isVeryLastRow = sectionIndex == sections.lastIndex && row == lastSectionRow
+                            val atRightEdge = col == cols - 1 || creditIndex == section.titles.lastIndex
                             Box(
                                 modifier = Modifier
                                     .graphicsLayer {
                                         alpha = if (credit.available) 1f else 0.45f
                                     }
-                                    .rememberRowItem("person-credits", sectionOffset + creditIndex)
-                                    .onFocusChanged {
-                                        if (it.isFocused) focusedCreditColumn = creditIndex % 5
+                                    .blockDpadEdges(right = atRightEdge, down = isVeryLastRow)
+                                    .onPreviewKeyEvent { event ->
+                                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                        when (event.key) {
+                                            Key.DirectionLeft -> if (col == 0) {
+                                                runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, sections.lastIndex)].requestFocus() }
+                                                true
+                                            } else {
+                                                gridController.focusTarget(scope, layoutIndex - 1, isTopRow = isTopSectionRow, isBottomRow = isVeryLastRow)
+                                                true
+                                            }
+                                            Key.DirectionRight -> if (atRightEdge) {
+                                                true
+                                            } else {
+                                                gridController.focusTarget(scope, layoutIndex + 1, isTopRow = isTopSectionRow, isBottomRow = isVeryLastRow)
+                                                true
+                                            }
+                                            Key.DirectionUp -> when {
+                                                row > 0 -> {
+                                                    val targetCredit = creditIndex - cols
+                                                    gridController.focusTarget(
+                                                        scope = scope,
+                                                        targetLayoutIndex = headerGridIdx + 1 + targetCredit,
+                                                        isTopRow = sectionIndex == 0 && targetCredit < cols
+                                                    )
+                                                    true
+                                                }
+                                                sectionIndex > 0 -> {
+                                                    val prevIdx = (sectionIndex - 1 downTo 0).firstOrNull { sections[it].titles.isNotEmpty() }
+                                                    if (prevIdx != null) {
+                                                        val prevSec = sections[prevIdx]
+                                                        val prevLastRowStart = (prevSec.titles.lastIndex / cols) * cols
+                                                        val targetCredit = (prevLastRowStart + col).coerceAtMost(prevSec.titles.lastIndex)
+                                                        gridController.focusTarget(
+                                                            scope = scope,
+                                                            targetLayoutIndex = sectionStartGridIndices[prevIdx] + 1 + targetCredit,
+                                                            isTopRow = prevIdx == 0 && targetCredit < cols
+                                                        )
+                                                    } else {
+                                                        runCatching { backFocus.requestFocus() }
+                                                    }
+                                                    true
+                                                }
+                                                else -> {
+                                                    runCatching { backFocus.requestFocus() }
+                                                    true
+                                                }
+                                            }
+                                            Key.DirectionDown -> when {
+                                                row < lastSectionRow -> {
+                                                    val targetCredit = (creditIndex + cols).coerceAtMost(section.titles.lastIndex)
+                                                    gridController.focusTarget(
+                                                        scope = scope,
+                                                        targetLayoutIndex = headerGridIdx + 1 + targetCredit,
+                                                        isBottomRow = sectionIndex == sections.lastIndex && targetCredit / cols == lastSectionRow
+                                                    )
+                                                    true
+                                                }
+                                                else -> {
+                                                    val nextIdx = (sectionIndex + 1..sections.lastIndex).firstOrNull { sections[it].titles.isNotEmpty() }
+                                                    if (nextIdx != null) {
+                                                        val nextSec = sections[nextIdx]
+                                                        val targetCredit = col.coerceAtMost(nextSec.titles.lastIndex)
+                                                        gridController.focusTarget(
+                                                            scope = scope,
+                                                            targetLayoutIndex = sectionStartGridIndices[nextIdx] + 1 + targetCredit,
+                                                            isBottomRow = nextIdx == sections.lastIndex && nextSec.titles.size <= cols
+                                                        )
+                                                    }
+                                                    true
+                                                }
+                                            }
+                                            else -> false
+                                        }
+                                    }
+                                    .onFocusChanged { st ->
+                                        if (st.hasFocus) {
+                                            gridController.noteFocused(
+                                                layoutIndex = layoutIndex,
+                                                isTopRow = isTopSectionRow,
+                                                isBottomRow = isVeryLastRow,
+                                                scope = scope
+                                            )
+                                        }
                                     }
                             ) {
                                 PosterCard(
                                     item = item,
                                     imageUrl = vm.api.imageUrl(credit.posterPath, "w500"),
+                                    focusRequester = gridController.requesterFor(layoutIndex),
                                     onClick = { onOpenTitle(item) }
                                 )
                             }
@@ -309,6 +432,8 @@ private fun PersonHeader(
     counts: String,
     api: (String?) -> String?,
     backFocus: FocusRequester? = null,
+    hasContent: Boolean = false,
+    onNavigateDown: () -> Unit = {},
     onClose: () -> Unit
 ) {
     Row(
@@ -317,7 +442,20 @@ private fun PersonHeader(
             .padding(start = TvDimens.ScreenPaddingH, end = TvDimens.ScreenPaddingH, top = 32.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        BackButton(onClick = onClose, focusRequester = backFocus)
+        Box(
+            modifier = Modifier
+                .blockDpadEdges(left = true, right = true, up = true, down = !hasContent)
+                .onPreviewKeyEvent { event ->
+                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && hasContent) {
+                        onNavigateDown()
+                        true
+                    } else {
+                        false
+                    }
+                }
+        ) {
+            BackButton(onClick = onClose, focusRequester = backFocus)
+        }
         Spacer(Modifier.width(14.dp))
         Box(
             modifier = Modifier

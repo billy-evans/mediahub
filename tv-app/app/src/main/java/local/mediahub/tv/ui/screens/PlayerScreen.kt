@@ -112,6 +112,12 @@ import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
 import org.videolan.libvlc.util.VLCVideoLayout
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
+import local.mediahub.tv.ui.components.TvVerticalScrollController
+import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.rememberTvVerticalScrollController
+import local.mediahub.tv.ui.components.strictRowEdges
+import local.mediahub.tv.ui.components.tvVerticalScrollItem
+import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.core.LocalProxy
 import local.mediahub.tv.core.MediaHubJson
 import local.mediahub.tv.core.ProgressUpdate
@@ -2435,46 +2441,54 @@ private fun SubtitleStylePanel(
                 )
             }
             Spacer(Modifier.height(10.dp))
+            val styleScrollState = rememberScrollState()
+            val styleScrollController = rememberTvVerticalScrollController(styleScrollState)
             Column(
                 modifier = Modifier
                     .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
+                    .tvVerticalScrollViewport(styleScrollController)
+                    .verticalScroll(styleScrollState),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                StyleChipRow("Size", STYLE_SIZES, prefs.fontSize, firstFocus) {
+                StyleChipRow("Size", STYLE_SIZES, prefs.fontSize, firstFocus, styleScrollController, isTopRow = true) {
                     onChange(prefs.copy(fontSize = it))
                 }
-                StyleChipRow("Colour", STYLE_COLOURS, prefs.color, onSelect = {
+                StyleChipRow("Colour", STYLE_COLOURS, prefs.color, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(color = it))
                 })
-                StyleChipRow("Background", STYLE_OPACITIES, prefs.bgOpacity, onSelect = {
+                StyleChipRow("Background", STYLE_OPACITIES, prefs.bgOpacity, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(bgOpacity = it))
                 })
-                StyleChipRow("Backdrop", STYLE_BACKDROPS, prefs.bgColor, onSelect = {
+                StyleChipRow("Backdrop", STYLE_BACKDROPS, prefs.bgColor, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(bgColor = it))
                 })
-                StyleChipRow("Weight", STYLE_WEIGHTS, prefs.weight, onSelect = {
+                StyleChipRow("Weight", STYLE_WEIGHTS, prefs.weight, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(weight = it))
                 })
-                StyleChipRow("Edge", STYLE_EDGES, prefs.edge, onSelect = {
+                StyleChipRow("Edge", STYLE_EDGES, prefs.edge, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(edge = it))
                 })
-                StyleChipRow("Position", STYLE_POSITIONS, prefs.position, onSelect = {
+                StyleChipRow("Position", STYLE_POSITIONS, prefs.position, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(position = it))
                 })
-                StyleChipRow("Font", STYLE_FONTS, prefs.font, onSelect = {
+                StyleChipRow("Font", STYLE_FONTS, prefs.font, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(font = it))
                 })
-                StyleChipRow("Start", STYLE_START, prefs.defaultOn, onSelect = {
+                StyleChipRow("Start", STYLE_START, prefs.defaultOn, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(defaultOn = it))
                 })
-                StyleChipRow("Lines", STYLE_LINES, prefs.maxLines, onSelect = {
+                StyleChipRow("Lines", STYLE_LINES, prefs.maxLines, scrollController = styleScrollController, onSelect = {
                     onChange(prefs.copy(maxLines = it))
                 })
-                SubtitleSyncRow(delayMs = delayMs, onChange = onDelayChange)
+                SubtitleSyncRow(delayMs = delayMs, scrollController = styleScrollController, onChange = onDelayChange)
             }
             Spacer(Modifier.height(12.dp))
-            TvChip(text = "Done", selected = true, onClick = onDismiss)
+            TvChip(
+                text = "Done",
+                selected = true,
+                modifier = Modifier.blockDpadEdges(left = true, right = true, down = true),
+                onClick = onDismiss
+            )
         }
     }
     RequestFocusOnAppear(firstFocus)
@@ -2486,10 +2500,20 @@ private fun StyleChipRow(
     options: List<Pair<String, String>>,
     selected: String,
     firstFocus: FocusRequester? = null,
+    scrollController: TvVerticalScrollController? = null,
+    isTopRow: Boolean = false,
     onSelect: (String) -> Unit
 ) {
     Row(
-        modifier = Modifier.rememberRowContainer("subtitle-$label"),
+        modifier = Modifier
+            .then(
+                if (scrollController != null) {
+                    Modifier.tvVerticalScrollItem(scrollController, isTopItem = isTopRow)
+                } else {
+                    Modifier
+                }
+            )
+            .rememberRowContainer("subtitle-$label"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -2498,16 +2522,10 @@ private fun StyleChipRow(
             TvChip(
                 text = text,
                 selected = value == selected,
+                focusRequester = if (index == 0) firstFocus else null,
                 modifier = Modifier
-                    .keepFullyVisibleOnFocus()
-                    .rememberRowItem("subtitle-$label", index)
-                    .then(
-                        if (index == 0 && firstFocus != null) {
-                            Modifier.focusRequester(firstFocus)
-                        } else {
-                            Modifier
-                        }
-                    ),
+                    .strictRowEdges(index = index, count = options.size, blockUp = isTopRow)
+                    .rememberRowItem("subtitle-$label", index),
                 onClick = { if (value != selected) onSelect(value) }
             )
         }
@@ -2530,9 +2548,22 @@ private fun StyleLabel(text: String) {
  * middle line says where the offset currently sits.
  */
 @Composable
-private fun SubtitleSyncRow(delayMs: Long, onChange: (Long) -> Unit) {
+private fun SubtitleSyncRow(
+    delayMs: Long,
+    scrollController: TvVerticalScrollController? = null,
+    onChange: (Long) -> Unit
+) {
+    val syncCount = if (delayMs != 0L) 3 else 2
     Row(
-        modifier = Modifier.rememberRowContainer("subtitle-sync"),
+        modifier = Modifier
+            .then(
+                if (scrollController != null) {
+                    Modifier.tvVerticalScrollItem(scrollController, isBottomItem = true)
+                } else {
+                    Modifier
+                }
+            )
+            .rememberRowContainer("subtitle-sync"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
@@ -2540,7 +2571,7 @@ private fun SubtitleSyncRow(delayMs: Long, onChange: (Long) -> Unit) {
         TvChip(
             text = "−0.25s",
             modifier = Modifier
-                .keepFullyVisibleOnFocus()
+                .strictRowEdges(0, syncCount)
                 .rememberRowItem("subtitle-sync", 0),
             onClick = { onChange(delayMs - 250L) }
         )
@@ -2554,7 +2585,7 @@ private fun SubtitleSyncRow(delayMs: Long, onChange: (Long) -> Unit) {
         TvChip(
             text = "+0.25s",
             modifier = Modifier
-                .keepFullyVisibleOnFocus()
+                .strictRowEdges(1, syncCount)
                 .rememberRowItem("subtitle-sync", 1),
             onClick = { onChange(delayMs + 250L) }
         )
@@ -2562,7 +2593,7 @@ private fun SubtitleSyncRow(delayMs: Long, onChange: (Long) -> Unit) {
             TvChip(
                 text = "Reset",
                 modifier = Modifier
-                    .keepFullyVisibleOnFocus()
+                    .strictRowEdges(2, syncCount)
                     .rememberRowItem("subtitle-sync", 2),
                 onClick = { onChange(0L) }
             )
@@ -2616,7 +2647,9 @@ private fun PlayerControlBar(
                 icon = Icons.Rounded.SkipNext,
                 label = "Next episode",
                 focusRequester = pillsFocus,
-                modifier = Modifier.rememberRowItem("player-pills", 0),
+                modifier = Modifier
+                    .blockDpadEdges(left = true, down = true)
+                    .rememberRowItem("player-pills", 0),
                 onClick = onNext
             )
         }
@@ -2625,20 +2658,26 @@ private fun PlayerControlBar(
             label = if (subtitlesOff) "Subtitles" else "Subtitles · On",
             active = !subtitlesOff,
             focusRequester = if (!hasNext) pillsFocus else null,
-            modifier = Modifier.rememberRowItem("player-pills", 1),
+            modifier = Modifier
+                .blockDpadEdges(left = !hasNext, down = true)
+                .rememberRowItem("player-pills", 1),
             onClick = onSubtitles
         )
         SecondaryControl(
             icon = Icons.AutoMirrored.Rounded.VolumeUp,
             label = "Audio",
-            modifier = Modifier.rememberRowItem("player-pills", 2),
+            modifier = Modifier
+                .blockDpadEdges(down = true)
+                .rememberRowItem("player-pills", 2),
             onClick = onAudio
         )
         SecondaryControl(
             icon = Icons.Rounded.Tune,
             label = if (partyActive) "Menu · Party" else "Menu",
             active = partyActive,
-            modifier = Modifier.rememberRowItem("player-pills", 3),
+            modifier = Modifier
+                .blockDpadEdges(right = true, down = true)
+                .rememberRowItem("player-pills", 3),
             onClick = onMenu
         )
     }

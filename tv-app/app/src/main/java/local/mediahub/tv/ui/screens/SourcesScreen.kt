@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -27,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -63,6 +65,11 @@ import local.mediahub.tv.ui.components.MediaLabel
 import local.mediahub.tv.ui.components.MediaLabelColors
 import local.mediahub.tv.ui.components.TvActionMenu
 import local.mediahub.tv.ui.components.TvDialogShell
+import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.rememberTvLazyColumnController
+import local.mediahub.tv.ui.components.rememberTvLazyRowController
+import local.mediahub.tv.ui.components.strictRowEdges
+import local.mediahub.tv.ui.components.tvLazyRowItem
 import local.mediahub.tv.ui.components.cinemaPanel
 import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
@@ -106,9 +113,17 @@ fun SourcesScreen(
     // not yet visible, so the bar vanished and only came back on re-entry.
     var pendingHashes by remember { mutableStateOf<Set<String>>(emptySet()) }
     val scope = rememberCoroutineScope()
-    val firstRowFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    val firstChipFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    val backFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+    val backFocus = remember { FocusRequester() }
+    val chipsListState = rememberLazyListState()
+    val chipsController = rememberTvLazyRowController(chipsListState)
+    val sourcesListState = rememberLazyListState()
+    val sourcesController = rememberTvLazyColumnController(sourcesListState)
+    val rowButtonRequesters = remember { mutableMapOf<Pair<Int, Int>, FocusRequester>() }
+    fun rowBtnRequester(row: Int, col: Int): FocusRequester =
+        rowButtonRequesters.getOrPut(row to col) { FocusRequester() }
+    var activeRowIndex by remember { mutableIntStateOf(0) }
+    var activeRowCol by remember { mutableIntStateOf(0) }
+    val totalChips = FORMAT_CHIPS.size + 3
     // Where the remote was in the filter chips and in the list of sources.
     val rowMemory = rememberRowFocusMemory()
 
@@ -330,17 +345,50 @@ fun SourcesScreen(
     // from the top (the default spec).
     var onFilterBar by remember { mutableStateOf(false) }
 
+    fun focusSourceCell(row: Int, col: Int) {
+        if (visible.isEmpty()) return
+        val clampedRow = row.coerceIn(0, visible.lastIndex)
+        val clampedCol = col.coerceIn(0, 2)
+        activeRowIndex = clampedRow
+        activeRowCol = clampedCol
+        val immediate = runCatching { rowBtnRequester(clampedRow, clampedCol).requestFocus() }.isSuccess
+        if (immediate) {
+            sourcesController.centerItem(
+                layoutIndex = clampedRow,
+                isTopItem = clampedRow == 0,
+                isBottomItem = clampedRow == visible.lastIndex,
+                scope = scope
+            )
+            return
+        }
+        scope.launch {
+            runCatching { sourcesListState.animateScrollToItem(clampedRow, 0) }
+            repeat(12) {
+                if (runCatching { rowBtnRequester(clampedRow, clampedCol).requestFocus() }.isSuccess) {
+                    sourcesController.centerItem(
+                        layoutIndex = clampedRow,
+                        isTopItem = clampedRow == 0,
+                        isBottomItem = clampedRow == visible.lastIndex,
+                        scope = scope
+                    )
+                    return@launch
+                }
+                delay(16)
+            }
+        }
+    }
+
     androidx.activity.compose.BackHandler {
         if (onFilterBar) {
             onClose()
         } else {
             onFilterBar = true
-            runCatching { firstChipFocus.requestFocus() }
+            chipsController.focusRemembered(scope, totalChips)
         }
     }
 
     if (!loading && visible.isNotEmpty()) {
-        RequestFocusOnAppear(firstRowFocus, visible.size)
+        RequestFocusOnAppear(rowBtnRequester(0, 0), visible.size)
     } else {
         // Loading, empty or failed: Back is the one control that always works,
         // so it holds the remote instead of leaving focus nowhere.
@@ -364,9 +412,10 @@ fun SourcesScreen(
                 Box(
                     modifier = Modifier
                         .onFocusChanged { if (it.hasFocus) onFilterBar = true }
+                        .blockDpadEdges(left = true, right = true, up = true)
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                                runCatching { firstChipFocus.requestFocus() }
+                                chipsController.focusRemembered(scope, totalChips)
                                 true
                             } else {
                                 false
@@ -406,21 +455,28 @@ fun SourcesScreen(
 
             Spacer(Modifier.height(10.dp))
             LazyRow(
+                state = chipsListState,
                 // contentPadding, never an inset viewport: the chips must slide
                 // off the screen's edge, not be cut at the header's margin.
                 contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                // Up from the chips reaches the Back button; without this the
-                // Back button was drawn but unreachable, and Up was swallowed.
+                // Up from the chips reaches the Back button; Down enters the source list.
                 modifier = Modifier
-                    .rememberRowContainer("sources-chips")
                     .onFocusChanged { if (it.hasFocus) onFilterBar = true }
                     .onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                            runCatching { backFocus.requestFocus() }
-                            true
-                        } else {
-                            false
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionUp -> {
+                                runCatching { backFocus.requestFocus() }
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                if (visible.isNotEmpty()) {
+                                    focusSourceCell(activeRowIndex, activeRowCol)
+                                }
+                                true
+                            }
+                            else -> false
                         }
                     }
             ) {
@@ -428,8 +484,12 @@ fun SourcesScreen(
                     TvChip(
                         text = "Only on server",
                         selected = onlyLocal,
-                        focusRequester = firstChipFocus,
-                        modifier = Modifier.rememberRowItem("sources-chips", 0),
+                        focusRequester = chipsController.requesterFor(0),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = chipsController,
+                            index = 0,
+                            totalCount = totalChips
+                        ),
                         onClick = { onlyLocal = !onlyLocal }
                     )
                 }
@@ -437,7 +497,12 @@ fun SourcesScreen(
                     TvChip(
                         text = chip,
                         selected = chip in formatFilters,
-                        modifier = Modifier.rememberRowItem("sources-chips", index + 1),
+                        focusRequester = chipsController.requesterFor(index + 1),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = chipsController,
+                            index = index + 1,
+                            totalCount = totalChips
+                        ),
                         onClick = {
                             formatFilters = if (chip in formatFilters) formatFilters - chip
                             else formatFilters + chip
@@ -447,14 +512,24 @@ fun SourcesScreen(
                 item {
                     TvChip(
                         text = if (liveMode) "Search indexers" else "Refresh cache",
-                        modifier = Modifier.rememberRowItem("sources-chips", FORMAT_CHIPS.size + 1),
+                        focusRequester = chipsController.requesterFor(FORMAT_CHIPS.size + 1),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = chipsController,
+                            index = FORMAT_CHIPS.size + 1,
+                            totalCount = totalChips
+                        ),
                         onClick = { scope.launch { load(live = true) } }
                     )
                 }
                 item {
                     TvChip(
                         text = "Refresh progress",
-                        modifier = Modifier.rememberRowItem("sources-chips", FORMAT_CHIPS.size + 2),
+                        focusRequester = chipsController.requesterFor(FORMAT_CHIPS.size + 2),
+                        modifier = Modifier.tvLazyRowItem(
+                            controller = chipsController,
+                            index = FORMAT_CHIPS.size + 2,
+                            totalCount = totalChips
+                        ),
                         onClick = { scope.launch { refreshQbit() } }
                     )
                 }
@@ -474,11 +549,13 @@ fun SourcesScreen(
                 else "Try Search indexers, or refresh later."
             )
             else -> LazyColumn(
-                modifier = Modifier.fillMaxSize().rememberRowContainer("sources-list"),
+                state = sourcesListState,
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = TvDimens.ScreenPaddingH,
                     end = TvDimens.ScreenPaddingH,
-                    bottom = 36.dp
+                    top = 6.dp,
+                    bottom = 48.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(7.dp)
             ) {
@@ -491,17 +568,38 @@ fun SourcesScreen(
                         pending = stream.infoHash.lowercase() in pendingHashes,
                         isBest = stream.infoHash == bestStream?.infoHash,
                         preparing = preparingHash == stream.infoHash.lowercase(),
-                        modifier = Modifier.rememberRowItem("sources-list", index),
+                        isLastRow = index == visible.lastIndex,
+                        playFocus = rowBtnRequester(index, 0),
+                        actionFocus = rowBtnRequester(index, 1),
+                        menuFocus = rowBtnRequester(index, 2),
                         onPlay = { playOrPrepare(stream) },
                         onSave = { saveToServer(stream) },
                         onPin = { togglePin(stream) },
                         onMenu = { menuStream = stream },
-                        focusRequester = if (stream === visible.first()) firstRowFocus else null,
-                        // Only the top row hands Up to the filter bar. Every
-                        // row used to, so Up from the middle of a long list
-                        // jumped straight out of it (by design).
-                        upTarget = if (index == 0) firstChipFocus else null,
-                        onFocusLevel = { onFilterBar = false }
+                        onNavigateUp = { col ->
+                            if (index == 0) {
+                                onFilterBar = true
+                                chipsController.focusRemembered(scope, totalChips)
+                            } else {
+                                focusSourceCell(index - 1, col)
+                            }
+                        },
+                        onNavigateDown = { col ->
+                            if (index < visible.lastIndex) {
+                                focusSourceCell(index + 1, col)
+                            }
+                        },
+                        onFocusColumn = { col ->
+                            onFilterBar = false
+                            activeRowIndex = index
+                            activeRowCol = col
+                            sourcesController.centerItem(
+                                layoutIndex = index,
+                                isTopItem = index == 0,
+                                isBottomItem = index == visible.lastIndex,
+                                scope = scope
+                            )
+                        }
                     )
                 }
             }
@@ -592,6 +690,7 @@ fun SourcesScreen(
                         icon = Icons.Rounded.PlayArrow,
                         style = TvButtonStyle.Primary,
                         focusRequester = closeFocus,
+                        modifier = Modifier.strictRowEdges(0, 2, blockUp = true, blockDown = true),
                         onClick = {
                             detailsStream = null
                             playOrPrepare(stream)
@@ -600,6 +699,7 @@ fun SourcesScreen(
                     TvButton(
                         text = "Close",
                         style = TvButtonStyle.Secondary,
+                        modifier = Modifier.strictRowEdges(1, 2, blockUp = true, blockDown = true),
                         onClick = { detailsStream = null }
                     )
                 }
@@ -616,14 +716,18 @@ private fun SourceRow(
     pending: Boolean,
     isBest: Boolean = false,
     preparing: Boolean = false,
+    isLastRow: Boolean = false,
+    playFocus: FocusRequester,
+    actionFocus: FocusRequester,
+    menuFocus: FocusRequester,
     modifier: Modifier = Modifier,
     onPlay: () -> Unit,
     onSave: () -> Unit,
     onPin: () -> Unit,
     onMenu: () -> Unit,
-    onFocusLevel: () -> Unit = {},
-    focusRequester: androidx.compose.ui.focus.FocusRequester? = null,
-    upTarget: androidx.compose.ui.focus.FocusRequester? = null
+    onNavigateUp: (Int) -> Unit,
+    onNavigateDown: (Int) -> Unit,
+    onFocusColumn: (Int) -> Unit
 ) {
     val ready = torrent?.isReady() == true
     val progress = torrent?.progress ?: 0.0
@@ -633,28 +737,27 @@ private fun SourceRow(
     val downloading = !ready && (pending || preparing || (torrent != null && progress > 0.0))
     val shape = RoundedCornerShape(TvDimens.Radius)
 
+    fun btnNav(col: Int): Modifier = Modifier
+        .strictRowEdges(index = col, count = 3, blockDown = isLastRow)
+        .onFocusChanged { if (it.hasFocus) onFocusColumn(col) }
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.DirectionUp -> {
+                    onNavigateUp(col)
+                    true
+                }
+                Key.DirectionDown -> {
+                    if (!isLastRow) onNavigateDown(col)
+                    true
+                }
+                else -> false
+            }
+        }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
-            // Tell the page which level the remote is on, so Back can climb.
-            .onFocusChanged { if (it.hasFocus) onFocusLevel() }
-            // Up from the top of the list returns to the filter chips. Without
-            // this the remote fell into the gap between the two and the
-            // selector vanished.
-            .then(
-                if (upTarget != null) {
-                    Modifier.onPreviewKeyEvent { event ->
-                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                            runCatching { upTarget.requestFocus() }
-                            true
-                        } else {
-                            false
-                        }
-                    }
-                } else {
-                    Modifier
-                }
-            )
             .clip(shape)
             .background(if (isBest) MediaHubColors.Success.copy(alpha = 0.06f) else MediaHubColors.Surface)
             .border(
@@ -781,7 +884,8 @@ private fun SourceRow(
                 icon = Icons.Rounded.PlayArrow,
                 style = if (ready) TvButtonStyle.Primary else TvButtonStyle.Secondary,
                 enabled = !saving,
-                focusRequester = focusRequester,
+                focusRequester = playFocus,
+                modifier = btnNav(0),
                 onClick = onPlay
             )
             // One button that changes job, not two buttons in an if/else.
@@ -806,6 +910,8 @@ private fun SourceRow(
                 // that is exactly how the selector was being lost. The click
                 // handlers ignore repeats while a save or download is running.
                 enabled = true,
+                focusRequester = actionFocus,
+                modifier = btnNav(1),
                 onClick = { if (ready) onPin() else onSave() }
             )
             // the default pick: the two buttons stay, and everything else lives
@@ -814,7 +920,8 @@ private fun SourceRow(
                 text = "…",
                 icon = null,
                 style = TvButtonStyle.Ghost,
-                modifier = Modifier.width(52.dp),
+                focusRequester = menuFocus,
+                modifier = Modifier.width(52.dp).then(btnNav(2)),
                 onClick = onMenu
             )
         }

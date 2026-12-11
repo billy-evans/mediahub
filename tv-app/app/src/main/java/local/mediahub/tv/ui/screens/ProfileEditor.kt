@@ -52,9 +52,14 @@ import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
 import local.mediahub.tv.ui.components.TvConfirmDialog
 import local.mediahub.tv.ui.components.TvDialogShell
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.cinemaPanel
 import local.mediahub.tv.ui.components.profileGlyph
+import local.mediahub.tv.ui.components.rememberTvVerticalScrollController
+import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvClickable
+import local.mediahub.tv.ui.components.tvVerticalScrollItem
+import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
 
@@ -82,6 +87,8 @@ fun ProfileEditor(
     val scope = rememberCoroutineScope()
     val nameFocus = remember { FocusRequester() }
     val firstIconFocus = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    val scrollController = rememberTvVerticalScrollController(scrollState)
 
     val icons = vm.profiles?.icons?.takeIf { it.isNotEmpty() } ?: ProfileIcons
 
@@ -141,7 +148,8 @@ fun ProfileEditor(
             Column(
                 modifier = Modifier
                     .width(720.dp)
-                    .verticalScroll(rememberScrollState())
+                    .tvVerticalScrollViewport(scrollController)
+                    .verticalScroll(scrollState)
                     .cinemaPanel(cornerRadius = TvDimens.RadiusLarge, shadow = 24f)
                     .padding(horizontal = 34.dp, vertical = 28.dp)
             ) {
@@ -183,12 +191,14 @@ fun ProfileEditor(
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 modifier = Modifier
                     .width(420.dp)
+                    .tvVerticalScrollItem(scrollController, isTopItem = true)
                     .focusRequester(nameFocus)
+                    .blockDpadEdges(up = true)
                     .onPreviewKeyEvent { event ->
                         // The field would swallow Down for its caret; on a TV it
                         // must step through the form instead.
                         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
-                            firstIconFocus.requestFocus()
+                            runCatching { firstIconFocus.requestFocus() }
                             true
                         } else {
                             false
@@ -213,14 +223,17 @@ fun ProfileEditor(
             )
             Spacer(Modifier.height(8.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                icons.chunked(8).forEach { rowIcons ->
+                icons.chunked(8).forEachIndexed { rowIdx, rowIcons ->
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        rowIcons.forEach { key ->
+                        rowIcons.forEachIndexed { colIdx, key ->
                             IconChoice(
                                 icon = key,
                                 color = color,
                                 selected = key == icon,
-                                focusRequester = if (key == icons.first()) firstIconFocus else null,
+                                focusRequester = if (rowIdx == 0 && colIdx == 0) firstIconFocus else null,
+                                modifier = Modifier
+                                    .tvVerticalScrollItem(scrollController)
+                                    .strictRowEdges(colIdx, rowIcons.size),
                                 onClick = { icon = key }
                             )
                         }
@@ -236,25 +249,47 @@ fun ProfileEditor(
             )
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ProfileColors.forEach { hex ->
-                    ColorChoice(hex = hex, selected = hex == color, onClick = { color = hex })
+                ProfileColors.forEachIndexed { idx, hex ->
+                    ColorChoice(
+                        hex = hex,
+                        selected = hex == color,
+                        modifier = Modifier
+                            .tvVerticalScrollItem(scrollController)
+                            .strictRowEdges(idx, ProfileColors.size),
+                        onClick = { color = hex }
+                    )
                 }
             }
 
             Spacer(Modifier.height(24.dp))
+            val btnCount = if (!creating && !profile!!.isDefault) 3 else 2
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvButton(
                     text = if (busy) "Saving…" else if (creating) "Create profile" else "Save changes",
                     style = TvButtonStyle.Primary,
                     enabled = !busy,
+                    modifier = Modifier
+                        .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                        .strictRowEdges(0, btnCount, blockDown = true),
                     onClick = { save() }
                 )
-                TvButton(text = "Cancel", style = TvButtonStyle.Secondary, enabled = !busy, onClick = onClose)
+                TvButton(
+                    text = "Cancel",
+                    style = TvButtonStyle.Secondary,
+                    enabled = !busy,
+                    modifier = Modifier
+                        .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                        .strictRowEdges(1, btnCount, blockDown = true),
+                    onClick = onClose
+                )
                 if (!creating && !profile!!.isDefault) {
                     TvButton(
                         text = "Delete",
                         style = TvButtonStyle.Danger,
                         enabled = !busy,
+                        modifier = Modifier
+                            .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                            .strictRowEdges(2, btnCount, blockDown = true),
                         onClick = { confirmDelete = true }
                     )
                 }
@@ -319,12 +354,17 @@ private fun IconChoice(
 }
 
 @Composable
-private fun ColorChoice(hex: String, selected: Boolean, onClick: () -> Unit) {
+private fun ColorChoice(
+    hex: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
     var focused by remember { mutableStateOf(false) }
     val color = runCatching { Color(android.graphics.Color.parseColor(hex)) }
         .getOrDefault(MediaHubColors.Accent)
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(if (focused || selected) 44.dp else 38.dp)
             .clip(CircleShape)
             .background(color)

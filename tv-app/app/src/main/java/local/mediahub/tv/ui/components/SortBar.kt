@@ -40,6 +40,7 @@ fun SortBar(
                 // requester has to go through its parameter; a Modifier one is
                 // overwritten and requestFocus() lands nowhere.
                 focusRequester = if (index == 0) firstFocus else null,
+                modifier = Modifier.strictRowEdges(index = index, count = SortOrder.entries.size),
                 onClick = { onSelect(order) }
             )
         }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -72,6 +73,10 @@ import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.SearchTile
 import local.mediahub.tv.ui.components.SearchTileGrid
 import local.mediahub.tv.ui.components.TvChip
+import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.rememberTvLazyRowController
+import local.mediahub.tv.ui.components.strictRowEdges
+import local.mediahub.tv.ui.components.tvLazyRowItem
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
 
@@ -141,7 +146,8 @@ fun SearchScreen(
     var moreJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val fieldFocus = remember { FocusRequester() }
     val gridFocus = remember { FocusRequester() }
-    val suggestFocus = remember { FocusRequester() }
+    val suggestionsListState = rememberLazyListState()
+    val suggestionsController = rememberTvLazyRowController(suggestionsListState)
     val modeFocuses = remember { SearchMode.entries.map { FocusRequester() } }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
@@ -349,7 +355,7 @@ fun SearchScreen(
     // there are none) rather than jumping over them to the nav bar.
     val focusSearchBar: () -> Unit = {
         if (suggestions.isNotEmpty()) {
-            runCatching { suggestFocus.requestFocus() }
+            suggestionsController.focusRemembered(scope, suggestions.size)
         } else {
             runCatching { modeFocuses[mode.ordinal].requestFocus() }
         }
@@ -460,6 +466,7 @@ fun SearchScreen(
                     .width(500.dp)
                     .height(44.dp)
                     .focusRequester(fieldFocus)
+                    .blockDpadEdges(left = !editing, right = !editing)
                     .onFocusChanged { if (it.isFocused) { gridWasLast = false; rung = 0 } }
                     .onPreviewKeyEvent { event ->
                         // A TV remote must be able to walk out of a text field.
@@ -521,7 +528,7 @@ fun SearchScreen(
                             }
                             Key.DirectionDown -> {
                                 if (suggestions.isNotEmpty()) {
-                                    runCatching { suggestFocus.requestFocus() }
+                                    suggestionsController.focusRemembered(scope, suggestions.size)
                                 } else {
                                     runCatching { gridFocus.requestFocus() }
                                 }
@@ -538,6 +545,7 @@ fun SearchScreen(
                         selected = option == mode,
                         focusRequester = modeFocuses[index],
                         modifier = Modifier
+                            .strictRowEdges(index = index, count = SearchMode.entries.size)
                             .rememberRowItem("search-modes", index)
                             .onFocusChanged { if (it.isFocused) rung = 1 },
                         onClick = { vm.rememberSearchMode(option.key) }
@@ -550,9 +558,9 @@ fun SearchScreen(
 
             if (suggestions.isNotEmpty()) {
                 LazyRow(
+                    state = suggestionsListState,
                     contentPadding = PaddingValues(0.dp),
                     modifier = Modifier
-                        .rememberRowContainer("search-suggestions")
                         .onPreviewKeyEvent { event ->
                             if (event.type != KeyEventType.KeyDown) {
                                 false
@@ -574,10 +582,13 @@ fun SearchScreen(
                         TvChip(
                             text = suggestion,
                             selected = query.equals(suggestion, ignoreCase = true),
-                            focusRequester = if (index == 0) suggestFocus else null,
-                            modifier = Modifier
-                                .rememberRowItem("search-suggestions", index)
-                                .onFocusChanged { if (it.isFocused) { gridWasLast = false; rung = 2 } },
+                            focusRequester = suggestionsController.requesterFor(index),
+                            modifier = Modifier.tvLazyRowItem(
+                                controller = suggestionsController,
+                                index = index,
+                                totalCount = suggestions.size,
+                                onFocused = { gridWasLast = false; rung = 2 }
+                            ),
                             onClick = {
                                 query = suggestion
                                 editing = false

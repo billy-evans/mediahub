@@ -82,6 +82,7 @@ import local.mediahub.tv.ui.components.StillTargetWidth
 import local.mediahub.tv.ui.components.StillTargetHeight
 import local.mediahub.tv.ui.components.RowFocusCoordinator
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.logoDrawSize
 import local.mediahub.tv.ui.components.prefetchArtwork
 import local.mediahub.tv.ui.components.rememberArtworkRequest
@@ -627,6 +628,7 @@ private fun JumpToTopOverlay(
             JumpToTopChip(
                 modifier = modifier
                     .padding(end = TvDimens.ScreenPaddingH, bottom = 10.dp)
+                    .blockDpadEdges(left = true, right = true, down = true)
                     .focusRequester(jumpFocus),
                 onFocusChanged = {
                     jumpFocused.value = it

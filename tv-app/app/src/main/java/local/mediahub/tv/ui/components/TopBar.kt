@@ -145,18 +145,22 @@ fun TopBar(
                         active = tab.id == activeTab,
                         focusRequester = tabFocuses.getOrNull(index),
                         onClick = { onTabSelected(tab.id) },
-                        modifier = if (index == MainTabs.lastIndex) {
-                            Modifier.onPreviewKeyEvent { event ->
-                                if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
-                                    exitFocus.requestFocus()
-                                    true
+                        modifier = Modifier
+                            .blockDpadEdges(left = index == 0, up = true)
+                            .then(
+                                if (index == MainTabs.lastIndex) {
+                                    Modifier.onPreviewKeyEvent { event ->
+                                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionRight) {
+                                            runCatching { exitFocus.requestFocus() }
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
                                 } else {
-                                    false
+                                    Modifier
                                 }
-                            }
-                        } else {
-                            Modifier
-                        }
+                            )
                     )
                 }
             }
@@ -166,34 +170,38 @@ fun TopBar(
             ExitPill(
                 onClick = onExit,
                 focusRequester = exitFocus,
-                modifier = Modifier.onPreviewKeyEvent { event ->
-                    if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    when (event.key) {
-                        Key.DirectionLeft -> {
-                            tabFocuses.lastOrNull()?.requestFocus()
-                            true
+                modifier = Modifier
+                    .blockDpadEdges(up = true)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionLeft -> {
+                                runCatching { tabFocuses.lastOrNull()?.requestFocus() }
+                                true
+                            }
+                            Key.DirectionRight -> {
+                                runCatching { profileFocus.requestFocus() }
+                                true
+                            }
+                            else -> false
                         }
-                        Key.DirectionRight -> {
-                            profileFocus.requestFocus()
-                            true
-                        }
-                        else -> false
                     }
-                }
             )
 
             ProfileChip(
                 profile = profile,
                 focusRequester = profileFocus,
                 onClick = onProfileClick,
-                modifier = Modifier.onPreviewKeyEvent { event ->
-                    if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
-                        exitFocus.requestFocus()
-                        true
-                    } else {
-                        false
+                modifier = Modifier
+                    .blockDpadEdges(right = true, up = true)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionLeft) {
+                            runCatching { exitFocus.requestFocus() }
+                            true
+                        } else {
+                            false
+                        }
                     }
-                }
             )
         }
     }

@@ -27,14 +27,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,9 +55,11 @@ import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
 import local.mediahub.tv.ui.components.rememberRowItem
+import local.mediahub.tv.ui.components.rememberTvLazyColumnController
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.FaceTargetHeight
@@ -115,20 +124,16 @@ fun FullCreditsScreen(
     // Where the remote was in the jump menu and in the list of people.
     val rowMemory = rememberRowFocusMemory()
     val listState = rememberLazyListState()
+    val listController = rememberTvLazyColumnController(listState)
+    val scope = rememberCoroutineScope()
+    val jumpRequesters = remember { List(3) { FocusRequester() } }
+    var lastJumpIndex by remember { mutableIntStateOf(0) }
 
-    // One requester per jump target, attached to the first person under that
-    // heading. The list is lazy, so a jump scrolls first and only then asks for
-    // focus — the row does not exist until the scroll has composed it.
-    val requesters = remember {
-        mapOf(
-            "directors" to FocusRequester(),
-            "cast" to FocusRequester(),
-            "crew" to FocusRequester()
-        )
-    }
+    val firstPersonIndex = remember(entries) { entries.indexOfFirst { it is CreditEntry.Person } }
+    val lastPersonIndex = remember(entries) { entries.indexOfLast { it is CreditEntry.Person } }
+
     var pendingJump by remember { mutableStateOf<String?>(null) }
-    // The page must own the remote when it opens (see StudioScreen).
-    val firstJumpFocus = remember { FocusRequester() }
+    val firstJumpFocus = jumpRequesters[0]
     // While the credits fetch, or if they fail, the only control on the page is
     // Back — so it holds the remote instead of the route going dark.
     val backFocus = remember { FocusRequester() }
@@ -145,9 +150,7 @@ fun FullCreditsScreen(
             pendingJump = null
             return@LaunchedEffect
         }
-        listState.animateScrollToItem(index)
-        delay(140)
-        runCatching { requesters[target]?.requestFocus() }
+        listController.focusRemembered(scope, fallbackIndex = index, overrideIndex = index)
         pendingJump = null
     }
 
@@ -159,7 +162,20 @@ fun FullCreditsScreen(
                 .padding(start = TvDimens.ScreenPaddingH, end = TvDimens.ScreenPaddingH, top = 32.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            BackButton(onClick = onClose, focusRequester = backFocus)
+            Box(
+                modifier = Modifier
+                    .blockDpadEdges(left = true, right = true, up = true, down = entries.isEmpty())
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && entries.isNotEmpty()) {
+                            runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, 2)].requestFocus() }
+                            true
+                        } else {
+                            false
+                        }
+                    }
+            ) {
+                BackButton(onClick = onClose, focusRequester = backFocus)
+            }
             Spacer(Modifier.width(14.dp))
             Column {
                 Row(
@@ -205,15 +221,23 @@ fun FullCreditsScreen(
                     directors = data?.counts?.directors ?: 0,
                     cast = data?.counts?.cast ?: 0,
                     crew = data?.counts?.crew ?: 0,
-                    firstFocus = firstJumpFocus,
+                    jumpRequesters = jumpRequesters,
+                    onFocusIndex = { lastJumpIndex = it },
+                    onNavigateUp = { runCatching { backFocus.requestFocus() } },
+                    onNavigateRight = {
+                        if (firstPersonIndex >= 0) {
+                            listController.focusRemembered(scope, fallbackIndex = firstPersonIndex)
+                        }
+                    },
                     onJump = { pendingJump = it }
                 )
                 LazyColumn(
                     state = listState,
-                    modifier = Modifier.fillMaxSize().rememberRowContainer("credits-list"),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 4.dp,
                         end = TvDimens.ScreenPaddingH,
+                        top = 4.dp,
                         bottom = 48.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -225,8 +249,35 @@ fun FullCreditsScreen(
                                 is CreditEntry.Person -> CreditPersonRow(
                                     person = entry.person,
                                     imageUrl = vm.api.imageUrl(entry.person.profilePath, "w300"),
-                                    focusRequester = entry.jumpKey?.let { requesters[it] },
-                                    modifier = Modifier.rememberRowItem("credits-list", index),
+                                    focusRequester = listController.requesterFor(index),
+                                    modifier = Modifier
+                                        .blockDpadEdges(right = true, down = index == lastPersonIndex)
+                                        .onPreviewKeyEvent { event ->
+                                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                            when (event.key) {
+                                                Key.DirectionLeft -> {
+                                                    runCatching { jumpRequesters[lastJumpIndex.coerceIn(0, 2)].requestFocus() }
+                                                    true
+                                                }
+                                                Key.DirectionUp -> if (index == firstPersonIndex) {
+                                                    runCatching { backFocus.requestFocus() }
+                                                    true
+                                                } else {
+                                                    false
+                                                }
+                                                else -> false
+                                            }
+                                        }
+                                        .onFocusChanged { st ->
+                                            if (st.hasFocus) {
+                                                listController.noteFocused(
+                                                    layoutIndex = index,
+                                                    isTopItem = index == firstPersonIndex,
+                                                    isBottomItem = index == lastPersonIndex,
+                                                    scope = scope
+                                                )
+                                            }
+                                        },
                                     onClick = { onPersonClick(entry.person.personId, entry.person.name) }
                                 )
                             }
@@ -246,7 +297,10 @@ private fun CreditJumpMenu(
     directors: Int,
     cast: Int,
     crew: Int,
-    firstFocus: FocusRequester? = null,
+    jumpRequesters: List<FocusRequester>,
+    onFocusIndex: (Int) -> Unit,
+    onNavigateUp: () -> Unit,
+    onNavigateRight: () -> Unit,
     onJump: (String) -> Unit
 ) {
     val items = listOf(
@@ -258,8 +312,7 @@ private fun CreditJumpMenu(
         modifier = Modifier
             .width(190.dp)
             .fillMaxHeight()
-            .padding(start = TvDimens.ScreenPaddingH, end = 8.dp, top = 4.dp)
-            .rememberRowContainer("credits-jump"),
+            .padding(start = TvDimens.ScreenPaddingH, end = 8.dp, top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items.forEachIndexed { index, (key, label, count) ->
@@ -268,7 +321,23 @@ private fun CreditJumpMenu(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .rememberRowItem("credits-jump", index)
+                    .blockDpadEdges(left = true, down = index == items.lastIndex)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionUp -> if (index == 0) {
+                                onNavigateUp()
+                                true
+                            } else {
+                                false
+                            }
+                            Key.DirectionRight -> {
+                                onNavigateRight()
+                                true
+                            }
+                            else -> false
+                        }
+                    }
                     .graphicsLayer {
                         shadowElevation = if (focused) 12f else 0f
                         ambientShadowColor = Color.White
@@ -283,8 +352,11 @@ private fun CreditJumpMenu(
                         shape
                     )
                     .tvClickable(
-                        focusRequester = if (index == 0) firstFocus else null,
-                        onFocusChanged = { focused = it },
+                        focusRequester = jumpRequesters.getOrNull(index),
+                        onFocusChanged = {
+                            focused = it
+                            if (it) onFocusIndex(index)
+                        },
                         onClick = { onJump(key) }
                     )
                     .padding(horizontal = 12.dp, vertical = 10.dp),

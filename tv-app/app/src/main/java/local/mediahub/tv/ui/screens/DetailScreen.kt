@@ -33,8 +33,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -65,7 +67,12 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import local.mediahub.tv.ui.components.CinemaPanel
+import local.mediahub.tv.ui.components.TvLazyRowController
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.cinemaPanel
+import local.mediahub.tv.ui.components.rememberTvLazyRowController
+import local.mediahub.tv.ui.components.strictRowEdges
+import local.mediahub.tv.ui.components.tvLazyRowItem
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -190,12 +197,23 @@ fun DetailScreen(
     val playFocus = remember { FocusRequester() }
     val backFocus = remember { FocusRequester() }
     val tabsFocus = remember { FocusRequester() }
-    val seasonsFocus = remember { FocusRequester() }
-    val episodesFocus = remember { FocusRequester() }
-    val suggestedFocus = remember { FocusRequester() }
-    val castFocus = remember { FocusRequester() }
-    val detailsFocus = remember { FocusRequester() }
-    val collectionFocus = remember { FocusRequester() }
+
+    // Dedicated lazy-row controllers keyed per title route: each owns its LazyListState,
+    // guarantees exact 40dp start/end alignment, and restores the exact focused item when
+    // re-entering a scrolled row without ever crashing on an off-screen index-0 requester.
+    val seasonsListState = remember(route.key) { LazyListState() }
+    val episodesListState = remember(route.key) { LazyListState() }
+    val suggestedListState = remember(route.key) { LazyListState() }
+    val castListState = remember(route.key) { LazyListState() }
+    val collectionListState = remember(route.key) { LazyListState() }
+    val studiosListState = remember(route.key) { LazyListState() }
+
+    val seasonsController = rememberTvLazyRowController(seasonsListState)
+    val episodesController = rememberTvLazyRowController(episodesListState)
+    val suggestedController = rememberTvLazyRowController(suggestedListState)
+    val castController = rememberTvLazyRowController(castListState)
+    val collectionController = rememberTvLazyRowController(collectionListState)
+    val studiosController = rememberTvLazyRowController(studiosListState)
 
     val scope = rememberCoroutineScope()
     val resolver = remember { PlaybackResolver(vm.hub) }
@@ -434,19 +452,16 @@ fun DetailScreen(
 
     LaunchedEffect(selectedSeason, seasons.size) {
         val index = seasons.indexOfFirst { it.seasonNumber == selectedSeason }
-        if (index >= 0) rowMemory.note("detail-seasons", index)
+        if (index >= 0) seasonsController.reset(index)
     }
 
     LaunchedEffect(seasonChangeTick, seasonEpisodes, loadingEpisodes) {
         if (seasonChangeTick == 0 || loadingEpisodes || seasonEpisodes.isEmpty()) {
             return@LaunchedEffect
         }
+        episodesController.reset(0)
         delay(80)
-        repeat(3) {
-            rowMemory.note("detail-episodes", 0)
-            rowMemory.restore("detail-episodes", 0, scope)
-            delay(70)
-        }
+        episodesController.focusRemembered(scope, seasonEpisodes.size, overrideIndex = 0)
     }
 
     LaunchedEffect(route.tmdbId, route.mediaType, route.season, route.episode) {
@@ -721,7 +736,15 @@ fun DetailScreen(
                                 Box(
                                     modifier = Modifier
                                         .onFocusChanged { if (it.hasFocus) inSectionMode = false }
-                                        .focusProperties { down = playFocus }
+                                        .blockDpadEdges(left = true, right = true, up = true)
+                                        .onPreviewKeyEvent { event ->
+                                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                                runCatching { playFocus.requestFocus() }
+                                                true
+                                            } else {
+                                                false
+                                            }
+                                        }
                                 ) {
                                     BackButton(onClick = onClose, focusRequester = backFocus)
                                 }
@@ -957,23 +980,28 @@ fun DetailScreen(
                             .fillMaxSize()
                             .padding(top = dockTop)
                     ) {
-                        val sectionDownTarget = when (activeSection) {
-                            "Episodes" -> seasonsFocus
-                            "Suggested" -> suggestedFocus
-                            "Cast & Crew" -> castFocus
-                            "Collection" -> collectionFocus
-                            else -> if (studios.isNotEmpty()) detailsFocus else null
+                        val enterActiveSection: () -> Boolean = {
+                            when (activeSection) {
+                                "Episodes" -> seasonsController.focusRemembered(scope, seasons.size + 1)
+                                "Suggested" -> suggestedController.focusRemembered(scope, similar.size)
+                                "Cast & Crew" -> castController.focusRemembered(scope, people.size + 1)
+                                "Collection" -> collectionController.focusRemembered(scope, collectionParts.size)
+                                else -> if (studios.isNotEmpty()) {
+                                    studiosController.focusRemembered(scope, studios.size)
+                                } else {
+                                    false
+                                }
+                            }
                         }
                         DetailTabs(
                             selected = activeSection,
                             tabs = sectionKeys,
                             activeTabFocus = tabsFocus,
-                            upFocus = playFocus,
-                            downFocus = sectionDownTarget,
                             onReturnToHero = {
                                 inSectionMode = false
                                 runCatching { playFocus.requestFocus() }
                             },
+                            onEnterSection = { enterActiveSection() },
                             onFocusedTab = { tab ->
                                 inSectionMode = true
                                 selectedTab = tab
@@ -981,14 +1009,15 @@ fun DetailScreen(
                             onActivateTab = { tab ->
                                 selectedTab = tab
                                 inSectionMode = true
-                                val target = when (tab) {
-                                    "Episodes" -> seasonsFocus
-                                    "Suggested" -> suggestedFocus
-                                    "Cast & Crew" -> castFocus
-                                    "Collection" -> collectionFocus
-                                    else -> if (studios.isNotEmpty()) detailsFocus else null
+                                when (tab) {
+                                    "Episodes" -> seasonsController.focusRemembered(scope, seasons.size + 1)
+                                    "Suggested" -> suggestedController.focusRemembered(scope, similar.size)
+                                    "Cast & Crew" -> castController.focusRemembered(scope, people.size + 1)
+                                    "Collection" -> collectionController.focusRemembered(scope, collectionParts.size)
+                                    else -> if (studios.isNotEmpty()) {
+                                        studiosController.focusRemembered(scope, studios.size)
+                                    }
                                 }
-                                target?.let { runCatching { it.requestFocus() } }
                             }
                         )
 
@@ -1010,8 +1039,8 @@ fun DetailScreen(
                                         loadingEpisodes = loadingEpisodes,
                                         episodeProgress = episodeProgress,
                                         focusedEpisode = focusedEpisode ?: seasonEpisodes.firstOrNull(),
-                                        seasonsFocus = seasonsFocus,
-                                        episodesFocus = episodesFocus,
+                                        seasonsController = seasonsController,
+                                        episodesController = episodesController,
                                         tabsFocus = tabsFocus,
                                         artDensity = artDensity,
                                         imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
@@ -1051,7 +1080,7 @@ fun DetailScreen(
                                     "Suggested" -> SuggestedSection(
                                         similar = similar,
                                         focusedItem = focusedSimilar ?: similar.firstOrNull(),
-                                        suggestedFocus = suggestedFocus,
+                                        suggestedController = suggestedController,
                                         tabsFocus = tabsFocus,
                                         artDensity = artDensity,
                                         resolveItem = vm::hoverDetailsFor,
@@ -1079,7 +1108,7 @@ fun DetailScreen(
                                         people = people,
                                         castCount = castCount,
                                         totalCredits = fullCredits?.counts?.total ?: 0,
-                                        castFocus = castFocus,
+                                        castController = castController,
                                         tabsFocus = tabsFocus,
                                         artDensity = artDensity,
                                         imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
@@ -1101,7 +1130,7 @@ fun DetailScreen(
                                         collectionName = collection?.name.orEmpty(),
                                         parts = collectionParts,
                                         currentTmdbId = route.tmdbId,
-                                        collectionFocus = collectionFocus,
+                                        collectionController = collectionController,
                                         tabsFocus = tabsFocus,
                                         imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
                                         onFocusItem = { inSectionMode = true },
@@ -1125,7 +1154,7 @@ fun DetailScreen(
                                         omdb = omdb,
                                         directors = directors,
                                         studios = studios,
-                                        detailsFocus = detailsFocus,
+                                        studiosController = studiosController,
                                         tabsFocus = tabsFocus,
                                         imageUrlFor = { path, size -> vm.api.imageUrl(path, size) },
                                         onFocusStudio = { inSectionMode = true },
@@ -1262,6 +1291,7 @@ fun DetailScreen(
                     text = "Close",
                     style = TvButtonStyle.Ghost,
                     focusRequester = closeFocus,
+                    modifier = Modifier.blockDpadEdges(left = true, right = true, up = true, down = true),
                     onClick = { episodeSheetEp = null }
                 )
             }
@@ -1398,11 +1428,23 @@ private fun DetailActionRow(
     onTrailer: () -> Unit
 ) {
     val label = formatDetailPlayLabel(playTarget, mediaType, resolving)
-    val navModifier = Modifier
+    val totalActions = 3 + (if (playTarget.canResume) 1 else 0) + (if (trailerKey.isNotBlank()) 1 else 0)
+    fun actionNav(index: Int): Modifier = Modifier
         .onFocusChanged { if (it.hasFocus) onHeroFocus() }
-        .focusProperties {
-            up = backFocus
-            down = tabsFocus
+        .strictRowEdges(index = index, count = totalActions)
+        .onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.DirectionUp -> {
+                    runCatching { backFocus.requestFocus() }
+                    true
+                }
+                Key.DirectionDown -> {
+                    runCatching { tabsFocus.requestFocus() }
+                    true
+                }
+                else -> false
+            }
         }
 
     Row(
@@ -1418,7 +1460,7 @@ private fun DetailActionRow(
                 style = TvButtonStyle.Primary,
                 enabled = !resolving,
                 focusRequester = playFocus,
-                modifier = navModifier.rememberRowItem("detail-actions", actionIndex),
+                modifier = actionNav(actionIndex).rememberRowItem("detail-actions", actionIndex),
                 onClick = onPlay
             )
             if (playTarget.canResume && playTarget.progressFraction > 0.01f && playTarget.progressFraction < 0.95f) {
@@ -1443,40 +1485,44 @@ private fun DetailActionRow(
 
         var nextIdx = 1
         if (playTarget.canResume) {
+            val idx = nextIdx++
             TvButton(
                 text = "Start over",
                 icon = Icons.Rounded.Replay,
                 style = TvButtonStyle.Secondary,
                 enabled = !resolving,
-                modifier = navModifier.rememberRowItem("detail-actions", nextIdx++),
+                modifier = actionNav(idx).rememberRowItem("detail-actions", idx),
                 onClick = onStartOver
             )
         }
 
+        val watchlistIdx = nextIdx++
         TvButton(
             text = if (inWatchlist) "In My List" else "Add to My List",
             icon = if (inWatchlist) Icons.Rounded.Check else Icons.Rounded.Add,
             style = if (inWatchlist) TvButtonStyle.Blue else TvButtonStyle.Secondary,
             enabled = !busyWatchlist,
-            modifier = navModifier.rememberRowItem("detail-actions", nextIdx++),
+            modifier = actionNav(watchlistIdx).rememberRowItem("detail-actions", watchlistIdx),
             onClick = onToggleWatchlist
         )
 
+        val sourcesIdx = nextIdx++
         TvButton(
             text = if (localOnServer) "Sources · Ready" else "Sources",
             icon = Icons.Rounded.Storage,
             style = TvButtonStyle.Secondary,
-            modifier = navModifier.rememberRowItem("detail-actions", nextIdx++),
+            modifier = actionNav(sourcesIdx).rememberRowItem("detail-actions", sourcesIdx),
             onClick = onSources
         )
 
         if (trailerKey.isNotBlank()) {
+            val trailerIdx = nextIdx
             TvButton(
                 text = if (trailerPreparing) "Preparing…" else "Trailer",
                 icon = Icons.Rounded.SmartDisplay,
                 style = TvButtonStyle.Secondary,
                 enabled = !trailerPreparing,
-                modifier = navModifier.rememberRowItem("detail-actions", nextIdx),
+                modifier = actionNav(trailerIdx).rememberRowItem("detail-actions", trailerIdx),
                 onClick = onTrailer
             )
         }
@@ -1491,9 +1537,8 @@ private fun DetailTabs(
     selected: String,
     tabs: List<String>,
     activeTabFocus: FocusRequester,
-    upFocus: FocusRequester,
-    downFocus: FocusRequester?,
     onReturnToHero: () -> Unit,
+    onEnterSection: () -> Unit,
     onFocusedTab: (String) -> Unit,
     onActivateTab: (String) -> Unit
 ) {
@@ -1506,27 +1551,32 @@ private fun DetailTabs(
             horizontalArrangement = Arrangement.spacedBy(22.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            tabs.forEach { tab ->
+            tabs.forEachIndexed { index, tab ->
                 var focused by remember { mutableStateOf(false) }
                 val active = tab == selected
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
+                        .strictRowEdges(index = index, count = tabs.size)
                         .focusProperties {
-                            up = upFocus
-                            down = downFocus ?: FocusRequester.Cancel
+                            // Vertical transitions are handled explicitly in onPreviewKeyEvent
+                            // via crash-safe TvLazyRowController.focusRemembered, NEVER via
+                            // a raw index-0 FocusRequester that can be detached off-screen.
+                            up = FocusRequester.Cancel
+                            down = FocusRequester.Cancel
                         }
                         .onPreviewKeyEvent { event ->
-                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
-                                onReturnToHero()
-                                true
-                            } else if (downFocus == null &&
-                                event.type == KeyEventType.KeyDown &&
-                                event.key == Key.DirectionDown
-                            ) {
-                                true
-                            } else {
-                                false
+                            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when (event.key) {
+                                Key.DirectionUp -> {
+                                    onReturnToHero()
+                                    true
+                                }
+                                Key.DirectionDown -> {
+                                    onEnterSection()
+                                    true
+                                }
+                                else -> false
                             }
                         }
                         .tvClickable(
@@ -1592,8 +1642,8 @@ private fun EpisodesSection(
     loadingEpisodes: Boolean,
     episodeProgress: Map<Pair<Int, Int>, ProgressDto>,
     focusedEpisode: EpisodeDto?,
-    seasonsFocus: FocusRequester,
-    episodesFocus: FocusRequester,
+    seasonsController: TvLazyRowController,
+    episodesController: TvLazyRowController,
     tabsFocus: FocusRequester,
     artDensity: Float,
     imageUrlFor: (String?, String) -> String?,
@@ -1604,6 +1654,8 @@ private fun EpisodesSection(
     onEpisodeClick: (EpisodeDto) -> Unit,
     onEpisodeLongClick: (EpisodeDto) -> Unit
 ) {
+    val scope = rememberCoroutineScope()
+    val totalSeasonChips = seasons.size + 1
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1616,15 +1668,29 @@ private fun EpisodesSection(
                 .padding(horizontal = TvDimens.ScreenPaddingH),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val focusSeasonIndex = seasons.indexOfFirst { it.seasonNumber == selectedSeason }
-                .coerceAtLeast(0)
             LazyRow(
+                state = seasonsController.listState,
                 modifier = Modifier
                     .weight(1f)
-                    .rememberRowContainer("detail-seasons")
                     .focusProperties {
-                        up = tabsFocus
-                        down = if (seasonEpisodes.isNotEmpty()) episodesFocus else FocusRequester.Cancel
+                        up = FocusRequester.Cancel
+                        down = FocusRequester.Cancel
+                    }
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionUp -> {
+                                runCatching { tabsFocus.requestFocus() }
+                                true
+                            }
+                            Key.DirectionDown -> {
+                                if (seasonEpisodes.isNotEmpty()) {
+                                    episodesController.focusRemembered(scope, seasonEpisodes.size)
+                                }
+                                true
+                            }
+                            else -> false
+                        }
                     },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -1634,23 +1700,28 @@ private fun EpisodesSection(
                     TvChip(
                         text = season.name.ifBlank { "Season ${season.seasonNumber}" },
                         selected = isSelected,
-                        focusRequester = if (index == focusSeasonIndex) seasonsFocus else null,
+                        focusRequester = seasonsController.requesterFor(index),
                         modifier = Modifier
-                            .keepFullyVisibleOnFocus()
-                            .then(rowEndModifier(index, seasons.size))
-                            .onFocusChanged { if (it.hasFocus) onFocusSeason() }
-                            .rememberRowItem("detail-seasons", index),
+                            .tvLazyRowItem(
+                                controller = seasonsController,
+                                index = index,
+                                totalCount = totalSeasonChips,
+                                onFocused = onFocusSeason
+                            ),
                         onClick = { onSelectSeason(season.seasonNumber) }
                     )
                 }
                 item(key = "all-episodes-chip") {
                     TvChip(
                         text = "All episodes ›",
+                        focusRequester = seasonsController.requesterFor(seasons.size),
                         modifier = Modifier
-                            .keepFullyVisibleOnFocus()
-                            .then(rowEndModifier(seasons.size, seasons.size))
-                            .onFocusChanged { if (it.hasFocus) onFocusSeason() }
-                            .rememberRowItem("detail-seasons", seasons.size),
+                            .tvLazyRowItem(
+                                controller = seasonsController,
+                                index = seasons.size,
+                                totalCount = totalSeasonChips,
+                                onFocused = onFocusSeason
+                            ),
                         onClick = onOpenAllEpisodes
                     )
                 }
@@ -1681,13 +1752,26 @@ private fun EpisodesSection(
             }
         } else {
             LazyRow(
+                state = episodesController.listState,
                 contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .rememberRowContainer("detail-episodes")
-                    .containDown()
-                    .focusProperties { up = seasonsFocus }
+                    .focusProperties {
+                        up = FocusRequester.Cancel
+                        down = FocusRequester.Cancel
+                    }
+                    .onPreviewKeyEvent { event ->
+                        if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        when (event.key) {
+                            Key.DirectionUp -> {
+                                seasonsController.focusRemembered(scope, totalSeasonChips)
+                                true
+                            }
+                            Key.DirectionDown -> true
+                            else -> false
+                        }
+                    }
             ) {
                 itemsIndexed(
                     seasonEpisodes,
@@ -1708,13 +1792,15 @@ private fun EpisodesSection(
                         progressFraction = if (watched) 0f else fraction,
                         watched = watched,
                         width = EpisodeCardWidth,
-                        focusRequester = if (index == 0) episodesFocus else null,
+                        focusRequester = episodesController.requesterFor(index),
                         modifier = Modifier
-                            .keepFullyVisibleOnFocus()
-                            .then(rowEndModifier(index, seasonEpisodes.lastIndex))
-                            .upTo(seasonsFocus)
-                            .onFocusChanged { if (it.isFocused) onFocusEpisode(ep) }
-                            .rememberRowItem("detail-episodes", index),
+                            .tvLazyRowItem(
+                                controller = episodesController,
+                                index = index,
+                                totalCount = seasonEpisodes.size,
+                                blockDown = true,
+                                onFocused = { onFocusEpisode(ep) }
+                            ),
                         onLongClick = { onEpisodeLongClick(ep) },
                         onClick = { onEpisodeClick(ep) }
                     )
@@ -1814,7 +1900,7 @@ private fun ResumePolicyCheck(saved: ProgressDto?): Boolean {
 private fun SuggestedSection(
     similar: List<MediaItemDto>,
     focusedItem: MediaItemDto?,
-    suggestedFocus: FocusRequester,
+    suggestedController: TvLazyRowController,
     tabsFocus: FocusRequester,
     artDensity: Float,
     resolveItem: (MediaItemDto) -> MediaItemDto,
@@ -1836,13 +1922,13 @@ private fun SuggestedSection(
         Spacer(Modifier.height(10.dp))
 
         LazyRow(
+            state = suggestedController.listState,
             contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .rememberRowContainer("detail-suggested")
                 .containDown()
-                .focusProperties { up = tabsFocus }
+                .upTo(tabsFocus)
         ) {
             itemsIndexed(
                 similar,
@@ -1857,13 +1943,15 @@ private fun SuggestedSection(
                         ArtworkSize.backdrop(SuggestedCardWidth, artDensity)
                     ),
                     width = SuggestedCardWidth,
-                    focusRequester = if (index == 0) suggestedFocus else null,
+                    focusRequester = suggestedController.requesterFor(index),
                     modifier = Modifier
-                        .keepFullyVisibleOnFocus()
-                        .then(rowEndModifier(index, similar.lastIndex))
-                        .upTo(tabsFocus)
-                        .rememberRowItem("detail-suggested", index)
-                        .onFocusChanged { if (it.isFocused) onFocusItem(item) },
+                        .tvLazyRowItem(
+                            controller = suggestedController,
+                            index = index,
+                            totalCount = similar.size,
+                            blockDown = true,
+                            onFocused = { onFocusItem(item) }
+                        ),
                     onClick = { onOpenItem(item) }
                 )
             }
@@ -1943,7 +2031,7 @@ private fun CastAndCrewSection(
     people: List<Pair<CreditPersonDto, String>>,
     castCount: Int,
     totalCredits: Int,
-    castFocus: FocusRequester,
+    castController: TvLazyRowController,
     tabsFocus: FocusRequester,
     artDensity: Float,
     imageUrlFor: (String?, String) -> String?,
@@ -1951,6 +2039,7 @@ private fun CastAndCrewSection(
     onPersonClick: (Int, String) -> Unit,
     onSeeAll: () -> Unit
 ) {
+    val totalItems = people.size + 1
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1977,14 +2066,14 @@ private fun CastAndCrewSection(
         Spacer(Modifier.height(10.dp))
 
         LazyRow(
+            state = castController.listState,
             contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .rememberRowContainer("cast")
                 .containDown()
-                .focusProperties { up = tabsFocus }
+                .upTo(tabsFocus)
         ) {
             itemsIndexed(
                 people,
@@ -2008,13 +2097,15 @@ private fun CastAndCrewSection(
                             ArtworkSize.portrait(PersonCardWidth, artDensity)
                         ),
                         width = PersonCardWidth,
-                        focusRequester = if (index == 0) castFocus else null,
+                        focusRequester = castController.requesterFor(index),
                         modifier = Modifier
-                            .keepFullyVisibleOnFocus()
-                            .then(rowEndModifier(index, people.size))
-                            .upTo(tabsFocus)
-                            .onFocusChanged { if (it.isFocused) onFocusPerson() }
-                            .rememberRowItem("cast", index),
+                            .tvLazyRowItem(
+                                controller = castController,
+                                index = index,
+                                totalCount = totalItems,
+                                blockDown = true,
+                                onFocused = onFocusPerson
+                            ),
                         onClick = { onPersonClick(person.personId, person.name) }
                     )
                 }
@@ -2023,13 +2114,15 @@ private fun CastAndCrewSection(
                 SeeAllCreditsCard(
                     total = totalCredits,
                     width = PersonCardWidth,
-                    focusRequester = if (people.isEmpty()) castFocus else null,
+                    focusRequester = castController.requesterFor(people.size),
                     modifier = Modifier
-                        .keepFullyVisibleOnFocus()
-                        .then(rowEndModifier(people.size, people.size))
-                        .upTo(tabsFocus)
-                        .onFocusChanged { if (it.isFocused) onFocusPerson() }
-                        .rememberRowItem("cast", people.size),
+                        .tvLazyRowItem(
+                            controller = castController,
+                            index = people.size,
+                            totalCount = totalItems,
+                            blockDown = true,
+                            onFocused = onFocusPerson
+                        ),
                     onClick = onSeeAll
                 )
             }
@@ -2045,7 +2138,7 @@ private fun CollectionSection(
     collectionName: String,
     parts: List<MediaItemDto>,
     currentTmdbId: Int,
-    collectionFocus: FocusRequester,
+    collectionController: TvLazyRowController,
     tabsFocus: FocusRequester,
     imageUrlFor: (String?, String) -> String?,
     onFocusItem: () -> Unit,
@@ -2080,13 +2173,13 @@ private fun CollectionSection(
         Spacer(Modifier.height(10.dp))
 
         LazyRow(
+            state = collectionController.listState,
             contentPadding = PaddingValues(horizontal = TvDimens.ScreenPaddingH),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .rememberRowContainer("detail-collection")
                 .containDown()
-                .focusProperties { up = tabsFocus }
+                .upTo(tabsFocus)
         ) {
             itemsIndexed(
                 parts,
@@ -2099,13 +2192,15 @@ private fun CollectionSection(
                         imageUrl = imageUrlFor(item.posterPath, "w500"),
                         width = CollectionCardWidth,
                         page = CoverPage.Title,
-                        focusRequester = if (index == 0) collectionFocus else null,
+                        focusRequester = collectionController.requesterFor(index),
                         modifier = Modifier
-                            .keepFullyVisibleOnFocus()
-                            .then(rowEndModifier(index, parts.lastIndex))
-                            .upTo(tabsFocus)
-                            .onFocusChanged { if (it.isFocused) onFocusItem() }
-                            .rememberRowItem("detail-collection", index),
+                            .tvLazyRowItem(
+                                controller = collectionController,
+                                index = index,
+                                totalCount = parts.size,
+                                blockDown = true,
+                                onFocused = onFocusItem
+                            ),
                         onClick = { onOpenItem(item) }
                     )
                     if (isCurrent) {
@@ -2140,7 +2235,7 @@ private fun DetailsSection(
     omdb: OmdbDto?,
     directors: List<CreditPersonDto>,
     studios: List<StudioDto>,
-    detailsFocus: FocusRequester,
+    studiosController: TvLazyRowController,
     tabsFocus: FocusRequester,
     imageUrlFor: (String?, String) -> String?,
     onFocusStudio: () -> Unit,
@@ -2194,12 +2289,12 @@ private fun DetailsSection(
                 )
                 Spacer(Modifier.height(8.dp))
                 LazyRow(
+                    state = studiosController.listState,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .rememberRowContainer("studios")
                         .containDown()
-                        .focusProperties { up = tabsFocus }
+                        .upTo(tabsFocus)
                 ) {
                     itemsIndexed(
                         studios,
@@ -2208,13 +2303,15 @@ private fun DetailsSection(
                         CompactStudioCard(
                             studio = studio,
                             imageUrl = imageUrlFor(studio.logoPath, "w300"),
-                            focusRequester = if (index == 0) detailsFocus else null,
+                            focusRequester = studiosController.requesterFor(index),
                             modifier = Modifier
-                                .keepFullyVisibleOnFocus()
-                                .then(rowEndModifier(index, studios.lastIndex))
-                                .upTo(tabsFocus)
-                                .onFocusChanged { if (it.isFocused) onFocusStudio() }
-                                .rememberRowItem("studios", index),
+                                .tvLazyRowItem(
+                                    controller = studiosController,
+                                    index = index,
+                                    totalCount = studios.size,
+                                    blockDown = true,
+                                    onFocused = onFocusStudio
+                                ),
                             onClick = { onOpenStudio(studio) }
                         )
                     }
@@ -2763,7 +2860,7 @@ private fun Modifier.containDown(): Modifier = onPreviewKeyEvent { event ->
 
 @OptIn(ExperimentalComposeUiApi::class)
 private fun Modifier.upTo(target: FocusRequester): Modifier = this
-    .focusProperties { up = target }
+    .focusProperties { up = FocusRequester.Cancel }
     .onPreviewKeyEvent { event ->
         if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp) {
             runCatching { target.requestFocus() }
@@ -2772,12 +2869,6 @@ private fun Modifier.upTo(target: FocusRequester): Modifier = this
             false
         }
     }
-
-@OptIn(ExperimentalComposeUiApi::class)
-private fun rowEndModifier(index: Int, lastIndex: Int): Modifier = Modifier.focusProperties {
-    if (index == 0) left = FocusRequester.Cancel
-    if (index == lastIndex) right = FocusRequester.Cancel
-}
 
 private data class WatchUndo(
     val season: Int,

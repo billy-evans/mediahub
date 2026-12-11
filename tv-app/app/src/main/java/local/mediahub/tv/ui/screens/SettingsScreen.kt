@@ -1,5 +1,8 @@
 package local.mediahub.tv.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -38,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -61,10 +65,16 @@ import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.ui.components.ScreenAtmosphere
+import local.mediahub.tv.ui.components.TvVerticalScrollController
+import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.cinemaPanel
 import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
 import local.mediahub.tv.ui.components.rememberRowItem
+import local.mediahub.tv.ui.components.rememberTvVerticalScrollController
+import local.mediahub.tv.ui.components.strictRowEdges
+import local.mediahub.tv.ui.components.tvVerticalScrollItem
+import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.BuildConfig
 import local.mediahub.tv.core.SubPrefsDto
 import local.mediahub.tv.ui.AppViewModel
@@ -115,6 +125,9 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
     val rowMemory = rememberRowFocusMemory()
     val fieldFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
+    val scrollState = rememberScrollState()
+    val scrollController = rememberTvVerticalScrollController(scrollState)
+    var focusInSubtitles by remember { mutableStateOf(true) }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
 
     LaunchedEffect(editingServer) {
@@ -149,10 +162,12 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
 
     androidx.compose.runtime.CompositionLocalProvider(LocalRowFocusMemory provides rowMemory) {
     ScreenAtmosphere {
+        Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .tvVerticalScrollViewport(scrollController)
+                .verticalScroll(scrollState)
                 .padding(horizontal = 64.dp, vertical = 34.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
@@ -160,7 +175,21 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                BackButton(onClick = onClose)
+                Box(
+                    modifier = Modifier
+                        .tvVerticalScrollItem(scrollController, isTopItem = true)
+                        .blockDpadEdges(left = true, right = true, up = true)
+                        .onPreviewKeyEvent { event ->
+                            if (event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown) {
+                                runCatching { firstChipFocus.requestFocus() }
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                ) {
+                    BackButton(onClick = onClose)
+                }
                 Text(
                     text = "Settings",
                     color = MediaHubColors.TextPrimary,
@@ -194,6 +223,9 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         ),
                         selected = prefs.fontSize,
                         firstChipFocus = firstChipFocus,
+                        scrollController = scrollController,
+                        isTopItem = true,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(fontSize = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -205,6 +237,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             "#a5e6a5" to "Green", "#ffb3d9" to "Rose"
                         ),
                         selected = prefs.color,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(color = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -213,6 +247,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "The plate drawn behind the words so they stay readable.",
                         options = listOf("0.0" to "Off", "0.45" to "Soft", "0.75" to "Solid", "0.9" to "Heavy"),
                         selected = prefs.bgOpacity,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(bgOpacity = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -221,6 +257,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "How dark that plate is.",
                         options = listOf("#000000" to "Black", "#1f232b" to "Graphite", "#0b1e3a" to "Navy", "#3a1010" to "Wine"),
                         selected = prefs.bgColor,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(bgColor = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -229,6 +267,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "How heavy the text looks.",
                         options = listOf("normal" to "Normal", "semibold" to "Medium", "bold" to "Bold"),
                         selected = prefs.weight,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(weight = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -237,6 +277,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "An outline around the letters, for bright scenes.",
                         options = listOf("none" to "None", "shadow" to "Shadow", "outline" to "Outline"),
                         selected = prefs.edge,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(edge = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -245,6 +287,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "Where the subtitles sit on the screen.",
                         options = listOf("low" to "Low", "normal" to "Normal", "high" to "High"),
                         selected = prefs.position,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(position = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -253,6 +297,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "The typeface subtitles are drawn in.",
                         options = listOf("sans" to "Sans", "serif" to "Serif", "mono" to "Mono"),
                         selected = prefs.font,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(font = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -261,6 +307,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "Whether subtitles turn on automatically when playback starts.",
                         options = listOf("off" to "Off", "auto" to "Auto", "on" to "On"),
                         selected = prefs.defaultOn,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(defaultOn = it)) }
                     )
                     Spacer(Modifier.height(10.dp))
@@ -271,6 +319,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             "1" to "1 line", "2" to "2 lines", "3" to "3 lines", "0" to "Any"
                         ),
                         selected = prefs.maxLines,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = true },
                         onSelect = { persistPrefs(prefs.copy(maxLines = it)) }
                     )
                 }
@@ -292,6 +342,10 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         TvButton(
                             text = "Manage profiles",
                             style = TvButtonStyle.Secondary,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController)
+                                .blockDpadEdges(left = true, right = true)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = {
                                 vm.openProfileGate()
                                 onClose()
@@ -318,6 +372,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "Play the branded MediaHub intro when the app opens.",
                         options = listOf("on" to "Play", "off" to "Skip"),
                         selected = if (introOn) "on" else "off",
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = false },
                         onSelect = {
                             introOn = it == "on"
                             vm.setIntroEnabled(introOn)
@@ -329,6 +385,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         description = "The look of the intro's title card.",
                         options = IntroCatalogue.all.map { it.id to it.name },
                         selected = introId,
+                        scrollController = scrollController,
+                        onRowFocus = { focusInSubtitles = false },
                         onSelect = {
                             introId = it
                             vm.chooseIntro(it)
@@ -345,6 +403,10 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         TvButton(
                             text = "Preview",
                             style = TvButtonStyle.Primary,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController)
+                                .strictRowEdges(0, 2)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = {
                                 // Close Settings first so the intro covers the whole app,
                                 // exactly as it does on a cold start.
@@ -355,6 +417,10 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         TvButton(
                             text = "Refresh intro tracks",
                             style = TvButtonStyle.Secondary,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController)
+                                .strictRowEdges(1, 2)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = {
                                 scope.launch {
                                     tracksStatus = "Refreshing…"
@@ -441,7 +507,10 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         ),
                         modifier = Modifier
                             .width(420.dp)
+                            .tvVerticalScrollItem(scrollController)
                             .focusRequester(fieldFocus)
+                            .onFocusChanged { if (it.hasFocus) focusInSubtitles = false }
+                            .blockDpadEdges(left = !editingServer, right = !editingServer)
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                                 when (event.key) {
@@ -450,7 +519,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                                             keyboard?.hide()
                                             editingServer = false
                                         }
-                                        saveFocus.requestFocus()
+                                        runCatching { saveFocus.requestFocus() }
                                         true
                                     }
                                     Key.DirectionCenter, Key.Enter -> {
@@ -482,6 +551,10 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             style = TvButtonStyle.Primary,
                             enabled = !busy,
                             focusRequester = saveFocus,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                                .strictRowEdges(0, 2, blockDown = true)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = {
                                 busy = true
                                 scope.launch {
@@ -496,7 +569,15 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                                 }
                             }
                         )
-                        TvButton(text = "Back", style = TvButtonStyle.Secondary, onClick = onClose)
+                        TvButton(
+                            text = "Back",
+                            style = TvButtonStyle.Secondary,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                                .strictRowEdges(1, 2, blockDown = true)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
+                            onClick = onClose
+                        )
                     }
 
                     Spacer(Modifier.height(18.dp))
@@ -507,6 +588,34 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     )
                 }
             }
+        }
+
+        // Sticky Live Subtitle Preview: stays visible at the top whenever the user
+        // scrolls past the inline preview while still adjusting Subtitle options.
+        AnimatedVisibility(
+            visible = focusInSubtitles && scrollState.value > 110,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MediaHubColors.Background)
+                    .padding(horizontal = 64.dp, vertical = 12.dp)
+            ) {
+                SubtitleLivePreview(prefs = prefs)
+                Spacer(Modifier.height(8.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(MediaHubColors.Border)
+                )
+            }
+        }
         }
     }
     }
@@ -626,9 +735,22 @@ private fun ChoiceRow(
     selected: String,
     description: String? = null,
     firstChipFocus: FocusRequester? = null,
+    scrollController: TvVerticalScrollController? = null,
+    isTopItem: Boolean = false,
+    onRowFocus: (() -> Unit)? = null,
     onSelect: (String) -> Unit
 ) {
-    Column {
+    Column(
+        modifier = Modifier
+            .then(
+                if (scrollController != null) {
+                    Modifier.tvVerticalScrollItem(scrollController, isTopItem = isTopItem)
+                } else {
+                    Modifier
+                }
+            )
+            .onFocusChanged { if (it.hasFocus) onRowFocus?.invoke() }
+    ) {
     Row(
         modifier = Modifier.rememberRowContainer(rowId),
         verticalAlignment = Alignment.CenterVertically,
@@ -645,7 +767,9 @@ private fun ChoiceRow(
                 text = text,
                 active = value == selected,
                 focusRequester = if (index == 0) firstChipFocus else null,
-                modifier = Modifier.rememberRowItem(rowId, index),
+                modifier = Modifier
+                    .strictRowEdges(index = index, count = options.size)
+                    .rememberRowItem(rowId, index),
                 onClick = { if (value != selected) onSelect(value) }
             )
         }
