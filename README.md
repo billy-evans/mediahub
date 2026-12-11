@@ -12,6 +12,11 @@ A self-hosted, multi-user media streaming, discovery, and library platform with 
 | [`tv-app/`](tv-app/) | Native Android TV / Google TV Client | Android TV / Google TV (Kotlin + Jetpack Compose + Media3/libVLC) |
 | [`mobile-app/`](mobile-app/) | Watchtower Server Monitor & Admin App | Android Phones / Tablets (Kotlin + Jetpack Compose) |
 
+### Highlights
+- **Multi-Device TV Control Panel (`/tv-control`):** Manage multiple Android TV / Google TV devices independently or via a Global Default profile, with live SSE telemetry, instant hot-reload layout switching, remote app restart (in-app self-restart + optional LAN ADB fallback), navigation/playback/profile remote controls, and activity logs.
+- **32 Switchable TV Structural Layouts:** Live-switch layouts across **Downloads (8)**, **Navigation Shell (5)**, **Home (5)**, **Title / Detail (5)**, **Browse & My List (5)**, and **Sources (4)** — all preserving the exact MediaHub palette, smooth TV-centred scrolling, exact edge alignment, and strict D-pad focus boundaries.
+- **Downloads & Sources Overhaul:** Unused-storage drive bars, cached `ffprobe` video/audio/subtitle technical specs, multi-episode pack inspection, expand-in-place controls, safe permanent-pin-aware deletion, and rich parsed release tags on Sources.
+
 ---
 
 ## One-Click App Downloads (APKs)
@@ -92,7 +97,7 @@ Missing optional keys never crash the server — those integrations simply stay 
 
 - **Custom Port:** Set `PORT=3080` (or any free port) in `.env`.
 - **Existing PostgreSQL:** Omit `--profile postgres`, set `PG_HOST`, `PG_PORT`, `PG_DB`, `PG_USER`, `PG_PASSWORD` in `.env`, and apply `server/scripts/schema.sql` once.
-- **Reverse Proxy (Caddy / Nginx / Traefik):** Proxy to `http://127.0.0.1:${PORT}` with standard HTTP/SSE pass-through (disable buffering on `/api/tv/remote/events` for live TV remote control).
+- **Reverse Proxy (Caddy / Nginx / Traefik):** Proxy to `http://127.0.0.1:${PORT}` with standard HTTP/SSE pass-through (disable buffering on `/api/tv/control/events` and `/api/tv/remote/events` for live TV control).
 - **Disable Unused APIs:** Set `ENABLE_TV_API=false` or `ENABLE_MOBILE_API=false` in `.env`.
 
 ---

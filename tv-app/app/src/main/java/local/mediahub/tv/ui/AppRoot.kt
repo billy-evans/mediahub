@@ -30,14 +30,15 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import kotlinx.coroutines.launch
 import local.mediahub.tv.core.MediaItemDto
 import local.mediahub.tv.core.WatchlistDto
+import local.mediahub.tv.ui.components.AdaptiveNavigationShell
 import local.mediahub.tv.ui.components.AppDpadThrottle
 import local.mediahub.tv.ui.components.FrameStats
 import local.mediahub.tv.ui.components.LocalFocusGate
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.MainTabs
 import local.mediahub.tv.ui.components.RowFocusCoordinator
 import local.mediahub.tv.ui.components.restoreWhenReady
 import local.mediahub.tv.ui.components.ToastHost
-import local.mediahub.tv.ui.components.TopBar
 import local.mediahub.tv.ui.components.TvActionMenu
 import local.mediahub.tv.ui.components.VoiceSearchHost
 import local.mediahub.tv.ui.screens.AuthScreen
@@ -152,6 +153,21 @@ private fun MainShell(vm: AppViewModel) {
     val coordinator = remember { RowFocusCoordinator() }
     var menuItem by remember { mutableStateOf<MediaItemDto?>(null) }
     var showSettings by remember { mutableStateOf(false) }
+
+    LaunchedEffect(vm.openSettingsTick) {
+        if (vm.openSettingsTick > 0) {
+            showSettings = true
+        }
+    }
+
+    val activeScreenKey = when {
+        showSettings -> "settings"
+        vm.showProfileGate -> "profiles"
+        else -> vm.stack.lastOrNull()?.key ?: vm.tab
+    }
+    LaunchedEffect(vm.tab, activeScreenKey) {
+        vm.reportCurrentScreen(vm.tab, activeScreenKey)
+    }
 
     // One focus target per nav pill plus the profile chip, owned here so the
     // top bar can hand focus between its two ends.
@@ -370,84 +386,84 @@ private fun MainShell(vm: AppViewModel) {
         // window sitting inside the TV rather than as the TV's interface, and
         // each screen already keeps its own content clear of the edges.
         Box(modifier = Modifier.fillMaxSize()) {
-            // Tabs cross-fade instead of cutting: the top bar stays put, so a
-            // short dissolve keeps the change of context legible without any
-            // sliding chrome. The outgoing screen is disposed after the fade.
-            androidx.compose.runtime.CompositionLocalProvider(
-                local.mediahub.tv.ui.components.LocalFocusRecorder provides tabFocusRecorder,
-                LocalFocusGate provides tabFocusGate
-            ) {
-            Crossfade(
-                targetState = vm.tab,
-                animationSpec = tween(Motion.StandardMs, easing = Motion.EaseStandard),
-                label = "tabContent"
-            ) { tab ->
-                when (tab) {
-                    "home" -> HomeScreen(
-                        vm = vm,
-                        coordinator = coordinator,
-                        onOpenItem = openItemLambda,
-                        onItemMenu = { menuItem = it },
-                        focusTick = focusContentTick,
-                        onNavigateUp = ::focusActiveTab
-                    )
-                    "search" -> SearchScreen(
-                        vm = vm,
-                        onOpenPerson = { id, name -> vm.push(Route.Person(personId = id, name = name)) },
-                        onOpenStudio = { id, name, kind ->
-                            vm.push(Route.Studio(studioId = id, name = name, kind = kind))
-                        },
-                        onOpenItem = openItemLambda,
-                        onItemMenu = { menuItem = it },
-                        focusTick = focusContentTick,
-                        onNavigateUp = ::focusActiveTab
-                    )
-                    "browse" -> BrowseScreen(
-                        vm = vm,
-                        onOpenItem = openItemLambda,
-                        onItemMenu = { menuItem = it },
-                        focusTick = focusContentTick,
-                        onNavigateUp = ::focusActiveTab
-                    )
-                    "list" -> MyListScreen(
-                        vm = vm,
-                        onOpenItem = openItemLambda,
-                        onItemMenu = { menuItem = it },
-                        focusTick = focusContentTick,
-                        onNavigateUp = ::focusActiveTab
-                    )
-                    "downloads" -> DownloadsScreen(
-                        vm = vm,
-                        // A downloaded title opens its title page like any
-                        // other: Play there uses the file that is already on
-                        // the drive, but the page is still the front door.
-                        onPlay = { item -> openItemLambda(item, "downloads") },
-                        onItemMenu = { menuItem = it },
-                        focusTick = focusContentTick,
-                        onNavigateUp = ::focusActiveTab
-                    )
-                    "party" -> PartyScreen(
-                        vm = vm,
-                        focusTick = focusContentTick,
-                        onNavigateUp = ::focusActiveTab
-                    )
-                    else -> EmptyState("Unknown tab", "This tab is not implemented.")
+            AdaptiveNavigationShell(
+                layoutId = LocalTvDesignConfig.current.navShellLayout,
+                activeTab = vm.tab,
+                profile = vm.activeProfile,
+                tabFocuses = tabFocuses,
+                profileFocus = profileFocus,
+                showNav = vm.stack.isEmpty(),
+                onTabSelected = { vm.selectTab(it) },
+                onProfileClick = { vm.openProfileGate() },
+                onNavigateToContent = { focusContentTick++ },
+                onExit = { exitConfirm = true },
+                modifier = Modifier.fillMaxSize()
+            ) { contentModifier ->
+                // Tabs cross-fade instead of cutting: the nav shell stays put, so a
+                // short dissolve keeps the change of context legible without any
+                // sliding chrome. The outgoing screen is disposed after the fade.
+                Box(modifier = contentModifier) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        local.mediahub.tv.ui.components.LocalFocusRecorder provides tabFocusRecorder,
+                        LocalFocusGate provides tabFocusGate
+                    ) {
+                        Crossfade(
+                            targetState = vm.tab,
+                            animationSpec = tween(Motion.StandardMs, easing = Motion.EaseStandard),
+                            label = "tabContent"
+                        ) { tab ->
+                            when (tab) {
+                                "home" -> HomeScreen(
+                                    vm = vm,
+                                    coordinator = coordinator,
+                                    onOpenItem = openItemLambda,
+                                    onItemMenu = { menuItem = it },
+                                    focusTick = focusContentTick,
+                                    onNavigateUp = ::focusActiveTab
+                                )
+                                "search" -> SearchScreen(
+                                    vm = vm,
+                                    onOpenPerson = { id, name -> vm.push(Route.Person(personId = id, name = name)) },
+                                    onOpenStudio = { id, name, kind ->
+                                        vm.push(Route.Studio(studioId = id, name = name, kind = kind))
+                                    },
+                                    onOpenItem = openItemLambda,
+                                    onItemMenu = { menuItem = it },
+                                    focusTick = focusContentTick,
+                                    onNavigateUp = ::focusActiveTab
+                                )
+                                "browse" -> BrowseScreen(
+                                    vm = vm,
+                                    onOpenItem = openItemLambda,
+                                    onItemMenu = { menuItem = it },
+                                    focusTick = focusContentTick,
+                                    onNavigateUp = ::focusActiveTab
+                                )
+                                "list" -> MyListScreen(
+                                    vm = vm,
+                                    onOpenItem = openItemLambda,
+                                    onItemMenu = { menuItem = it },
+                                    focusTick = focusContentTick,
+                                    onNavigateUp = ::focusActiveTab
+                                )
+                                "downloads" -> DownloadsScreen(
+                                    vm = vm,
+                                    onPlay = { item -> vm.openDirectPlayer(item) },
+                                    onOpenDetail = { item -> openItemLambda(item, "downloads") },
+                                    onItemMenu = { menuItem = it },
+                                    focusTick = focusContentTick,
+                                    onNavigateUp = ::focusActiveTab
+                                )
+                                "party" -> PartyScreen(
+                                    vm = vm,
+                                    focusTick = focusContentTick,
+                                    onNavigateUp = ::focusActiveTab
+                                )
+                                else -> EmptyState("Unknown tab", "This tab is not implemented.")
+                            }
+                        }
+                    }
                 }
-            }
-            }
-
-            // The top bar floats over tab content and is only drawn for tabs.
-            if (vm.stack.isEmpty()) {
-                TopBar(
-                    activeTab = vm.tab,
-                    profile = vm.activeProfile,
-                    tabFocuses = tabFocuses,
-                    profileFocus = profileFocus,
-                    onTabSelected = { vm.selectTab(it) },
-                    onProfileClick = { vm.openProfileGate() },
-                    onNavigateDown = { focusContentTick++ },
-                    onExit = { exitConfirm = true }
-                )
             }
 
             if (vm.stack.isNotEmpty()) {

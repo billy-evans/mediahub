@@ -67,6 +67,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import local.mediahub.tv.ui.components.CinemaPanel
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.TvLazyRowController
 import local.mediahub.tv.ui.components.blockDpadEdges
 import local.mediahub.tv.ui.components.cinemaPanel
@@ -686,6 +687,69 @@ fun DetailScreen(
                 ?: sectionKeys.firstOrNull()
                 ?: "Details"
 
+            val detailLayout = LocalTvDesignConfig.current.detailLayout
+            val isClassicDetail = detailLayout == "classic-cinematic" || detailLayout.isBlank()
+
+            val toggleWatchlistAction: () -> Unit = {
+                busyWatchlist = true
+                scope.launch {
+                    try {
+                        if (inWatchlist) {
+                            vm.hub.removeWatchlist(route.tmdbId, route.mediaType)
+                            inWatchlist = false
+                            vm.toasts.show("Removed from My List")
+                        } else {
+                            vm.hub.addWatchlist(
+                                WatchlistDto(
+                                    tmdbId = route.tmdbId,
+                                    mediaType = route.mediaType,
+                                    title = title,
+                                    posterPath = details?.posterPath ?: route.posterPath,
+                                    releaseDate = details?.releaseDate
+                                        ?: details?.firstAirDate.orEmpty()
+                                ),
+                                releaseYear = details?.year.orEmpty()
+                            )
+                            inWatchlist = true
+                            vm.toasts.show("Added to My List")
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        vm.toasts.error(e.message ?: "Could not update My List")
+                    } finally {
+                        busyWatchlist = false
+                    }
+                }
+            }
+
+            val trailerAction: () -> Unit = {
+                trailerPreparing = true
+                scope.launch {
+                    val ready = vm.prepareTrailer(route.mediaType, route.tmdbId)
+                    trailerPreparing = false
+                    if (ready) {
+                        onPlay(
+                            Route.Player(
+                                mediaType = route.mediaType,
+                                tmdbId = route.tmdbId,
+                                title = title,
+                                season = 0,
+                                episode = 0,
+                                infoHash = "trailer",
+                                posterPath = details?.posterPath ?: route.posterPath,
+                                backdropPath = details?.backdropPath ?: route.backdropPath,
+                                trailerUrl = vm.api.absolute(
+                                    "/api/trailer/${route.mediaType}/${route.tmdbId}"
+                                )
+                            )
+                        )
+                    } else {
+                        vm.toasts.error("Could not fetch the trailer")
+                    }
+                }
+            }
+
             when {
                 loading -> Box(modifier = Modifier.fillMaxSize()) {
                     LoadingState("Loading ${route.title}…")
@@ -708,6 +772,118 @@ fun DetailScreen(
                         BackButton(onClick = onClose, focusRequester = backFocus)
                     }
                 }
+
+                !isClassicDetail -> AdaptiveDetailLayout(
+                    layoutId = detailLayout,
+                    model = DetailLayoutModel(
+                        vm = vm,
+                        route = route,
+                        title = title,
+                        details = details,
+                        omdb = omdb,
+                        isSeries = isSeries,
+                        seasons = seasons,
+                        seasonEpisodes = seasonEpisodes,
+                        selectedSeason = selectedSeason,
+                        loadingEpisodes = loadingEpisodes,
+                        episodeProgress = episodeProgress,
+                        focusedEpisode = focusedEpisode,
+                        focusedSimilar = focusedSimilar,
+                        playTarget = playTarget,
+                        resolving = resolving,
+                        inWatchlist = inWatchlist,
+                        busyWatchlist = busyWatchlist,
+                        trailerKey = enriched?.youtubeTrailerKey.orEmpty(),
+                        trailerPreparing = trailerPreparing,
+                        localOnServer = localOnServer,
+                        localBadges = localBadges,
+                        titleLogoUrl = titleLogoUrl,
+                        directors = directors,
+                        people = people,
+                        castCount = castCount,
+                        totalCredits = fullCredits?.counts?.total ?: 0,
+                        studios = studios,
+                        similar = similar,
+                        collectionName = collection?.name.orEmpty(),
+                        collectionParts = collectionParts,
+                        playFocus = playFocus,
+                        backFocus = backFocus,
+                        tabsFocus = tabsFocus,
+                        seasonsController = seasonsController,
+                        episodesController = episodesController,
+                        suggestedController = suggestedController,
+                        castController = castController,
+                        collectionController = collectionController,
+                        studiosController = studiosController
+                    ),
+                    callbacks = DetailLayoutCallbacks(
+                        onClose = onClose,
+                        onClearLogo = { titleLogoUrl = null },
+                        onPlay = { startPlayback(fromStart = false) },
+                        onStartOver = { startPlayback(fromStart = true) },
+                        onToggleWatchlist = toggleWatchlistAction,
+                        onSources = { onOpenSources(playTarget.season, playTarget.episode) },
+                        onTrailer = trailerAction,
+                        onSelectSeason = { seasonNum ->
+                            if (seasonNum != selectedSeason) {
+                                manualSeasonPick = true
+                                selectedSeason = seasonNum
+                                seasonChangeTick++
+                            }
+                        },
+                        onOpenAllEpisodes = {
+                            vm.push(
+                                Route.SeasonEpisodes(
+                                    tmdbId = route.tmdbId,
+                                    title = title,
+                                    season = selectedSeason,
+                                    posterPath = details?.posterPath ?: route.posterPath
+                                )
+                            )
+                        },
+                        onFocusEpisode = { ep -> focusedEpisode = ep },
+                        onEpisodeClick = { ep ->
+                            vm.quickPlay(route.mediaType, route.tmdbId, selectedSeason, ep.episodeNumber)
+                        },
+                        onEpisodeLongClick = { ep -> episodeMenuEp = ep },
+                        onFocusSimilar = { item ->
+                            focusedSimilar = item
+                            vm.prefetchHoverDetails(item)
+                        },
+                        onOpenItem = { item ->
+                            vm.push(
+                                Route.Detail(
+                                    mediaType = item.mediaType,
+                                    tmdbId = item.id,
+                                    title = item.resolvedTitle,
+                                    posterPath = item.posterPath,
+                                    backdropPath = item.backdropPath,
+                                    logoPath = item.logoPath
+                                )
+                            )
+                        },
+                        onPersonClick = onPersonClick,
+                        onSeeAllCredits = {
+                            vm.push(
+                                Route.FullCredits(
+                                    mediaType = route.mediaType,
+                                    tmdbId = route.tmdbId,
+                                    title = title,
+                                    posterPath = details?.posterPath ?: route.posterPath
+                                )
+                            )
+                        },
+                        onOpenStudio = { studio ->
+                            vm.push(
+                                Route.Studio(
+                                    studioId = studio.id,
+                                    name = studio.name,
+                                    kind = studio.kind
+                                )
+                            )
+                        }
+                    )
+                )
 
                 else -> Box(
                     modifier = Modifier
@@ -1302,7 +1478,7 @@ fun DetailScreen(
 /* ----------------------------------------------------------- hero components */
 
 @Composable
-private fun OnServerPill(badges: List<String>) {
+internal fun OnServerPill(badges: List<String>) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1339,7 +1515,7 @@ private fun OnServerPill(badges: List<String>) {
 }
 
 @Composable
-private fun DisneyMetaBar(
+internal fun DisneyMetaBar(
     details: MediaDetailsDto?,
     omdb: OmdbDto?,
     route: Route.Detail
@@ -1408,7 +1584,7 @@ private fun DisneyMetaBar(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun DetailActionRow(
+internal fun DetailActionRow(
     mediaType: String,
     playTarget: local.mediahub.tv.ui.DetailPlayTarget,
     resolving: Boolean,
@@ -1425,7 +1601,8 @@ private fun DetailActionRow(
     onStartOver: () -> Unit,
     onToggleWatchlist: () -> Unit,
     onSources: () -> Unit,
-    onTrailer: () -> Unit
+    onTrailer: () -> Unit,
+    onDownFromActions: (() -> Unit)? = null
 ) {
     val label = formatDetailPlayLabel(playTarget, mediaType, resolving)
     val totalActions = 3 + (if (playTarget.canResume) 1 else 0) + (if (trailerKey.isNotBlank()) 1 else 0)
@@ -1440,7 +1617,11 @@ private fun DetailActionRow(
                     true
                 }
                 Key.DirectionDown -> {
-                    runCatching { tabsFocus.requestFocus() }
+                    if (onDownFromActions != null) {
+                        onDownFromActions()
+                    } else {
+                        runCatching { tabsFocus.requestFocus() }
+                    }
                     true
                 }
                 else -> false
@@ -1533,7 +1714,7 @@ private fun DetailActionRow(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun DetailTabs(
+internal fun DetailTabs(
     selected: String,
     tabs: List<String>,
     activeTabFocus: FocusRequester,
@@ -1635,7 +1816,7 @@ private fun DetailTabs(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun EpisodesSection(
+internal fun EpisodesSection(
     seasons: List<local.mediahub.tv.core.SeasonDto>,
     selectedSeason: Int,
     seasonEpisodes: List<EpisodeDto>,
@@ -1897,7 +2078,7 @@ private fun ResumePolicyCheck(saved: ProgressDto?): Boolean {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun SuggestedSection(
+internal fun SuggestedSection(
     similar: List<MediaItemDto>,
     focusedItem: MediaItemDto?,
     suggestedController: TvLazyRowController,
@@ -2027,7 +2208,7 @@ private fun SuggestedSection(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun CastAndCrewSection(
+internal fun CastAndCrewSection(
     people: List<Pair<CreditPersonDto, String>>,
     castCount: Int,
     totalCredits: Int,
@@ -2134,7 +2315,7 @@ private fun CastAndCrewSection(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun CollectionSection(
+internal fun CollectionSection(
     collectionName: String,
     parts: List<MediaItemDto>,
     currentTmdbId: Int,
@@ -2229,7 +2410,7 @@ private fun CollectionSection(
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-private fun DetailsSection(
+internal fun DetailsSection(
     title: String,
     details: MediaDetailsDto?,
     omdb: OmdbDto?,
@@ -2450,7 +2631,7 @@ private fun GuestCard(name: String, character: String, photoUrl: String?) {
 }
 
 @Composable
-private fun EpisodeRailCard(
+internal fun EpisodeRailCard(
     episode: EpisodeDto,
     imageUrl: String?,
     progressFraction: Float,
@@ -2559,7 +2740,7 @@ private fun EpisodeRailCard(
 }
 
 @Composable
-private fun CompactStudioCard(
+internal fun CompactStudioCard(
     studio: StudioDto,
     imageUrl: String?,
     modifier: Modifier = Modifier,
@@ -2626,7 +2807,7 @@ private fun CompactStudioCard(
 }
 
 @Composable
-private fun SeeAllCreditsCard(
+internal fun SeeAllCreditsCard(
     total: Int,
     modifier: Modifier = Modifier,
     width: Dp = PersonCardWidth,
@@ -2688,7 +2869,7 @@ private fun SeeAllCreditsCard(
 }
 
 @Composable
-private fun PersonCard(
+internal fun PersonCard(
     name: String,
     role: String,
     imageUrl: String?,
@@ -2764,7 +2945,7 @@ private fun PersonCard(
 }
 
 @Composable
-private fun SuggestedCard(
+internal fun SuggestedCard(
     item: MediaItemDto,
     imageUrl: String?,
     modifier: Modifier = Modifier,
@@ -2848,10 +3029,10 @@ private fun SuggestedCard(
 /* ----------------------------------------------------------- helpers */
 
 private val TabsBarHeight = 44.dp
-private val EpisodeCardWidth = 232.dp
-private val SuggestedCardWidth = 244.dp
-private val PersonCardWidth = 120.dp
-private val CollectionCardWidth = 132.dp
+internal val EpisodeCardWidth = 232.dp
+internal val SuggestedCardWidth = 244.dp
+internal val PersonCardWidth = 120.dp
+internal val CollectionCardWidth = 132.dp
 private const val MAIN_CAST_COUNT = 20
 
 private fun Modifier.containDown(): Modifier = onPreviewKeyEvent { event ->

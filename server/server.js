@@ -20,6 +20,8 @@ const entities = require('./lib/entities');
 const { envValue: discordEnvValue } = require('./lib/discord-notifier');
 const { pickBestMatch, parseLetterboxdHtml } = require('./lib/letterboxd-match');
 const { parseTvInfo, parseEpisodeFile, fileMatchesEpisode } = require('./lib/tv-parse');
+const { createTvControlPlane } = require('./lib/tv-control');
+const { createDownloadProbe, getRemuxCandidatePath, matchDriveForPath } = require('./lib/download-probe');
 
 const app = express();
 
@@ -651,6 +653,9 @@ async function initDatabaseSchema() {
     if (isDiscoveryCacheEnabled()) {
       await discoveryCron.ensureSchema(client);
     }
+
+    // --- MULTI-DEVICE TV CONTROL PLANE TABLES ---
+    await tvControl.ensureSchema(client);
 
     await client.query('COMMIT');
     console.log('[DB MIGRATION] Schema verified and upgraded to v5 (Warehouse + Auto-Remux + Multi-Drive).');
@@ -1944,6 +1949,8 @@ function probeFileFast(filePath, timeoutMs = 2000) {
   });
 }
 
+const downloadProbe = createDownloadProbe({ probeFileFast });
+
 // A .mh-ready.mp4 file on disk is not proof that the remux finished: if the
 // process is killed mid-encode the file is left truncated but still megabytes
 // large. Compare durations so a half-written output is never advertised as
@@ -2463,6 +2470,18 @@ app.use((req, res, next) => {
     res.type('html').send(injected);
   });
 });
+
+const tvControl = createTvControlPlane({
+  pool,
+  requireAuth,
+  requireAdmin,
+  tvResolveAuth: (req) => tvResolveAuth(req),
+  isPrivateLanRequest: (req) => isPrivateLanRequest(req),
+  logAuditEvent,
+  execFileFn: execFileP,
+  publicDir: path.join(__dirname, 'public')
+});
+app.use(tvControl.router);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -5866,6 +5885,7 @@ app.post('/api/torrents/permanent', requireAuth, async (req, res) => {
       await pool.query('DELETE FROM permanent_torrents WHERE info_hash = $1', [cleanHash]);
       await logAuditEvent(req, 'TORRENT_UNPERMANENT', `Removed Permanent protection from ${cleanHash.slice(0, 8)}`);
     }
+    downloadsCache = { at: 0, items: [] };
     res.json({ success: true, isPermanent: Boolean(isPermanent) });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -6988,10 +7008,46 @@ let lastQbitStatusWarn = 0;
 // episodes), newest first.
 let downloadsCache = { at: 0, items: [] };
 
+function toIsoTimestamp(unixOrIso) {
+  if (!unixOrIso) return null;
+  if (typeof unixOrIso === 'string') return unixOrIso;
+  const n = Number(unixOrIso);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return new Date(n > 1e12 ? n : n * 1000).toISOString();
+}
+
+async function hydrateDownloadsForUser(items, user) {
+  let permSet = new Set();
+  try {
+    const { rows: permRows } = await pool.query('SELECT info_hash FROM permanent_torrents');
+    permSet = new Set(permRows.map((r) => String(r.info_hash).toLowerCase()));
+  } catch (_) {}
+
+  const canDeletePerm = Boolean(user?.isAdmin || user?.canDeletePermanent);
+  const enriched = items.map((item) => {
+    const meta = item.download_meta;
+    if (!meta) return item;
+    const hash = String(meta.infoHash || item.last_info_hash || '').toLowerCase();
+    const isPermanent = permSet.has(hash);
+    const activeJob = activeRemuxJobs.get(hash);
+    return {
+      ...item,
+      download_meta: {
+        ...meta,
+        isPermanent,
+        remuxStatus: activeJob ? activeJob.status : (meta.remuxStatus || null),
+        canDeletePermanent: canDeletePerm,
+        canDelete: Boolean(canDeletePerm || !isPermanent)
+      }
+    };
+  });
+  return attachCatalogMetadata(enriched, user);
+}
+
 app.get('/api/downloads', requireAuth, async (req, res) => {
   try {
     if (Date.now() - downloadsCache.at < 30_000) {
-      return res.json({ items: await attachCatalogMetadata(downloadsCache.items, req.user) });
+      return res.json({ items: await hydrateDownloadsForUser(downloadsCache.items, req.user) });
     }
     const headers = await getQbitAuthHeaders();
     const info = await axios.get(`${CONFIG.qbitUrl}/api/v2/torrents/info`, {
@@ -7002,12 +7058,22 @@ app.get('/api/downloads', requireAuth, async (req, res) => {
       (t) => Number(t.progress) >= 0.999 && t.state !== 'missingFiles'
     );
 
+    const [driveSettings, remuxRowsRes] = await Promise.all([
+      getStorageDriveSettings(),
+      pool.query('SELECT info_hash, status FROM remux_jobs').catch(() => ({ rows: [] }))
+    ]);
+    const remuxDbMap = new Map(
+      (remuxRowsRes.rows || []).map((r) => [String(r.info_hash).toLowerCase(), r.status])
+    );
+
     const seen = new Set();
     const items = [];
     for (const t of torrents) {
+      const cleanHash = String(t.hash || t.infohash_v1 || '').toLowerCase();
+      if (!cleanHash) continue;
       let target = null;
       try {
-        target = await resolveLocalQbitTargets(t.hash, null, null, true);
+        target = await resolveLocalQbitTargets(cleanHash, null, null, false, false, { torrentInfo: t });
       } catch (_) {}
       if (!target || !target.fullVideoPath) continue;
       if (!fs.existsSync(target.fullVideoPath)) continue;
@@ -7017,7 +7083,7 @@ app.get('/api/downloads', requireAuth, async (req, res) => {
         rows = (await pool.query(
           `SELECT DISTINCT tmdb_id, media_type FROM torrent_streams
             WHERE info_hash = $1 AND tmdb_id IS NOT NULL`,
-          [String(t.hash).toLowerCase()]
+          [cleanHash]
         )).rows;
       } catch (_) {
         rows = [];
@@ -7033,6 +7099,32 @@ app.get('/api/downloads', requireAuth, async (req, res) => {
         );
         const m = c.rows[0];
         if (!m) continue;
+
+        const videoFiles = Array.isArray(target.videoFiles) ? target.videoFiles : [];
+        const isTvPack = r.media_type === 'tv' && videoFiles.length > 1;
+        const episodes = isTvPack
+          ? downloadProbe.buildEpisodeList(target.hostSavePath, videoFiles, t.name || '')
+          : [];
+
+        const primaryPath = (isTvPack && episodes[0]?.fullPath && fs.existsSync(episodes[0].fullPath))
+          ? episodes[0].fullPath
+          : target.fullVideoPath;
+        let fileSizeBytes = 0;
+        try {
+          if (fs.existsSync(primaryPath)) fileSizeBytes = fs.statSync(primaryPath).size;
+        } catch (_) {}
+
+        const specs = await downloadProbe.probeDownloadSpecs(primaryPath, {
+          subFiles: target.subFiles || []
+        });
+        if (isTvPack && episodes[0]) {
+          episodes[0].specs = specs;
+        }
+
+        const driveMatch = matchDriveForPath(target.hostSavePath, driveSettings);
+        const activeJob = activeRemuxJobs.get(cleanHash);
+        const remuxStatus = activeJob ? activeJob.status : (remuxDbMap.get(cleanHash) || null);
+
         // snake_case so the app can read it straight into MediaItemDto.
         items.push({
           tmdb_id: r.tmdb_id,
@@ -7044,16 +7136,218 @@ app.get('/api/downloads', requireAuth, async (req, res) => {
           vote_average: Number(m.vote_average) || 0,
           vote_count: 0,
           logo_path: m.logo_path || null,
-          last_info_hash: String(t.hash).toLowerCase(),
-          is_local: true
+          last_info_hash: cleanHash,
+          is_local: true,
+          download_meta: {
+            infoHash: cleanHash,
+            torrentName: t.name || m.title || '',
+            savePath: target.hostSavePath || t.save_path || '',
+            driveId: driveMatch.driveId,
+            driveLabel: driveMatch.driveLabel,
+            totalSizeBytes: Number(t.total_size || t.size || fileSizeBytes) || 0,
+            fileSizeBytes,
+            fileName: path.basename(primaryPath),
+            fullPath: primaryPath,
+            addedAt: toIsoTimestamp(t.added_on),
+            completedAt: toIsoTimestamp(t.completion_on),
+            ratio: Number(t.ratio) || 0,
+            qbitState: t.state || '',
+            isPermanent: false,
+            isRemuxedMp4: isTvPack ? Boolean(episodes[0]?.isRemuxedMp4) : Boolean(target.isRemuxedMp4),
+            remuxStatus,
+            episodeCount: isTvPack ? episodes.length : 1,
+            canDelete: true,
+            canDeletePermanent: false,
+            specs,
+            episodes
+          }
         });
       }
     }
     items.sort((a, b) => String(a.title).localeCompare(String(b.title)));
     downloadsCache = { at: Date.now(), items };
-    res.json({ items: await attachCatalogMetadata(items, req.user) });
+    res.json({ items: await hydrateDownloadsForUser(items, req.user) });
   } catch (err) {
     console.error('[DOWNLOADS]', err.message);
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.get('/api/downloads/:infoHash/specs', requireAuth, async (req, res) => {
+  const cleanHash = String(req.params.infoHash || '').trim().toLowerCase();
+  if (!cleanHash) return res.status(400).json({ error: 'Missing infoHash' });
+  if (!isQbitConfigured()) {
+    return res.status(503).json({ error: 'qBittorrent is not configured.' });
+  }
+  try {
+    const hasSeason = req.query.season !== undefined && req.query.season !== '';
+    const hasEpisode = req.query.episode !== undefined && req.query.episode !== '';
+    const season = hasSeason ? parseInt(req.query.season, 10) : null;
+    const episode = hasEpisode ? parseInt(req.query.episode, 10) : null;
+
+    const target = await resolveLocalQbitTargets(
+      cleanHash,
+      season,
+      episode,
+      false,
+      Boolean(hasSeason && hasEpisode),
+      { withReason: true }
+    );
+
+    if (!target || target.reason === 'episode-absent' || !target.fullVideoPath) {
+      return res.status(404).json({ error: 'Download or requested episode not found.' });
+    }
+    if (!fs.existsSync(target.fullVideoPath)) {
+      return res.status(404).json({ error: 'Media file not found on disk.' });
+    }
+
+    const fileSizeBytes = fs.statSync(target.fullVideoPath).size;
+    const specs = await downloadProbe.probeDownloadSpecs(target.fullVideoPath, {
+      subFiles: target.subFiles || []
+    });
+
+    res.json({
+      infoHash: cleanHash,
+      fileName: path.basename(target.fullVideoPath),
+      fullPath: target.fullVideoPath,
+      fileSizeBytes,
+      specs
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/downloads/:infoHash', requireAuth, async (req, res) => {
+  const cleanHash = String(req.params.infoHash || '').trim().toLowerCase();
+  if (!cleanHash) return res.status(400).json({ error: 'Missing infoHash' });
+
+  try {
+    const permCheck = await pool.query(
+      'SELECT info_hash, title FROM permanent_torrents WHERE LOWER(info_hash) = $1',
+      [cleanHash]
+    );
+    if (permCheck.rows.length) {
+      if (!(req.user.isAdmin || req.user.canDeletePermanent)) {
+        return res.status(403).json({
+          error: 'This download is pinned as Permanent and can only be deleted by an Admin.'
+        });
+      }
+      if (!(req.query.unpin === 'true' || req.body?.unpinPermanent === true)) {
+        return res.status(409).json({
+          error: 'This download is pinned as Permanent. Confirm Unpin & Delete to remove it.',
+          requiresUnpin: true
+        });
+      }
+    }
+
+    if (!isQbitConfigured()) {
+      return res.status(503).json({ error: 'qBittorrent is not configured.' });
+    }
+
+    const headers = await getQbitAuthHeaders();
+    const infoRes = await axios.get(
+      `${CONFIG.qbitUrl}/api/v2/torrents/info?hashes=${encodeURIComponent(cleanHash)}`,
+      { headers, timeout: 4000 }
+    );
+    const torrentInfo = Array.isArray(infoRes.data) && infoRes.data.length ? infoRes.data[0] : null;
+    if (!torrentInfo) {
+      return res.status(404).json({ error: 'Download not found in qBittorrent.' });
+    }
+
+    const hostSavePath = await mapQbitPathToHostPath(torrentInfo.save_path || '');
+    const filesRes = await axios.get(
+      `${CONFIG.qbitUrl}/api/v2/torrents/files?hash=${encodeURIComponent(cleanHash)}`,
+      { headers, timeout: 4000 }
+    ).catch(() => ({ data: [] }));
+    const files = Array.isArray(filesRes.data) ? filesRes.data : [];
+
+    let diskBytes = 0;
+    const remuxFilesToDelete = new Set();
+    for (const f of files) {
+      if (!f?.name) continue;
+      const rawPath = path.join(hostSavePath, f.name);
+      try {
+        if (fs.existsSync(rawPath)) {
+          diskBytes += fs.statSync(rawPath).size;
+        }
+      } catch (_) {}
+      const remuxPath = getRemuxCandidatePath(rawPath);
+      if (remuxPath && fs.existsSync(remuxPath)) {
+        remuxFilesToDelete.add(remuxPath);
+        try {
+          diskBytes += fs.statSync(remuxPath).size;
+        } catch (_) {}
+      }
+    }
+
+    const activeJob = activeRemuxJobs.get(cleanHash);
+    if (
+      activeJob?.outputPath &&
+      activeJob.outputPath !== activeJob.inputPath &&
+      activeJob.outputPath.endsWith('.mh-ready.mp4') &&
+      fs.existsSync(activeJob.outputPath) &&
+      !remuxFilesToDelete.has(activeJob.outputPath)
+    ) {
+      remuxFilesToDelete.add(activeJob.outputPath);
+      try { diskBytes += fs.statSync(activeJob.outputPath).size; } catch (_) {}
+    }
+
+    const dbRemux = await pool.query(
+      'SELECT input_path, output_path FROM remux_jobs WHERE LOWER(info_hash) = $1',
+      [cleanHash]
+    ).catch(() => ({ rows: [] }));
+    for (const r of dbRemux.rows) {
+      if (
+        r.output_path &&
+        r.output_path !== r.input_path &&
+        r.output_path.endsWith('.mh-ready.mp4') &&
+        fs.existsSync(r.output_path) &&
+        !remuxFilesToDelete.has(r.output_path)
+      ) {
+        remuxFilesToDelete.add(r.output_path);
+        try { diskBytes += fs.statSync(r.output_path).size; } catch (_) {}
+      }
+    }
+
+    const freedBytes = diskBytes > 0
+      ? diskBytes
+      : (Number(torrentInfo.total_size || torrentInfo.size) || 0);
+
+    const delParams = new URLSearchParams();
+    delParams.append('hashes', cleanHash);
+    delParams.append('deleteFiles', 'true');
+    await axios.post(`${CONFIG.qbitUrl}/api/v2/torrents/delete`, delParams, {
+      headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+      timeout: 5000
+    });
+
+    for (const remuxPath of remuxFilesToDelete) {
+      try {
+        if (fs.existsSync(remuxPath)) fs.unlinkSync(remuxPath);
+      } catch (_) {}
+    }
+
+    await pool.query('DELETE FROM permanent_torrents WHERE LOWER(info_hash) = $1', [cleanHash]).catch(() => {});
+    await pool.query('DELETE FROM remux_jobs WHERE LOWER(info_hash) = $1', [cleanHash]).catch(() => {});
+    activeRemuxJobs.delete(cleanHash);
+    downloadsCache = { at: 0, items: [] };
+
+    await logAuditEvent(
+      req,
+      'DOWNLOAD_DELETED',
+      `Deleted download "${torrentInfo.name || cleanHash.slice(0, 8)}" (${freedBytes} bytes freed)`
+    );
+
+    res.json({
+      success: true,
+      infoHash: cleanHash,
+      freedBytes
+    });
+  } catch (err) {
+    if (err.response && err.response.status === 404) {
+      return res.status(404).json({ error: 'Download not found in qBittorrent.' });
+    }
     res.status(500).json({ error: err.message });
   }
 });
@@ -7596,6 +7890,7 @@ app.post('/api/qbit/control', requireAdmin, async (req, res) => {
       await pool.query('DELETE FROM permanent_torrents WHERE info_hash = $1', [cleanHash]);
       await pool.query('DELETE FROM remux_jobs WHERE info_hash = $1', [cleanHash]).catch(() => {});
       activeRemuxJobs.delete(cleanHash);
+      downloadsCache = { at: 0, items: [] };
     } else {
       return res.status(400).json({ error: 'Unknown action' });
     }
@@ -8176,7 +8471,10 @@ app.get('/api/source/:type/:tmdbId/live', requireAuth, async (req, res) => {
 // ============================================================================
 async function mapQbitPathToHostPath(qbitSavePath = '') {
   const driveSettings = await getStorageDriveSettings();
-  for (const d of driveSettings.customDrives || []) {
+  const sorted = [...(driveSettings.customDrives || [])]
+    .filter((d) => d && d.qbitPath)
+    .sort((a, b) => String(b.qbitPath).length - String(a.qbitPath).length);
+  for (const d of sorted) {
     if (d.qbitPath && qbitSavePath.startsWith(d.qbitPath)) {
       return qbitSavePath.replace(d.qbitPath, d.hostPath);
     }
@@ -8305,14 +8603,17 @@ async function recordPackEpisodes(infoHash, fileNames) {
 
 async function resolveLocalQbitTargets(infoHash, season, episode, returnRawOriginal = false, strict = false, opts = {}) {
   const headers = await getQbitAuthHeaders();
-  const infoRes = await axios.get(`${CONFIG.qbitUrl}/api/v2/torrents/info?hashes=${infoHash.toLowerCase()}`, {
-    headers,
-    timeout: 3000
-  });
+  let torrentInfo = opts.torrentInfo || null;
+  if (!torrentInfo) {
+    const infoRes = await axios.get(`${CONFIG.qbitUrl}/api/v2/torrents/info?hashes=${infoHash.toLowerCase()}`, {
+      headers,
+      timeout: 3000
+    });
+    if (!infoRes.data || !infoRes.data.length) return null;
+    torrentInfo = infoRes.data[0];
+  }
 
-  if (!infoRes.data || !infoRes.data.length) return null;
-
-  const savePath = infoRes.data[0].save_path;
+  const savePath = torrentInfo.save_path;
   const hostSavePath = await mapQbitPathToHostPath(savePath);
 
   const filesRes = await axios.get(`${CONFIG.qbitUrl}/api/v2/torrents/files?hash=${infoHash.toLowerCase()}`, {
@@ -8340,7 +8641,7 @@ async function resolveLocalQbitTargets(infoHash, season, episode, returnRawOrigi
       wantEpisode = hint.episode_number;
     }
   }
-  const targetFile = selectVideoFileForEpisode(videoFiles, wantSeason, wantEpisode, infoRes.data[0].name || '', !strict);
+  const targetFile = selectVideoFileForEpisode(videoFiles, wantSeason, wantEpisode, torrentInfo.name || '', !strict);
   // A TV episode the torrent does not contain — never guess. A caller that
   // passes { withReason: true } gets a marker (not null) so it can tell "this
   // source has no such episode" apart from "the torrent is not here yet" and
@@ -8374,6 +8675,8 @@ async function resolveLocalQbitTargets(infoHash, season, episode, returnRawOrigi
     rawVideoPath,
     fullVideoPath,
     isRemuxedMp4: hasReadyRemux,
+    torrentName: torrentInfo.name || '',
+    videoFiles,
     subFiles: subFiles.map((s, idx) => ({
       index: idx,
       name: path.basename(s.name),

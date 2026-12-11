@@ -8,7 +8,7 @@ module.exports = defineConfig({
   testDir: './tests',
   // Anchored so only our staging audit & perfection specs run; stray zz-*
   // debug specs that hit production :3000 must never be collected.
-  testMatch: /(^|\/)(ui-audit|web-perfection)\.spec\.js$/,
+  testMatch: /(^|\/)(ui-audit|web-perfection|tv-control-ui)\.spec\.js$/,
   timeout: 90_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

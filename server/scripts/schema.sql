@@ -335,4 +335,38 @@ CREATE TABLE IF NOT EXISTS remux_jobs (
   updated_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- ---------------------------------------------------------------------------
+-- tv_control_devices & tv_control_logs (multi-device TV control plane)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS tv_control_devices (
+  device_id           TEXT PRIMARY KEY,
+  friendly_name       TEXT NOT NULL DEFAULT '',
+  model_name          TEXT NOT NULL DEFAULT '',
+  app_version         TEXT NOT NULL DEFAULT '',
+  build_code          INTEGER NOT NULL DEFAULT 0,
+  flavour             TEXT NOT NULL DEFAULT 'native-tv',
+  adb_target          TEXT NOT NULL DEFAULT '',
+  last_ip             TEXT NOT NULL DEFAULT '',
+  user_id             INTEGER,
+  username            TEXT NOT NULL DEFAULT '',
+  active_profile_id   INTEGER NOT NULL DEFAULT 0,
+  active_profile_name TEXT NOT NULL DEFAULT '',
+  design_override     JSONB,
+  settings_override   JSONB,
+  last_state          JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  last_seen_at        TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS tv_control_logs (
+  id          SERIAL PRIMARY KEY,
+  device_id   TEXT NOT NULL,
+  device_name TEXT NOT NULL DEFAULT '',
+  command     TEXT NOT NULL,
+  payload     JSONB,
+  issued_by   TEXT NOT NULL DEFAULT '',
+  status      TEXT NOT NULL DEFAULT 'sent',
+  created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 COMMIT;

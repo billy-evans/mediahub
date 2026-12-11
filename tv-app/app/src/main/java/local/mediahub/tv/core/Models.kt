@@ -197,7 +197,8 @@ data class MediaItemDto(
     @SerialName("content_rating") val contentRating: String = "",
     // False when a person's or studio's page lists a title the catalogue does
     // not hold. Everything the catalogue answers carries true.
-    val available: Boolean = true
+    val available: Boolean = true,
+    @SerialName("download_meta") val downloadMeta: DownloadMetaDto? = null
 ) {
     val resolvedTitle: String get() = title.ifBlank { name }
     val resolvedDate: String get() = releaseDate.ifBlank { firstAirDate }
@@ -246,6 +247,117 @@ data class ResultsResponse(
     @SerialName("total_results") val totalResults: Int = 0,
     val source: String = ""
 )
+
+@Immutable
+@Serializable
+data class DownloadAudioTrackDto(
+    val index: Int = 0,
+    val codec: String = "",
+    val channels: Int = 0,
+    val channelLayout: String = "",
+    val language: String = "",
+    val title: String = "",
+    val isAtmos: Boolean = false,
+    val bitrateBps: Long = 0L,
+    val isDefault: Boolean = false
+)
+
+
+@Immutable
+@Serializable
+data class DownloadSubtitleTrackDto(
+    val index: Int = 0,
+    val codec: String = "",
+    val language: String = "",
+    val title: String = "",
+    val isForced: Boolean = false,
+    val isExternal: Boolean = false,
+    val fileName: String = ""
+)
+
+
+@Immutable
+@Serializable
+data class DownloadTechSpecsDto(
+    val width: Int = 0,
+    val height: Int = 0,
+    val resolutionLabel: String = "",
+    val aspectRatio: String = "",
+    val dynamicRange: String = "SDR",
+    val videoCodec: String = "",
+    val videoProfile: String = "",
+    val bitDepth: Int = 0,
+    val frameRate: String = "",
+    val container: String = "",
+    val overallBitrateBps: Long = 0L,
+    val videoBitrateBps: Long = 0L,
+    val durationSec: Double = 0.0,
+    val audioTracks: List<DownloadAudioTrackDto> = emptyList(),
+    val subtitleTracks: List<DownloadSubtitleTrackDto> = emptyList(),
+    val probed: Boolean = false
+)
+
+
+@Immutable
+@Serializable
+data class DownloadEpisodeFileDto(
+    val season: Int = 0,
+    val episode: Int = 0,
+    val fileName: String = "",
+    val fullPath: String = "",
+    val fileSizeBytes: Long = 0L,
+    val isRemuxedMp4: Boolean = false,
+    val specs: DownloadTechSpecsDto? = null
+)
+
+
+@Immutable
+@Serializable
+data class DownloadMetaDto(
+    val infoHash: String = "",
+    val torrentName: String = "",
+    val savePath: String = "",
+    val driveId: String = "",
+    val driveLabel: String = "",
+    val totalSizeBytes: Long = 0L,
+    val fileSizeBytes: Long = 0L,
+    val fileName: String = "",
+    val fullPath: String = "",
+    val addedAt: String? = null,
+    val completedAt: String? = null,
+    val ratio: Double = 0.0,
+    val qbitState: String = "",
+    val isPermanent: Boolean = false,
+    val isRemuxedMp4: Boolean = false,
+    val remuxStatus: String? = null,
+    val episodeCount: Int = 1,
+    val canDelete: Boolean = true,
+    val canDeletePermanent: Boolean = false,
+    val specs: DownloadTechSpecsDto? = null,
+    val episodes: List<DownloadEpisodeFileDto> = emptyList()
+)
+
+
+@Immutable
+@Serializable
+data class DeleteDownloadResponseDto(
+    val success: Boolean = false,
+    val infoHash: String = "",
+    val freedBytes: Long = 0L,
+    val error: String? = null
+)
+
+
+@Immutable
+@Serializable
+data class DownloadSpecsResponseDto(
+    val infoHash: String = "",
+    val fileName: String = "",
+    val fullPath: String = "",
+    val fileSizeBytes: Long = 0L,
+    val specs: DownloadTechSpecsDto = DownloadTechSpecsDto()
+)
+
 
 /** Titles with a completed torrent whose file is on the drive. */
 
@@ -1030,4 +1142,32 @@ data class IntroManifestEntryDto(
 data class IntroManifestDto(
     val version: Int = 1,
     val entries: List<IntroManifestEntryDto> = emptyList()
+)
+
+/* ------------------------------------------------------------------ tv control */
+
+
+@Immutable
+@Serializable
+data class TvDesignConfigDto(
+    val version: Int = 1,
+    val downloadsLayout: String = "accordion-expand",
+    val navShellLayout: String = "classic-topbar",
+    val homeLayout: String = "classic-billboard",
+    val detailLayout: String = "classic-cinematic",
+    val browseLayout: String = "classic-grid",
+    val myListLayout: String = "classic-grid",
+    val sourcesLayout: String = "enhanced-list"
+)
+
+
+@Immutable
+@Serializable
+data class TvControlConfigResponseDto(
+    val deviceId: String = "",
+    val friendlyName: String = "",
+    val effectiveDesign: TvDesignConfigDto = TvDesignConfigDto(),
+    val globalDesign: TvDesignConfigDto = TvDesignConfigDto(),
+    val hasOverride: Boolean = false,
+    val updatedAt: String? = null
 )

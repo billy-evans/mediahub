@@ -29,6 +29,7 @@ import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.CoverPage
 import local.mediahub.tv.ui.components.CatalogGrid
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.SortBar
@@ -147,7 +148,8 @@ fun MyListScreen(
                     "Your list is empty",
                     "Hold OK on any poster and choose Add to My List to save it here."
                 )
-                else -> CatalogGrid(
+                else -> AdaptiveCatalogContent(
+                    layoutId = LocalTvDesignConfig.current.myListLayout,
                     items = items.sortedFor(sortOrder),
                     imageUrlFor = { vm.api.imageUrl(it.posterPath, "w500") },
                     backdropUrlFor = { vm.api.imageUrl(it.backdropPath ?: it.posterPath, ArtworkSize.backdrop(500.dp, artDensity)) },

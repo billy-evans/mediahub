@@ -58,6 +58,7 @@ import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.components.CountPill
 import local.mediahub.tv.ui.components.CoverPage
 import local.mediahub.tv.ui.components.CatalogGrid
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
 import local.mediahub.tv.ui.components.ScreenAtmosphere
@@ -625,7 +626,8 @@ fun BrowseScreen(
                     "No titles match these filters",
                     "Try a different genre, decade or vote count — or press Reset."
                 )
-                else -> CatalogGrid(
+                else -> AdaptiveCatalogContent(
+                    layoutId = LocalTvDesignConfig.current.browseLayout,
                     items = items,
                     imageUrlFor = { vm.api.imageUrl(it.posterPath, "w500") },
                     backdropUrlFor = { vm.api.imageUrl(it.backdropPath ?: it.posterPath, ArtworkSize.backdrop(500.dp, artDensity)) },

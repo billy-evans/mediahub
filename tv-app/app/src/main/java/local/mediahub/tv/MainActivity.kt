@@ -49,10 +49,19 @@ class MainActivity : ComponentActivity() {
         setContent {
             MediaHubTheme {
                 val vm: AppViewModel = viewModel()
+                androidx.compose.runtime.DisposableEffect(vm) {
+                    vm.onRestartRequested = {
+                        local.mediahub.tv.core.AppRestarter.restart(this@MainActivity)
+                    }
+                    onDispose {
+                        vm.onRestartRequested = null
+                    }
+                }
                 // Every cover reads its label look from here, so the hub's
                 // label editor reaches all of them without a rebuild.
                 androidx.compose.runtime.CompositionLocalProvider(
-                    local.mediahub.tv.ui.components.LocalLabelConfig provides vm.labelConfig
+                    local.mediahub.tv.ui.components.LocalLabelConfig provides vm.labelConfig,
+                    local.mediahub.tv.ui.components.LocalTvDesignConfig provides vm.designConfig
                 ) {
                     AppRoot(
                         vm = vm,

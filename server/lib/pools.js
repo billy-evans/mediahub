@@ -39,6 +39,8 @@ const WRITE_POOL_TABLES = [
   'user_account_links',
   'tv_link_requests',
   'tv_devices',
+  'tv_control_devices',
+  'tv_control_logs',
   'manual_subtitles',
   'share_links',
   'audit_logs',

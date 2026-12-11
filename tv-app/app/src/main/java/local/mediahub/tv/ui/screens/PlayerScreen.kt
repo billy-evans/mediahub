@@ -918,6 +918,7 @@ fun PlayerScreen(
             }
             runCatching { libVlc?.release() }
             proxy.stop()
+            vm.reportPlaybackState("idle", sendImmediately = true)
         }
     }
 
@@ -1068,6 +1069,74 @@ fun PlayerScreen(
         val bounded = target.coerceIn(0, if (durationMs > 0) durationMs else Long.MAX_VALUE)
         if (engine == Engine.Exo) exoPlayer?.seekTo(bounded) else vlcPlayer?.time = bounded
         positionMs = bounded
+    }
+
+    // Report live playback telemetry to the TV Control Plane and execute remote playback commands.
+    LaunchedEffect(isPlaying, prepared, isBuffering, route.tmdbId) {
+        val state = when {
+            !prepared -> "loading"
+            isBuffering -> "buffering"
+            isPlaying -> "playing"
+            else -> "paused"
+        }
+        vm.reportPlaybackState(
+            playbackState = state,
+            title = route.title,
+            tmdbId = route.tmdbId,
+            mediaType = route.mediaType,
+            positionSec = positionMs / 1000.0,
+            durationSec = durationMs / 1000.0,
+            isPlaying = isPlaying,
+            sendImmediately = true
+        )
+    }
+
+    LaunchedEffect(prepared) {
+        while (true) {
+            delay(3_000)
+            if (prepared) {
+                vm.reportPlaybackState(
+                    playbackState = if (isBuffering) "buffering" else if (isPlaying) "playing" else "paused",
+                    title = route.title,
+                    tmdbId = route.tmdbId,
+                    mediaType = route.mediaType,
+                    positionSec = positionMs / 1000.0,
+                    durationSec = durationMs / 1000.0,
+                    isPlaying = isPlaying,
+                    sendImmediately = false
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(vm.remotePlaybackAction) {
+        val action = vm.remotePlaybackAction ?: return@LaunchedEffect
+        val obj = action.second
+        val cmd = obj["command"]?.jsonPrimitive?.contentOrNullSafe()?.trim().orEmpty()
+        val payload = (obj["payload"] as? JsonObject) ?: obj
+        when (cmd) {
+            "pause" -> {
+                if (engine == Engine.Exo) exoPlayer?.pause() else vlcPlayer?.pause()
+                isPlaying = false
+            }
+            "resume", "play" -> {
+                if (engine == Engine.Exo) exoPlayer?.play() else vlcPlayer?.play()
+                isPlaying = true
+            }
+            "toggle" -> togglePlayPause()
+            "seek" -> {
+                val posSec = payload["positionSec"]?.jsonPrimitive?.contentOrNullSafe()?.toDoubleOrNull()
+                val deltaSec = payload["deltaSec"]?.jsonPrimitive?.contentOrNullSafe()?.toDoubleOrNull()
+                when {
+                    posSec != null -> seekTo((posSec * 1000.0).toLong())
+                    deltaSec != null -> seekBy((deltaSec * 1000.0).toLong())
+                }
+            }
+            "stop" -> {
+                saveProgress()
+                onClose()
+            }
+        }
     }
 
     // A held Left/Right scrubs continuously: the first press is still the

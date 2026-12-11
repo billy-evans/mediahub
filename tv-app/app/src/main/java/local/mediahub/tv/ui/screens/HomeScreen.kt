@@ -73,6 +73,7 @@ import local.mediahub.tv.core.MediaItemDto
 import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.formatRuntimeMinutes
 import local.mediahub.tv.ui.components.CoverPage
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.MediaRow
 import local.mediahub.tv.ui.components.ArtworkSize
 import local.mediahub.tv.ui.components.BackdropTargetHeight
@@ -124,6 +125,8 @@ fun HomeScreen(
     val rows = vm.homeRows
     val api = vm.api
     val hero = remember { HeroState() }
+    val homeLayout = LocalTvDesignConfig.current.homeLayout
+    val isClassicHome = homeLayout == "classic-billboard" || homeLayout.isBlank()
 
     // The only actionable controls when the page has no shelves at all: Try
     // again on a failure and Refresh on an empty library. They take the remote
@@ -139,8 +142,8 @@ fun HomeScreen(
     // Keyed on the warm-up as well: while the loading screen is up the shelves
     // are not composed, so a request made then could not land and its retries
     // would be spent before the screen appears.
-    LaunchedEffect(rows.isNotEmpty(), vm.homeWarming) {
-        if (rows.isNotEmpty() && !vm.homeWarming) {
+    LaunchedEffect(rows.isNotEmpty(), vm.homeWarming, isClassicHome) {
+        if (isClassicHome && rows.isNotEmpty() && !vm.homeWarming) {
             kotlinx.coroutines.delay(80)
             // Land on the shelf the viewer was last on, not always the top one:
             // coming back to Home from another tab should resume where they
@@ -158,11 +161,13 @@ fun HomeScreen(
     // When the page has no content at all (still loading, failed, or a profile
     // with nothing in it) there is no rail to return to: Down lands on the
     // one actionable control in the body, so the press always does something.
-    LaunchedEffect(focusTick) {
+    LaunchedEffect(focusTick, isClassicHome) {
         if (focusTick > 0) {
             if (rows.isNotEmpty()) {
-                kotlinx.coroutines.delay(40)
-                coordinator.restoreWhenReady()
+                if (isClassicHome) {
+                    kotlinx.coroutines.delay(40)
+                    coordinator.restoreWhenReady()
+                }
             } else {
                 kotlinx.coroutines.delay(40)
                 val target = when {
@@ -294,6 +299,20 @@ fun HomeScreen(
     // and rebuilt as the window changes, which left it focused but unlit.
     val jumpFocus = remember { FocusRequester() }
     val jumpFocused = remember { mutableStateOf(false) }
+
+    if (!isClassicHome && rows.isNotEmpty() && !vm.homeWarming) {
+        AdaptiveHomeLayout(
+            layoutId = homeLayout,
+            rows = rows,
+            vm = vm,
+            downloadedIds = downloadedIds,
+            focusTick = focusTick,
+            onOpenItem = onOpenItem,
+            onItemMenu = onItemMenu,
+            onNavigateUp = onNavigateUp
+        )
+        return
+    }
 
     Box(
         modifier = Modifier

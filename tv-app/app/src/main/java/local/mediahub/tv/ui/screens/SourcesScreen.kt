@@ -14,15 +14,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,8 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -51,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import local.mediahub.tv.ui.components.CountPill
+import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.RequestFocusOnAppear
 import local.mediahub.tv.core.QbitTorrentDto
 import local.mediahub.tv.core.StreamDto
@@ -61,19 +57,14 @@ import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
 import local.mediahub.tv.ui.components.LocalRowFocusMemory
 import local.mediahub.tv.ui.components.TvChip
-import local.mediahub.tv.ui.components.MediaLabel
-import local.mediahub.tv.ui.components.MediaLabelColors
 import local.mediahub.tv.ui.components.TvActionMenu
 import local.mediahub.tv.ui.components.TvDialogShell
 import local.mediahub.tv.ui.components.blockDpadEdges
-import local.mediahub.tv.ui.components.rememberTvLazyColumnController
 import local.mediahub.tv.ui.components.rememberTvLazyRowController
 import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvLazyRowItem
 import local.mediahub.tv.ui.components.cinemaPanel
-import local.mediahub.tv.ui.components.rememberRowContainer
 import local.mediahub.tv.ui.components.rememberRowFocusMemory
-import local.mediahub.tv.ui.components.rememberRowItem
 import local.mediahub.tv.ui.isReady
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.TvDimens
@@ -116,13 +107,7 @@ fun SourcesScreen(
     val backFocus = remember { FocusRequester() }
     val chipsListState = rememberLazyListState()
     val chipsController = rememberTvLazyRowController(chipsListState)
-    val sourcesListState = rememberLazyListState()
-    val sourcesController = rememberTvLazyColumnController(sourcesListState)
-    val rowButtonRequesters = remember { mutableMapOf<Pair<Int, Int>, FocusRequester>() }
-    fun rowBtnRequester(row: Int, col: Int): FocusRequester =
-        rowButtonRequesters.getOrPut(row to col) { FocusRequester() }
-    var activeRowIndex by remember { mutableIntStateOf(0) }
-    var activeRowCol by remember { mutableIntStateOf(0) }
+    var focusEntryTick by remember { mutableIntStateOf(0) }
     val totalChips = FORMAT_CHIPS.size + 3
     // Where the remote was in the filter chips and in the list of sources.
     val rowMemory = rememberRowFocusMemory()
@@ -345,39 +330,6 @@ fun SourcesScreen(
     // from the top (the default spec).
     var onFilterBar by remember { mutableStateOf(false) }
 
-    fun focusSourceCell(row: Int, col: Int) {
-        if (visible.isEmpty()) return
-        val clampedRow = row.coerceIn(0, visible.lastIndex)
-        val clampedCol = col.coerceIn(0, 2)
-        activeRowIndex = clampedRow
-        activeRowCol = clampedCol
-        val immediate = runCatching { rowBtnRequester(clampedRow, clampedCol).requestFocus() }.isSuccess
-        if (immediate) {
-            sourcesController.centerItem(
-                layoutIndex = clampedRow,
-                isTopItem = clampedRow == 0,
-                isBottomItem = clampedRow == visible.lastIndex,
-                scope = scope
-            )
-            return
-        }
-        scope.launch {
-            runCatching { sourcesListState.animateScrollToItem(clampedRow, 0) }
-            repeat(12) {
-                if (runCatching { rowBtnRequester(clampedRow, clampedCol).requestFocus() }.isSuccess) {
-                    sourcesController.centerItem(
-                        layoutIndex = clampedRow,
-                        isTopItem = clampedRow == 0,
-                        isBottomItem = clampedRow == visible.lastIndex,
-                        scope = scope
-                    )
-                    return@launch
-                }
-                delay(16)
-            }
-        }
-    }
-
     androidx.activity.compose.BackHandler {
         if (onFilterBar) {
             onClose()
@@ -387,9 +339,7 @@ fun SourcesScreen(
         }
     }
 
-    if (!loading && visible.isNotEmpty()) {
-        RequestFocusOnAppear(rowBtnRequester(0, 0), visible.size)
-    } else {
+    if (loading || visible.isEmpty()) {
         // Loading, empty or failed: Back is the one control that always works,
         // so it holds the remote instead of leaving focus nowhere.
         RequestFocusOnAppear(backFocus, "sources-back")
@@ -472,7 +422,8 @@ fun SourcesScreen(
                             }
                             Key.DirectionDown -> {
                                 if (visible.isNotEmpty()) {
-                                    focusSourceCell(activeRowIndex, activeRowCol)
+                                    onFilterBar = false
+                                    focusEntryTick++
                                 }
                                 true
                             }
@@ -548,61 +499,30 @@ fun SourcesScreen(
                 if (onlyLocal) "Turn off the filter to see torrents you can save."
                 else "Try Search indexers, or refresh later."
             )
-            else -> LazyColumn(
-                state = sourcesListState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = TvDimens.ScreenPaddingH,
-                    end = TvDimens.ScreenPaddingH,
-                    top = 6.dp,
-                    bottom = 48.dp
+            else -> AdaptiveSourcesContent(
+                state = SourcesLayoutState(
+                    visible = visible,
+                    torrents = torrents,
+                    savingHashes = savingHashes,
+                    pendingHashes = pendingHashes,
+                    bestInfoHash = bestStream?.infoHash,
+                    preparingHash = preparingHash,
+                    layoutId = LocalTvDesignConfig.current.sourcesLayout,
+                    focusEntryTick = focusEntryTick
                 ),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                itemsIndexed(visible, key = { index, it -> "source-${it.infoHash}:$index" }) { index, stream ->
-                    val torrent = torrents[stream.infoHash.lowercase()]
-                    SourceRow(
-                        stream = stream,
-                        torrent = torrent,
-                        saving = stream.infoHash.lowercase() in savingHashes,
-                        pending = stream.infoHash.lowercase() in pendingHashes,
-                        isBest = stream.infoHash == bestStream?.infoHash,
-                        preparing = preparingHash == stream.infoHash.lowercase(),
-                        isLastRow = index == visible.lastIndex,
-                        playFocus = rowBtnRequester(index, 0),
-                        actionFocus = rowBtnRequester(index, 1),
-                        menuFocus = rowBtnRequester(index, 2),
-                        onPlay = { playOrPrepare(stream) },
-                        onSave = { saveToServer(stream) },
-                        onPin = { togglePin(stream) },
-                        onMenu = { menuStream = stream },
-                        onNavigateUp = { col ->
-                            if (index == 0) {
-                                onFilterBar = true
-                                chipsController.focusRemembered(scope, totalChips)
-                            } else {
-                                focusSourceCell(index - 1, col)
-                            }
-                        },
-                        onNavigateDown = { col ->
-                            if (index < visible.lastIndex) {
-                                focusSourceCell(index + 1, col)
-                            }
-                        },
-                        onFocusColumn = { col ->
-                            onFilterBar = false
-                            activeRowIndex = index
-                            activeRowCol = col
-                            sourcesController.centerItem(
-                                layoutIndex = index,
-                                isTopItem = index == 0,
-                                isBottomItem = index == visible.lastIndex,
-                                scope = scope
-                            )
-                        }
-                    )
-                }
-            }
+                callbacks = SourcesLayoutCallbacks(
+                    onPlay = { playOrPrepare(it) },
+                    onSave = { saveToServer(it) },
+                    onPin = { togglePin(it) },
+                    onMenu = { menuStream = it },
+                    onExitToFilterBar = {
+                        onFilterBar = true
+                        chipsController.focusRemembered(scope, totalChips)
+                    },
+                    onEnteredList = { onFilterBar = false }
+                ),
+                modifier = Modifier.weight(1f)
+            )
         }
     }
     }
@@ -639,6 +559,7 @@ fun SourcesScreen(
     // Everything about the chosen release that the row has no space for.
     detailsStream?.let { stream ->
         val closeFocus = remember { androidx.compose.ui.focus.FocusRequester() }
+        val tags = remember(stream, torrents) { parseReleaseTags(stream, torrents[stream.infoHash.lowercase()]) }
         local.mediahub.tv.ui.components.RequestFocusOnAppear(closeFocus, key = stream.infoHash)
         TvDialogShell(onDismiss = { detailsStream = null }) {
             Column(
@@ -661,18 +582,28 @@ fun SourcesScreen(
                     style = MaterialTheme.typography.headlineMedium
                 )
                 Spacer(Modifier.height(12.dp))
-                listOf(
+                listOfNotNull(
                     "Release" to stream.releaseTitle.ifBlank { stream.infoHash },
-                    "Quality" to stream.quality.ifBlank { "—" },
-                    "Size" to String.format("%.1f GB", stream.sizeGb),
-                    "Seeders" to "${stream.seeders}",
-                    "Source" to if (stream.isSeasonPack) "Season pack" else "Single episode",
+                    "Resolution" to tags.resolution.ifBlank { stream.quality.ifBlank { "—" } },
+                    tags.hdr.takeIf { it.isNotBlank() }?.let { "Dynamic range" to it },
+                    tags.videoCodec.takeIf { it.isNotBlank() }?.let { "Video codec" to it },
+                    tags.audio.takeIf { it.isNotBlank() }?.let { "Audio" to it },
+                    tags.sourceType.takeIf { it.isNotBlank() }?.let { "Source tier" to it },
+                    "Size" to tags.sizeLabel,
+                    "Swarm" to "${tags.seeders} seeders · ${tags.leechers} leechers",
+                    "Tracker" to tags.indexer,
+                    "Pack" to if (stream.isSeasonPack) "Season pack" else "Single release",
+                    "Status" to when {
+                        tags.remuxed -> "On drive (Remuxed MP4)"
+                        tags.onDrive -> "On drive (Instant play)"
+                        else -> "Remote torrent"
+                    },
                     "Info hash" to stream.infoHash
                 ).forEach { (label, value) ->
                     Row(modifier = Modifier.padding(vertical = 3.dp)) {
                         Text(
                             text = label,
-                            modifier = Modifier.width(110.dp),
+                            modifier = Modifier.width(120.dp),
                             color = MediaHubColors.TextDim,
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -688,7 +619,7 @@ fun SourcesScreen(
                     TvButton(
                         text = "Play",
                         icon = Icons.Rounded.PlayArrow,
-                        style = TvButtonStyle.Primary,
+                        style = if (tags.onDrive) TvButtonStyle.Blue else TvButtonStyle.Primary,
                         focusRequester = closeFocus,
                         modifier = Modifier.strictRowEdges(0, 2, blockUp = true, blockDown = true),
                         onClick = {
@@ -708,226 +639,6 @@ fun SourcesScreen(
     }
 }
 
-@Composable
-private fun SourceRow(
-    stream: StreamDto,
-    torrent: QbitTorrentDto?,
-    saving: Boolean,
-    pending: Boolean,
-    isBest: Boolean = false,
-    preparing: Boolean = false,
-    isLastRow: Boolean = false,
-    playFocus: FocusRequester,
-    actionFocus: FocusRequester,
-    menuFocus: FocusRequester,
-    modifier: Modifier = Modifier,
-    onPlay: () -> Unit,
-    onSave: () -> Unit,
-    onPin: () -> Unit,
-    onMenu: () -> Unit,
-    onNavigateUp: (Int) -> Unit,
-    onNavigateDown: (Int) -> Unit,
-    onFocusColumn: (Int) -> Unit
-) {
-    val ready = torrent?.isReady() == true
-    val progress = torrent?.progress ?: 0.0
-    // "Pending" covers the gap between pressing Download and qBittorrent
-    // reporting the torrent. Without it the row looked idle and the bar
-    // vanished until the page was reopened.
-    val downloading = !ready && (pending || preparing || (torrent != null && progress > 0.0))
-    val shape = RoundedCornerShape(TvDimens.Radius)
-
-    fun btnNav(col: Int): Modifier = Modifier
-        .strictRowEdges(index = col, count = 3, blockDown = isLastRow)
-        .onFocusChanged { if (it.hasFocus) onFocusColumn(col) }
-        .onPreviewKeyEvent { event ->
-            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-            when (event.key) {
-                Key.DirectionUp -> {
-                    onNavigateUp(col)
-                    true
-                }
-                Key.DirectionDown -> {
-                    if (!isLastRow) onNavigateDown(col)
-                    true
-                }
-                else -> false
-            }
-        }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(if (isBest) MediaHubColors.Success.copy(alpha = 0.06f) else MediaHubColors.Surface)
-            .border(
-                if (isBest) 1.5.dp else 1.dp,
-                if (isBest) MediaHubColors.Success.copy(alpha = 0.55f) else MediaHubColors.Border,
-                shape
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .width(52.dp)
-                .clip(RoundedCornerShape(5.dp))
-                .background(
-                    when {
-                        ready -> MediaHubColors.Success.copy(alpha = 0.16f)
-                        downloading -> MediaHubColors.Warning.copy(alpha = 0.16f)
-                        else -> MediaHubColors.ElevatedHigh
-                    }
-                )
-                .padding(vertical = 3.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stream.quality.ifBlank { "—" },
-                color = when {
-                    ready -> MediaHubColors.Success
-                    downloading -> MediaHubColors.Warning
-                    else -> MediaHubColors.TextPrimary
-                },
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
-            )
-        }
-
-        Spacer(Modifier.width(10.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = stream.releaseTitle.ifBlank { stream.infoHash },
-                color = MediaHubColors.TextPrimary,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                // The format chips (the default pick): DV · HDR · Atmos · REMUX ·
-                // HEVC at a glance, so the good releases do not have to be
-                // spelled out of the filename.
-                sourceBadges(stream).forEach { (text, color) ->
-                    MediaLabel(text = text, color = color, scale = 0.8f)
-                    Spacer(Modifier.width(4.dp))
-                }
-                Text(
-                    text = String.format("%.1f GB", stream.sizeGb),
-                    color = MediaHubColors.TextDim,
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = "  ·  ${stream.seeders} seeders",
-                    color = when {
-                        stream.seeders >= 20 -> MediaHubColors.Success
-                        stream.seeders >= 3 -> MediaHubColors.Warning
-                        else -> MediaHubColors.TextDim
-                    },
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Text(
-                    text = when {
-                        ready -> "  ·  On server"
-                        preparing -> "  ·  Preparing to play — ${(progress * 100).toInt()}%"
-                        saving -> "  ·  Sending to server…"
-                        downloading && progress > 0.0 -> "  ·  Downloading ${(progress * 100).toInt()}%"
-                        downloading -> "  ·  Starting download…"
-                        else -> "  ·  Torrent"
-                    },
-                    color = when {
-                        ready -> MediaHubColors.Success
-                        downloading || saving -> MediaHubColors.Warning
-                        else -> MediaHubColors.TextDim
-                    },
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold)
-                )
-            }
-
-            if (downloading) {
-                Spacer(Modifier.height(4.dp))
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.6f)
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0x33FFFFFF))
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(progress.toFloat().coerceIn(0f, 1f))
-                            .height(3.dp)
-                            .background(MediaHubColors.Warning)
-                    )
-                }
-            }
-        }
-
-        Spacer(Modifier.width(10.dp))
-
-        if (isBest) {
-            Text(
-                text = "Best pick",
-                color = MediaHubColors.Success,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(MediaHubColors.Success.copy(alpha = 0.16f))
-                    .border(1.dp, MediaHubColors.Success.copy(alpha = 0.5f), RoundedCornerShape(999.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TvButton(
-                text = if (preparing) "Preparing…" else "Play",
-                icon = Icons.Rounded.PlayArrow,
-                style = if (ready) TvButtonStyle.Primary else TvButtonStyle.Secondary,
-                enabled = !saving,
-                focusRequester = playFocus,
-                modifier = btnNav(0),
-                onClick = onPlay
-            )
-            // One button that changes job, not two buttons in an if/else.
-            // Replacing the Download button with a Pin button destroyed the
-            // focused element the moment the torrent became ready, which is
-            // why the selector jumped away. The same slot keeps focus.
-            TvButton(
-                text = when {
-                    ready -> if (torrent?.isPermanent == true) "Pinned" else "Pin"
-                    saving -> "Saving…"
-                    downloading && progress > 0.0 -> "Downloading"
-                    downloading -> "Starting…"
-                    else -> "Download"
-                },
-                icon = if (ready) Icons.Rounded.PushPin else Icons.Rounded.CloudDownload,
-                style = when {
-                    ready && torrent?.isPermanent == true -> TvButtonStyle.Primary
-                    ready -> TvButtonStyle.Ghost
-                    else -> TvButtonStyle.Blue
-                },
-                // Never disable it: a disabled button is not focusable, and
-                // that is exactly how the selector was being lost. The click
-                // handlers ignore repeats while a save or download is running.
-                enabled = true,
-                focusRequester = actionFocus,
-                modifier = btnNav(1),
-                onClick = { if (ready) onPin() else onSave() }
-            )
-            // the default pick: the two buttons stay, and everything else lives
-            // behind one overflow button rather than being lost.
-            TvButton(
-                text = "…",
-                icon = null,
-                style = TvButtonStyle.Ghost,
-                focusRequester = menuFocus,
-                modifier = Modifier.width(52.dp).then(btnNav(2)),
-                onClick = onMenu
-            )
-        }
-    }
-}
-
 /* ---------------------------------------------------------- source facts */
 
 private val FORMAT_CHIPS = listOf("4K", "1080p", "HDR", "Atmos", "REMUX")
@@ -935,40 +646,18 @@ private val FORMAT_CHIPS = listOf("4K", "1080p", "HDR", "Atmos", "REMUX")
 private fun sourceQualityRank(stream: StreamDto): Int =
     local.mediahub.tv.ui.releaseScore(stream.quality, stream.releaseTitle, stream.sizeGb)
 
-/** The chips a release earns, in the order they matter. */
-private fun sourceBadges(stream: StreamDto): List<Pair<String, Color>> {
-    val r = (stream.releaseTitle + " " + stream.quality).lowercase()
-    val out = mutableListOf<Pair<String, Color>>()
-    when {
-        r.contains("2160") || r.contains("4k") -> out += "4K" to MediaLabelColors.Uhd
-        r.contains("1080") -> out += "1080p" to MediaLabelColors.Hd
-        r.contains("720") -> out += "720p" to MediaLabelColors.Hd
+private fun sourceBadgeKeys(stream: StreamDto): List<String> {
+    val tags = parseReleaseTags(stream, null)
+    return buildList {
+        when (tags.resolution) {
+            "4K UHD" -> add("4K")
+            "1080p" -> add("1080p")
+            "720p" -> add("720p")
+        }
+        if (tags.hdr.isNotBlank()) add("HDR")
+        if (tags.sourceType == "REMUX") add("REMUX")
+        if (tags.audio == "Atmos") add("Atmos")
     }
-    when {
-        r.contains("dolby vision") || r.contains("dovi") || r.contains(" dv ") ||
-            r.contains(".dv.") || r.contains("dvh1") || r.contains("dvhe") ->
-            out += "DV" to MediaLabelColors.DolbyVision
-        r.contains("hdr10+") -> out += "HDR10+" to MediaLabelColors.Hdr
-        r.contains("hdr") || r.contains("hlg") -> out += "HDR" to MediaLabelColors.Hdr
-    }
-    if (r.contains("remux")) out += "REMUX" to MediaLabelColors.Remux
-    when {
-        r.contains("atmos") -> out += "Atmos" to MediaLabelColors.Surround
-        r.contains("7.1") -> out += "7.1" to MediaLabelColors.Surround
-        r.contains("5.1") -> out += "5.1" to MediaLabelColors.Surround
-    }
-    when {
-        r.contains("hevc") || r.contains("x265") || r.contains("h.265") -> out += "HEVC" to MediaLabelColors.Codec
-        r.contains("av1") -> out += "AV1" to MediaLabelColors.Codec
-        r.contains("x264") || r.contains("h.264") -> out += "H.264" to MediaLabelColors.Codec
-    }
-    return out.take(6)
 }
 
-private fun sourceBadgeKeys(stream: StreamDto): List<String> = sourceBadges(stream).map { it.first }
-
-private fun matchesFormat(keys: List<String>, filter: String): Boolean = when (filter) {
-    // Dolby Vision is HDR; the filter should catch it.
-    "HDR" -> keys.any { it == "HDR" || it == "DV" || it == "HDR10+" }
-    else -> keys.contains(filter)
-}
+private fun matchesFormat(keys: List<String>, filter: String): Boolean = keys.contains(filter)

@@ -27,6 +27,11 @@ import java.util.Collections
  */
 private val prefetched = Collections.synchronizedSet(mutableSetOf<String>())
 
+/** Clears the in-memory record of prefetched URLs so cleared caches re-fetch cleanly. */
+fun clearArtworkPrefetchCache() {
+    prefetched.clear()
+}
+
 /**
  * Warms Coil's memory (and disk) cache for [url] before it is needed.
  *
@@ -233,6 +238,11 @@ object LogoBitmapCache {
         } finally {
             inflight.remove(url)
         }
+    }
+
+    fun clear() {
+        cache.evictAll()
+        inflight.clear()
     }
 }
 

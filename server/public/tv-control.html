@@ -1,0 +1,3154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080c" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/shared.css" />
+  <title>MediaHub — TV Fleet &amp; Layout Control</title>
+  <style>
+    :root {
+      --bg: #07080c;
+      --surface: #0f1219;
+      --elevated: #171c28;
+      --hover: #1f2534;
+      --accent: #e50914;
+      --accent-hover: #f6121d;
+      --local-blue: #3b82f6;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.20);
+      --radius: 10px;
+      --radius-lg: 14px;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      min-height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.45;
+    }
+
+    body {
+      background-image: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.08) 0%, transparent 52%);
+    }
+
+    button, input, select, textarea {
+      font: inherit;
+      color: inherit;
+    }
+
+    .hidden { display: none !important; }
+
+    /* -------------------------------------------------- Loading & Lock Gate */
+    #loadingGate,
+    #lock {
+      min-height: 82vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-direction: column;
+      gap: 0.85rem;
+      text-align: center;
+      padding: 2rem 1.25rem;
+    }
+    #loadingGate { color: var(--text-muted); }
+    #lock { display: none; }
+    #lock h1 { margin: 0; font-size: 1.5rem; font-weight: 800; }
+    #lock p { margin: 0; color: var(--text-muted); max-width: 32rem; }
+    #app { display: none; }
+
+    body.ready #loadingGate,
+    body.ready #lock { display: none; }
+    body.ready #app { display: block; }
+    body.locked #loadingGate { display: none; }
+    body.locked #lock { display: flex; }
+
+    /* -------------------------------------------------- Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.42rem;
+      background: var(--elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.48rem 0.82rem;
+      font-size: 0.84rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .btn:hover:not(:disabled) {
+      background: var(--hover);
+      border-color: var(--border-strong);
+    }
+    .btn:active:not(:disabled) { transform: translateY(1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--text);
+      font-weight: 700;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-blue {
+      background: rgba(59, 130, 246, 0.16);
+      border-color: rgba(59, 130, 246, 0.42);
+      color: #dbeafe;
+    }
+    .btn-blue:hover:not(:disabled) {
+      background: rgba(59, 130, 246, 0.26);
+      border-color: var(--local-blue);
+    }
+
+    .btn-success {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.38);
+      color: #d1fae5;
+    }
+    .btn-success:hover:not(:disabled) {
+      background: rgba(16, 185, 129, 0.24);
+      border-color: var(--success);
+    }
+
+    .btn-warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.38);
+      color: #fef3c7;
+    }
+    .btn-warn:hover:not(:disabled) {
+      background: rgba(245, 158, 11, 0.24);
+      border-color: var(--warning);
+    }
+
+    .btn-danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.38);
+      color: #fee2e2;
+    }
+    .btn-danger:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.26);
+      border-color: var(--danger);
+    }
+
+    .btn-ghost {
+      background: transparent;
+      border-color: var(--border);
+    }
+
+    .btn-sm {
+      padding: 0.34rem 0.64rem;
+      font-size: 0.78rem;
+      border-radius: 7px;
+    }
+
+    .btn-xs {
+      padding: 0.22rem 0.5rem;
+      font-size: 0.72rem;
+      border-radius: 6px;
+    }
+
+    .input,
+    .select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.48rem 0.72rem;
+      font-size: 0.85rem;
+      transition: border-color 0.15s ease;
+    }
+    .input:focus,
+    .select:focus {
+      outline: none;
+      border-color: var(--local-blue);
+    }
+    .input::placeholder { color: var(--text-dim); }
+    button:focus-visible,
+    a:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px solid var(--text);
+      outline-offset: 2px;
+    }
+
+    /* -------------------------------------------------- Top Navbar */
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem 1rem;
+      padding: 0.72rem clamp(0.85rem, 2.5vw, 1.75rem);
+      background: rgba(7, 8, 12, 0.94);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+
+    .brand-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      font-size: 1.05rem;
+    }
+    .brand-logo svg { color: var(--accent); flex-shrink: 0; }
+
+    .brand-sub {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .brand-title {
+      font-size: 0.94rem;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+    .brand-hint {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .sse-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.28rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .sse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+    }
+    .sse-pill.live {
+      border-color: rgba(16, 185, 129, 0.35);
+      color: #a7f3d0;
+    }
+    .sse-pill.live .sse-dot {
+      background: var(--success);
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.2);
+    }
+    .sse-pill.warn {
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fde68a;
+    }
+    .sse-pill.warn .sse-dot { background: var(--warning); }
+    .sse-pill.err {
+      border-color: rgba(239, 68, 68, 0.35);
+      color: #fecaca;
+    }
+    .sse-pill.err .sse-dot { background: var(--danger); }
+
+    /* -------------------------------------------------- Main Workspace Shell */
+    .workspace {
+      max-width: 1680px;
+      margin: 0 auto;
+      padding: 1rem clamp(0.75rem, 2.2vw, 1.65rem) 2.5rem;
+      display: grid;
+      grid-template-columns: 320px minmax(0, 1fr);
+      gap: 1.1rem;
+      align-items: start;
+    }
+
+    @media (max-width: 1080px) {
+      .workspace {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+
+    .sidebar-col,
+    .main-col {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    @media (min-width: 1081px) {
+      .sidebar-col {
+        position: sticky;
+        top: 4.5rem;
+        max-height: calc(100vh - 5.2rem);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+        padding-right: 2px;
+      }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 0.95rem 1rem;
+      min-width: 0;
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      margin-bottom: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .panel-title {
+      margin: 0;
+      font-size: 0.92rem;
+      font-weight: 800;
+      letter-spacing: 0.01em;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+
+    .panel-sub {
+      font-size: 0.76rem;
+      color: var(--text-muted);
+      margin: 0;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.16rem 0.48rem;
+      border-radius: 6px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--text-muted);
+      white-space: nowrap;
+    }
+    .badge-ok {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.34);
+      color: #a7f3d0;
+    }
+    .badge-blue {
+      background: rgba(59, 130, 246, 0.14);
+      border-color: rgba(59, 130, 246, 0.38);
+      color: #bfdbfe;
+    }
+    .badge-red {
+      background: rgba(229, 9, 20, 0.15);
+      border-color: rgba(229, 9, 20, 0.4);
+      color: #fecaca;
+    }
+    .badge-warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.38);
+      color: #fde68a;
+    }
+
+    /* -------------------------------------------------- Fleet Sidebar */
+    .fleet-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+    }
+
+    @media (max-width: 1080px) {
+      .fleet-list {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      }
+    }
+
+    .device-card {
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0.75rem 0.82rem;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      text-align: left;
+      min-width: 0;
+    }
+    .device-card:hover {
+      background: var(--hover);
+      border-color: var(--border-strong);
+    }
+    .device-card.selected {
+      border-color: var(--accent);
+      background: linear-gradient(180deg, rgba(229, 9, 20, 0.12), var(--elevated));
+      box-shadow: 0 0 0 1px rgba(229, 9, 20, 0.35);
+    }
+
+    .device-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .device-name-row {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .presence-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: var(--text-dim);
+    }
+    .presence-dot.online {
+      background: var(--success);
+      animation: pulseOnline 2.2s infinite;
+    }
+    @keyframes pulseOnline {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+      50% { box-shadow: 0 0 0 5px rgba(16, 185, 129, 0); }
+    }
+
+    .device-name {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .device-icon-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.25rem;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: rgba(7, 8, 12, 0.55);
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 0;
+      transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    }
+    .icon-btn:hover {
+      color: var(--text);
+      border-color: var(--border-strong);
+      background: var(--hover);
+    }
+
+    .device-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      align-items: center;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
+    .now-playing-mini {
+      background: rgba(7, 8, 12, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.42rem 0.55rem;
+      font-size: 0.73rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.28rem;
+    }
+    .now-playing-mini-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+    }
+    .now-playing-mini-title {
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .mini-progress-track {
+      height: 3px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 99px;
+      overflow: hidden;
+    }
+    .mini-progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+    }
+
+    .fleet-actions-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      margin-top: 0.7rem;
+      padding-top: 0.7rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .inline-rename-row {
+      display: flex;
+      gap: 0.35rem;
+      align-items: center;
+    }
+
+    /* -------------------------------------------------- Studio Target & Presets */
+    .target-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.82rem 1rem;
+      border-radius: var(--radius-lg);
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+
+    .target-info {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      min-width: 0;
+    }
+    .target-title {
+      font-size: 1rem;
+      font-weight: 800;
+      margin: 0;
+    }
+    .target-actions {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+
+    .presets-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+      gap: 0.55rem;
+    }
+
+    .preset-btn {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.2rem;
+      padding: 0.65rem 0.78rem;
+      border-radius: 10px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      text-align: left;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .preset-btn:hover {
+      background: var(--hover);
+      border-color: var(--border-strong);
+    }
+    .preset-btn.active {
+      border-color: var(--local-blue);
+      background: rgba(59, 130, 246, 0.12);
+    }
+    .preset-name {
+      font-size: 0.83rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .preset-desc {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    /* -------------------------------------------------- Screen Group Tabs */
+    .studio-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin-bottom: 0.85rem;
+    }
+
+    .studio-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.42rem;
+      padding: 0.46rem 0.78rem;
+      border-radius: 9px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.81rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }
+    .studio-tab:hover {
+      background: var(--hover);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .studio-tab.active {
+      background: rgba(229, 9, 20, 0.15);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .tab-count {
+      font-size: 0.7rem;
+      padding: 0.08rem 0.38rem;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-muted);
+    }
+    .studio-tab.active .tab-count {
+      background: var(--accent);
+      color: var(--text);
+    }
+
+    .subscope-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+      padding: 0.55rem 0.75rem;
+      margin-bottom: 0.85rem;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .segmented {
+      display: inline-flex;
+      gap: 3px;
+      padding: 3px;
+      border-radius: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 0.3rem 0.68rem;
+      border-radius: 6px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .segmented button.active {
+      background: var(--local-blue);
+      color: var(--text);
+    }
+
+    /* -------------------------------------------------- Layout Option Cards */
+    .layouts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(268px, 1fr));
+      gap: 0.85rem;
+    }
+
+    .layout-card {
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+    .layout-card:hover {
+      background: var(--hover);
+      border-color: var(--border-strong);
+    }
+    .layout-card.active {
+      border-color: var(--success);
+      box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35);
+    }
+    .layout-card.active-override {
+      border-color: var(--local-blue);
+      box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.38);
+    }
+
+    .schematic-wrap {
+      position: relative;
+      background: var(--bg);
+      padding: 0.65rem 0.75rem 0.45rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .schematic-wrap svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 9;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: #07080c;
+    }
+    .schematic-badge {
+      position: absolute;
+      top: 0.95rem;
+      right: 1.05rem;
+    }
+
+    .layout-body {
+      padding: 0.78rem 0.85rem 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      flex: 1;
+    }
+
+    .layout-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .layout-name {
+      margin: 0;
+      font-size: 0.91rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .layout-id {
+      font-size: 0.68rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      color: var(--text-dim);
+    }
+    .layout-tagline {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.38;
+    }
+
+    .highlights {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.32rem;
+      margin-top: 0.15rem;
+    }
+    .highlight-chip {
+      font-size: 0.69rem;
+      font-weight: 600;
+      padding: 0.15rem 0.44rem;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+
+    .layout-footer {
+      margin-top: auto;
+      padding-top: 0.6rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .layout-footer .btn { flex: 1; min-width: 105px; }
+
+    /* -------------------------------------------------- Remote Control Dock */
+    .remote-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+    @media (max-width: 820px) {
+      .remote-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .remote-section {
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+
+    .remote-section-title {
+      margin: 0;
+      font-size: 0.8rem;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+      gap: 0.45rem;
+    }
+
+    .now-playing-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.72rem 0.8rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+
+    .playback-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .playback-track {
+      flex: 1;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .playback-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+
+    .form-row {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .form-row > .input,
+    .form-row > .select {
+      flex: 1 1 150px;
+      min-width: 0;
+    }
+
+    /* -------------------------------------------------- Activity / Command Log */
+    .log-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      max-height: 310px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+    }
+
+    .log-item {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      gap: 0.6rem;
+      align-items: center;
+      padding: 0.52rem 0.72rem;
+      border-radius: 9px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      font-size: 0.78rem;
+    }
+    .log-time {
+      color: var(--text-dim);
+      font-size: 0.71rem;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .log-main {
+      min-width: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.35rem 0.55rem;
+    }
+    .log-cmd {
+      font-weight: 700;
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.75rem;
+    }
+    .log-device {
+      color: #bfdbfe;
+      font-weight: 600;
+    }
+    .log-detail {
+      color: var(--text-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+
+    @media (max-width: 560px) {
+      .log-item {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
+      .log-time { grid-column: 1 / -1; }
+    }
+
+    /* -------------------------------------------------- Device Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      background: rgba(7, 8, 12, 0.8);
+      -webkit-backdrop-filter: blur(8px);
+      backdrop-filter: blur(8px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .modal-panel {
+      width: min(520px, 100%);
+      max-height: 90vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 1.2rem 1.3rem;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding-bottom: 0.7rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-head h2 { margin: 0; font-size: 1.05rem; font-weight: 800; }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+    .field label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .field-hint {
+      font-size: 0.73rem;
+      color: var(--text-dim);
+      margin: 0;
+    }
+
+    .kv-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.7rem 0.8rem;
+      font-size: 0.76rem;
+    }
+    .kv-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      min-width: 0;
+    }
+    .kv-label { color: var(--text-dim); font-size: 0.69rem; text-transform: uppercase; }
+    .kv-val {
+      color: var(--text);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      padding-top: 0.65rem;
+      border-top: 1px solid var(--border);
+    }
+
+    /* -------------------------------------------------- Responsive Mobile Tuning */
+    @media (max-width: 640px) {
+      .brand-hint { display: none; }
+      .layouts-grid { grid-template-columns: minmax(0, 1fr); }
+      .presets-strip { grid-template-columns: minmax(0, 1fr); }
+      .kv-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+  <script src="/util.js"></script>
+</head>
+<body>
+
+  <div id="loadingGate" role="status" aria-live="polite">
+    <p>Connecting to MediaHub TV Control Plane…</p>
+  </div>
+
+  <div id="lock">
+    <h1>MediaHub — TV Fleet &amp; Layout Control</h1>
+    <p id="lockText">Sign in to MediaHub as an admin to control TV layouts and connected devices.</p>
+    <div style="display:flex;gap:0.6rem;flex-wrap:wrap;justify-content:center;">
+      <a href="/admin.html" class="btn">Admin Panel</a>
+      <a href="/" class="btn btn-primary">Discovery Home</a>
+    </div>
+  </div>
+
+  <div id="app">
+    <header class="navbar">
+      <div class="brand-group">
+        <a href="/" class="brand-logo" aria-label="MediaHub Home">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+          <span>MEDIAHUB</span>
+        </a>
+        <div class="brand-sub">
+          <span class="brand-title">TV Fleet &amp; Layout Control</span>
+          <span class="brand-hint">Instant live layout hot-reload &amp; multi-TV remote</span>
+        </div>
+      </div>
+
+      <div class="nav-actions">
+        <span id="sseStatusPill" class="sse-pill warn" title="Server-Sent Events live link">
+          <span class="sse-dot"></span>
+          <span id="sseStatusText">Connecting…</span>
+        </span>
+        <button type="button" id="refreshAllBtn" class="btn btn-sm">Refresh</button>
+        <a href="/labels.html" class="btn btn-sm">Cover Labels</a>
+        <a href="/admin.html" class="btn btn-sm">Admin</a>
+        <a href="/" class="btn btn-sm">Home</a>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- ==================== LEFT: MULTI-DEVICE FLEET SIDEBAR ==================== -->
+      <aside class="sidebar-col" aria-label="Connected TV Fleet">
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">TV Fleet</h2>
+            <span id="fleetSummaryBadge" class="badge">0 TVs</span>
+          </div>
+          <p class="panel-sub" style="margin-bottom:0.75rem;">
+            Choose Global Default or pick an individual TV to inspect, override layouts, or send commands.
+          </p>
+
+          <div id="fleetList" class="fleet-list"></div>
+
+          <div class="fleet-actions-stack">
+            <button type="button" id="pushAllClearBtn" class="btn btn-primary btn-sm">
+              Push Layout to All TVs (Clear Overrides)
+            </button>
+            <button type="button" id="resetDeviceOverrideBtn" class="btn btn-warn btn-sm hidden">
+              Reset Selected TV to Global Default
+            </button>
+          </div>
+        </section>
+
+        <!-- CURATED FULL-APP PRESETS -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2 class="panel-title">Full-App Presets</h2>
+            <span class="badge badge-blue">7 Screens</span>
+          </div>
+          <p class="panel-sub" style="margin-bottom:0.65rem;">
+            One-click architectural themes across navigation, home, detail, catalog, downloads &amp; sources.
+          </p>
+          <div id="presetsStrip" class="presets-strip"></div>
+        </section>
+      </aside>
+
+      <!-- ==================== RIGHT: DESIGN STUDIO, REMOTE DOCK & ACTIVITY LOG ==================== -->
+      <div class="main-col">
+        <!-- ACTIVE TARGET BAR -->
+        <section class="target-banner" aria-live="polite">
+          <div class="target-info">
+            <h1 id="targetHeading" class="target-title">Global Default (All TVs)</h1>
+            <span id="targetStatusBadge" class="badge badge-ok">Global Baseline</span>
+            <span id="targetPresenceBadge" class="badge hidden"></span>
+          </div>
+          <div class="target-actions">
+            <button type="button" id="editSelectedDeviceBtn" class="btn btn-sm hidden">Device Settings</button>
+            <button type="button" id="pushCurrentDesignBtn" class="btn btn-blue btn-sm">Push Current Design to All TVs</button>
+          </div>
+        </section>
+
+        <!-- DESIGN & LAYOUT STUDIO -->
+        <section class="panel" aria-label="TV Design and Layout Studio">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Design &amp; Layout Studio</h2>
+              <p class="panel-sub">32 structural layouts across all 6 TV screen groups. Strictly MediaHub dark cinema palette.</p>
+            </div>
+            <span id="studioPendingBadge" class="badge">Live Sync Ready</span>
+          </div>
+
+          <div id="studioTabs" class="studio-tabs" role="tablist" aria-label="TV Screen Groups"></div>
+
+          <div id="catalogSubscopeBar" class="subscope-bar hidden">
+            <span class="panel-sub">
+              Target screen for these 5 catalog layouts:
+            </span>
+            <div class="segmented" role="group" aria-label="Catalog layout target">
+              <button type="button" data-catalog-scope="both" class="active">Both (Browse + My List)</button>
+              <button type="button" data-catalog-scope="browseLayout">Browse Only</button>
+              <button type="button" data-catalog-scope="myListLayout">My List Only</button>
+            </div>
+          </div>
+
+          <div id="layoutsGrid" class="layouts-grid"></div>
+        </section>
+
+        <!-- REMOTE CONTROL & ACTIONS DOCK -->
+        <section class="panel" aria-label="TV Remote Control and Actions">
+          <div class="panel-head">
+            <div>
+              <h2 class="panel-title">Remote Control &amp; Actions Dock</h2>
+              <p id="remoteTargetSub" class="panel-sub">Sending commands to all online TVs.</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:0.35rem;font-size:0.78rem;color:var(--text-muted);cursor:pointer;">
+                <input type="checkbox" id="remoteBroadcastToggle" style="accent-color:var(--accent);" />
+                <span>Broadcast to All Online TVs</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="remote-grid">
+            <!-- App Lifecycle -->
+            <div class="remote-section">
+              <h3 class="remote-section-title">
+                <span>App Lifecycle</span>
+                <span id="adbReadyBadge" class="badge hidden">ADB Ready</span>
+              </h3>
+              <div class="btn-grid">
+                <button type="button" class="btn btn-sm" data-cmd="ping">Ping TV</button>
+                <button type="button" class="btn btn-sm" data-cmd="refresh">Force Refresh Data</button>
+                <button type="button" class="btn btn-sm" data-cmd="syncLabels">Sync Cover Labels</button>
+                <button type="button" class="btn btn-sm" data-cmd="clearImageCache">Clear Image Cache</button>
+                <button type="button" class="btn btn-warn btn-sm" data-cmd="restart" data-mode="in-app">Restart TV App</button>
+                <button type="button" id="adbRestartBtn" class="btn btn-danger btn-sm" data-cmd="restart" data-mode="adb">Force Restart (ADB)</button>
+              </div>
+            </div>
+
+            <!-- Jump to Screen -->
+            <div class="remote-section">
+              <h3 class="remote-section-title">
+                <span>Jump to Screen</span>
+                <span class="badge">Instant Nav</span>
+              </h3>
+              <div class="btn-grid">
+                <button type="button" class="btn btn-sm" data-nav-tab="home">Home</button>
+                <button type="button" class="btn btn-sm" data-nav-tab="downloads">Downloads</button>
+                <button type="button" class="btn btn-sm" data-nav-tab="browse">Browse</button>
+                <button type="button" class="btn btn-sm" data-nav-tab="list">My List</button>
+                <button type="button" class="btn btn-sm" data-nav-tab="search">Search</button>
+                <button type="button" class="btn btn-sm" data-nav-tab="party">Watch Party</button>
+                <button type="button" class="btn btn-sm" data-nav-screen="settings">Settings</button>
+                <button type="button" class="btn btn-sm" data-nav-screen="profiles">Profile Picker</button>
+              </div>
+            </div>
+
+            <!-- Live Playback Controls -->
+            <div class="remote-section">
+              <h3 class="remote-section-title">
+                <span>Live Playback Controls</span>
+                <span id="playbackStateBadge" class="badge">Idle</span>
+              </h3>
+
+              <div class="now-playing-card">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;">
+                  <strong id="nowPlayingTitle" style="font-size:0.86rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Nothing playing</strong>
+                  <span id="nowPlayingMediaBadge" class="badge hidden"></span>
+                </div>
+                <div class="playback-bar">
+                  <span id="nowPlayingPos">0:00</span>
+                  <div class="playback-track"><div id="nowPlayingBar" class="playback-fill"></div></div>
+                  <span id="nowPlayingDur">0:00</span>
+                </div>
+              </div>
+
+              <div class="btn-grid">
+                <button type="button" class="btn btn-success btn-sm" data-cmd="play">Play</button>
+                <button type="button" class="btn btn-sm" data-cmd="toggle">Play / Pause</button>
+                <button type="button" class="btn btn-sm" data-cmd="pause">Pause</button>
+                <button type="button" class="btn btn-sm" id="seekBackBtn">-30s Seek</button>
+                <button type="button" class="btn btn-sm" id="seekFwdBtn">+30s Seek</button>
+                <button type="button" class="btn btn-danger btn-sm" data-cmd="stop">Stop</button>
+              </div>
+
+              <form id="tvSearchForm" class="form-row">
+                <input type="text" id="tvSearchInput" class="input" placeholder="Send search query to TV…" maxlength="160" />
+                <button type="submit" class="btn btn-blue btn-sm">Search TV</button>
+              </form>
+            </div>
+
+            <!-- Profile, Toast & TV Preferences -->
+            <div class="remote-section">
+              <h3 class="remote-section-title">
+                <span>Profile &amp; TV Preferences</span>
+                <a href="/labels.html" class="badge badge-blue" style="text-decoration:none;">Labels Editor ↗</a>
+              </h3>
+
+              <div class="form-row">
+                <select id="profileSwitchSelect" class="select" aria-label="TV Active Profile">
+                  <option value="">Select profile…</option>
+                </select>
+                <button type="button" id="switchProfileBtn" class="btn btn-blue btn-sm">Switch Profile</button>
+              </div>
+
+              <form id="tvToastForm" class="form-row">
+                <input type="text" id="tvToastMessage" class="input" placeholder="Send on-screen toast message to TV…" maxlength="180" />
+                <select id="tvToastKind" class="select" style="flex:0 0 105px;" aria-label="Toast kind">
+                  <option value="info">Info</option>
+                  <option value="success">Success</option>
+                  <option value="error">Error</option>
+                </select>
+                <button type="submit" class="btn btn-sm">Send Toast</button>
+              </form>
+
+              <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0.5rem;padding-top:0.2rem;">
+                <div style="display:flex;align-items:center;gap:0.45rem;flex-wrap:wrap;">
+                  <button type="button" id="introOnBtn" class="btn btn-xs">Intro: On</button>
+                  <button type="button" id="introOffBtn" class="btn btn-xs">Intro: Off</button>
+                  <button type="button" id="introPreviewBtn" class="btn btn-blue btn-xs">Preview Intro</button>
+                </div>
+                <div style="display:flex;gap:0.4rem;">
+                  <button type="button" id="openDetailsBtn" class="btn btn-xs hidden">Open Active Details</button>
+                  <a href="/admin.html" class="btn btn-xs">Admin Panel ↗</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- LIVE ACTIVITY / COMMAND LOG -->
+        <section class="panel" aria-label="Live Command and Activity Log">
+          <div class="panel-head">
+            <div style="display:flex;align-items:center;gap:0.55rem;flex-wrap:wrap;">
+              <h2 class="panel-title">Live Activity &amp; Command Log</h2>
+              <span id="logCountBadge" class="badge">0 events</span>
+            </div>
+            <button type="button" id="toggleLogBtn" class="btn btn-xs">Collapse</button>
+          </div>
+          <div id="logContainer" class="log-list"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- DEVICE MANAGEMENT MODAL -->
+  <div id="deviceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="deviceModalTitle">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h2 id="deviceModalTitle">TV Device Settings</h2>
+        <button type="button" id="closeDeviceModalBtn" class="btn btn-xs" aria-label="Close modal">Close</button>
+      </div>
+
+      <div id="deviceModalMeta" class="kv-grid"></div>
+
+      <form id="deviceModalForm" style="display:flex;flex-direction:column;gap:0.85rem;">
+        <div class="field">
+          <label for="deviceFriendlyNameInput">Friendly Nickname</label>
+          <input type="text" id="deviceFriendlyNameInput" class="input" maxlength="60" placeholder="e.g. Living Room TV" />
+        </div>
+
+        <div class="field">
+          <label for="deviceAdbTargetInput">Optional LAN ADB Target (Frozen-App Fallback)</label>
+          <input type="text" id="deviceAdbTargetInput" class="input" maxlength="40" placeholder="e.g. 192.168.1.50:5555" />
+          <p class="field-hint">RFC1918 IP:port used only when Force Restart (ADB) is triggered or in-app SSE delivery fails.</p>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="deleteDeviceBtn" class="btn btn-danger btn-sm">Remove Device</button>
+          <div style="display:flex;gap:0.45rem;">
+            <button type="button" id="cancelDeviceModalBtn" class="btn btn-sm">Cancel</button>
+            <button type="submit" class="btn btn-primary btn-sm">Save Device</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (function initTvControlPanel() {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const esc = (v) => (window.MHUtil ? window.MHUtil.escapeHtml(v) : String(v == null ? '' : v));
+
+      const DEFAULT_DESIGN = {
+        version: 1,
+        downloadsLayout: 'accordion-expand',
+        navShellLayout: 'classic-topbar',
+        homeLayout: 'classic-billboard',
+        detailLayout: 'classic-cinematic',
+        browseLayout: 'classic-grid',
+        myListLayout: 'classic-grid',
+        sourcesLayout: 'enhanced-list'
+      };
+
+      const SCREEN_GROUPS = [
+        { key: 'downloadsLayout', label: 'Downloads', count: 8 },
+        { key: 'navShellLayout', label: 'Navigation Shell', count: 5 },
+        { key: 'homeLayout', label: 'Home', count: 5 },
+        { key: 'detailLayout', label: 'Title / Detail', count: 5 },
+        { key: 'catalogLayout', label: 'Browse & My List', count: 5 },
+        { key: 'sourcesLayout', label: 'Sources', count: 4 }
+      ];
+
+      const PRESETS = [
+        {
+          id: 'classic-mediahub',
+          name: 'Classic MediaHub',
+          desc: 'Signature top bar, full billboard, cinematic hero & accordion downloads.',
+          design: {
+            version: 1,
+            navShellLayout: 'classic-topbar',
+            homeLayout: 'classic-billboard',
+            detailLayout: 'classic-cinematic',
+            browseLayout: 'classic-grid',
+            myListLayout: 'classic-grid',
+            downloadsLayout: 'accordion-expand',
+            sourcesLayout: 'enhanced-list'
+          }
+        },
+        {
+          id: 'power-inspector',
+          name: 'Power Inspector',
+          desc: 'Left sidebar rail with persistent split-pane inspectors across downloads, catalog & sources.',
+          design: {
+            version: 1,
+            navShellLayout: 'left-sidebar-rail',
+            homeLayout: 'compact-shelves-first',
+            detailLayout: 'split-dossier',
+            browseLayout: 'split-sidebar-grid',
+            myListLayout: 'split-sidebar-grid',
+            downloadsLayout: 'split-inspector',
+            sourcesLayout: 'split-inspector'
+          }
+        },
+        {
+          id: 'cinema-minimal',
+          name: 'Cinema Minimal',
+          desc: 'Bottom cinema dock, split hero rails, floating glass dossier & wide 16:9 showcase cards.',
+          design: {
+            version: 1,
+            navShellLayout: 'bottom-cinema-dock',
+            homeLayout: 'split-hero-rails',
+            detailLayout: 'floating-glass-card',
+            browseLayout: 'landscape-grid',
+            myListLayout: 'landscape-grid',
+            downloadsLayout: 'cinematic-banners',
+            sourcesLayout: 'quality-grouped'
+          }
+        },
+        {
+          id: 'studio-editorial',
+          name: 'Studio Editorial',
+          desc: 'Floating pill dock, magazine spotlight, tabbed title deck & grouped editorial rails.',
+          design: {
+            version: 1,
+            navShellLayout: 'centered-pill-dock',
+            homeLayout: 'magazine-spotlight',
+            detailLayout: 'tabbed-deck',
+            browseLayout: 'editorial-rows',
+            myListLayout: 'editorial-rows',
+            downloadsLayout: 'spotlight-filmstrip',
+            sourcesLayout: 'enhanced-list'
+          }
+        },
+        {
+          id: 'speed-density',
+          name: 'Speed Density',
+          desc: 'High-density grids, technical ledger downloads & power-user table sources.',
+          design: {
+            version: 1,
+            navShellLayout: 'stacked-masthead',
+            homeLayout: 'poster-grid-home',
+            detailLayout: 'compact-actions-first',
+            browseLayout: 'compact-list',
+            myListLayout: 'compact-list',
+            downloadsLayout: 'technical-ledger',
+            sourcesLayout: 'compact-table'
+          }
+        }
+      ];
+
+      // Complete fallback catalog (32 structural layouts) merged with /api/tv/control/catalog
+      const FALLBACK_CATALOG = {
+        downloadsLayout: [
+          {
+            id: 'accordion-expand',
+            name: 'Accordion Expand-in-Place',
+            tagline: 'Compact rows with instant inline technical specs, actions & episode drawer expansion.',
+            highlights: ['Inline Expand', 'Episode Pack Drawer', 'Zero Context Switch']
+          },
+          {
+            id: 'poster-inline-drawer',
+            name: 'Poster Cards + Inline Drawer',
+            tagline: 'Visual 2:3 poster cards that open a full-width specs & playback drawer directly below.',
+            highlights: ['Poster Strip', 'Slide-Down Specs', 'Quick Actions']
+          },
+          {
+            id: 'split-inspector',
+            name: 'Split-Pane Technical Inspector',
+            tagline: 'Left compact download queue paired with an always-live right ffprobe & storage inspector.',
+            highlights: ['38/62 Split', 'Live ffprobe Specs', 'Drive Telemetry']
+          },
+          {
+            id: 'cinematic-banners',
+            name: 'Cinematic Wide Banners',
+            tagline: 'Full-width 16:9 backdrop banners with layered progress bars and codec badges.',
+            highlights: ['16:9 Art', 'Layered Progress', 'Cinema Focus']
+          },
+          {
+            id: 'grouped-rails',
+            name: 'Grouped Horizontal Rails',
+            tagline: 'Automatically separates Active Transfers, Movies, TV Packs & Pinned Permanent into rails.',
+            highlights: ['Smart Buckets', '40dp Rails', 'Fast Scan']
+          },
+          {
+            id: 'technical-ledger',
+            name: 'High-Density Technical Ledger',
+            tagline: 'Aligned engineering columns for codec, HDR, audio, drive, size, ratio & state.',
+            highlights: ['Aligned Columns', 'Power-User Density', 'Instant Sort']
+          },
+          {
+            id: 'spotlight-filmstrip',
+            name: 'Spotlight + Bottom Filmstrip',
+            tagline: 'Hero showcase for the focused download above a smooth horizontal filmstrip selector.',
+            highlights: ['Hero Preview', 'Bottom Filmstrip', 'Big Controls']
+          },
+          {
+            id: 'grid-slide-inspector',
+            name: 'Poster Grid + Slide-In Inspector',
+            tagline: 'Multi-column poster grid on the left with a contextual slide-in inspector panel.',
+            highlights: ['Multi-Column Grid', 'Slide-In Drawer', 'Pack Support']
+          }
+        ],
+        navShellLayout: [
+          {
+            id: 'classic-topbar',
+            name: 'Classic Top Bar',
+            tagline: 'Signature MediaHub horizontal navigation bar anchored along the top edge.',
+            highlights: ['Familiar Header', 'Full Width', 'Profile Pill']
+          },
+          {
+            id: 'centered-pill-dock',
+            name: 'Centered Floating Pill Dock',
+            tagline: 'Minimal floating glass pill centered at top for clean edge-to-edge hero art.',
+            highlights: ['Floating Pill', 'Max Hero Bleed', 'Compact Nav']
+          },
+          {
+            id: 'left-sidebar-rail',
+            name: 'Left Navigation Rail',
+            tagline: 'Persistent vertical navigation rail on the left edge for rapid tab switching.',
+            highlights: ['Vertical Rail', 'Always Reachable', 'Pro Studio']
+          },
+          {
+            id: 'stacked-masthead',
+            name: 'Stacked Cinema Masthead',
+            tagline: 'Two-tier masthead separating brand/profile identity from primary section tabs.',
+            highlights: ['Two-Tier Header', 'Clear Hierarchy', 'Editorial Feel']
+          },
+          {
+            id: 'bottom-cinema-dock',
+            name: 'Bottom Floating Cinema Dock',
+            tagline: 'Unobstructed top viewport with a sleek pill navigation dock anchored at the bottom.',
+            highlights: ['Zero Top Chrome', 'Bottom Dock', 'Pure Cinema']
+          }
+        ],
+        homeLayout: [
+          {
+            id: 'classic-billboard',
+            name: 'Classic Full Billboard',
+            tagline: 'Dramatic full-bleed hero showcase above curated horizontal discovery shelves.',
+            highlights: ['Full Billboard', 'Wordmark Art', 'Curated Shelves']
+          },
+          {
+            id: 'compact-shelves-first',
+            name: 'Compact Shelves-First',
+            tagline: 'Slim 210dp top banner leaving 70%+ vertical viewport for 2.5+ visible rows at once.',
+            highlights: ['Slim Banner', '2.5+ Rows Visible', 'Fast Browsing']
+          },
+          {
+            id: 'split-hero-rails',
+            name: 'Split Hero + Rails',
+            tagline: 'Left structured title dossier paired with a crisp 16:9 still frame above discovery rails.',
+            highlights: ['44/56 Hero Split', 'Rounded 16:9 Frame', 'Clean Dossier']
+          },
+          {
+            id: 'magazine-spotlight',
+            name: 'Magazine Spotlight',
+            tagline: 'Editorial masthead strip with wide landscape spotlight row followed by poster shelves.',
+            highlights: ['Wide Spotlight', 'Editorial Masthead', 'Mixed Cards']
+          },
+          {
+            id: 'poster-grid-home',
+            name: 'Category Tabs + Poster Grid',
+            tagline: 'Top shelf selector chip bar driving an immediate multi-column poster grid below.',
+            highlights: ['Category Chips', 'Multi-Column Grid', 'Zero Shelf Hunt']
+          }
+        ],
+        detailLayout: [
+          {
+            id: 'classic-cinematic',
+            name: 'Classic Cinematic Hero',
+            tagline: 'Full-bleed backdrop hero with lower title metadata, action row & cast/episodes below.',
+            highlights: ['Full Backdrop', 'Classic Flow', 'Trailer Ready']
+          },
+          {
+            id: 'split-dossier',
+            name: 'Split Poster & Dossier',
+            tagline: 'Crisp 2:3 poster anchored left alongside complete ratings, synopsis & action stack.',
+            highlights: ['Anchored Poster', 'Structured Dossier', 'Balanced Fold']
+          },
+          {
+            id: 'compact-actions-first',
+            name: 'Compact Actions-First',
+            tagline: 'Tighter 36% upper backdrop bringing Play, Sources & Episodes right above the fold.',
+            highlights: ['Actions Above Fold', 'Fast Launch', 'Tight Hero']
+          },
+          {
+            id: 'tabbed-deck',
+            name: 'Tabbed Detail Deck',
+            tagline: 'Sleek upper hero with clean horizontal tabs for Overview, Episodes, Cast & Similar.',
+            highlights: ['Overview/Episodes Tabs', 'Zero Long Scroll', 'Clean Deck']
+          },
+          {
+            id: 'floating-glass-card',
+            name: 'Floating Glass Dossier Card',
+            tagline: 'Unobstructed backdrop behind a crisp left-anchored CinemaPanel dossier card.',
+            highlights: ['Unobstructed Art', 'Left Glass Card', 'Vertical Actions']
+          }
+        ],
+        catalogLayout: [
+          {
+            id: 'classic-grid',
+            name: 'Classic 2:3 Poster Grid',
+            tagline: 'Crisp multi-column vertical poster grid with clean focus framing and corner badges.',
+            highlights: ['2:3 Posters', 'High Capacity', 'Cover Labels']
+          },
+          {
+            id: 'landscape-grid',
+            name: '16:9 Landscape Backdrop Grid',
+            tagline: '3-column wide backdrop cards with dark bottom scrim, year, rating & media badge.',
+            highlights: ['3-Column 16:9', 'Wide Art', 'Rich Captions']
+          },
+          {
+            id: 'split-sidebar-grid',
+            name: 'Split Preview Sidebar + Grid',
+            tagline: 'Persistent left 30% preview inspector showing focused title details beside the grid.',
+            highlights: ['30/70 Split', 'Live Synopsis', 'Instant Preview']
+          },
+          {
+            id: 'compact-list',
+            name: 'Compact Metadata List',
+            tagline: 'High-density vertical list with poster thumbnail, rating, badge & 2-line overview.',
+            highlights: ['High Density', '2-Line Synopsis', 'Quick Scan']
+          },
+          {
+            id: 'editorial-rows',
+            name: 'Editorial Grouped Rails',
+            tagline: 'Automatically organizes titles into curated horizontal rails by genre, decade or type.',
+            highlights: ['Auto-Grouped', 'Horizontal Rails', '40dp Edges']
+          }
+        ],
+        sourcesLayout: [
+          {
+            id: 'enhanced-list',
+            name: 'Upgraded Technical Release Cards',
+            tagline: 'Structured release cards with HDR/codec/audio pills, seeder health & LocalBlue On-Drive badge.',
+            highlights: ['Parsed Tech Pills', 'Seeder Health', 'LocalBlue On-Drive']
+          },
+          {
+            id: 'split-inspector',
+            name: 'Split-Pane Release Inspector',
+            tagline: 'Compact left release picker paired with a full technical breakdown & action panel.',
+            highlights: ['Compact Queue', 'Full Filename & Flags', 'Side Actions']
+          },
+          {
+            id: 'compact-table',
+            name: 'Compact Power-User Table',
+            tagline: 'Aligned table columns for Quality/HDR, Codec/Audio, Size, Seeds, Release & Status.',
+            highlights: ['Table Columns', 'Max Releases Visible', 'Rapid Compare']
+          },
+          {
+            id: 'quality-grouped',
+            name: 'Quality-Tier Grouped Sections',
+            tagline: 'Groups sources into On Drive (Instant Play), 4K UHD, 1080p Full HD & 720p/Other.',
+            highlights: ['On-Drive First', '4K / 1080p Tiers', 'Clear Headers']
+          }
+        ]
+      };
+
+      const state = {
+        catalog: FALLBACK_CATALOG,
+        defaults: { ...DEFAULT_DESIGN },
+        globalDesign: { ...DEFAULT_DESIGN },
+        devices: [],
+        recentLogs: [],
+        profiles: [],
+        selectedTarget: 'global', // 'global' or deviceId
+        activeTab: 'downloadsLayout',
+        catalogScope: 'both', // 'both' | 'browseLayout' | 'myListLayout'
+        editingDeviceId: null,
+        inlineRenameId: null,
+        logCollapsed: false,
+        sseConnected: false
+      };
+
+      let eventSource = null;
+      let reconnectTimer = null;
+
+      /* -------------------------------------------------- API & Toast */
+      async function api(url, options = {}) {
+        if (window.MHUtil && typeof window.MHUtil.apiFetch === 'function') {
+          return window.MHUtil.apiFetch(url, options);
+        }
+        const headers = { 'Content-Type': 'application/json', ...(options.headers || {}) };
+        const res = await fetch(url, { credentials: 'include', ...options, headers });
+        if (res.status === 204) return null;
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+        return data;
+      }
+
+      function notify(message, kind = 'info') {
+        if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+          const mapped = kind === 'error' ? 'bad' : kind === 'success' ? 'ok' : 'info';
+          window.MHUtil.toast(message, mapped);
+        } else {
+          console.log(`[${kind}] ${message}`);
+        }
+      }
+
+      function formatDuration(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        const r = s % 60;
+        if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+        return `${m}:${String(r).padStart(2, '0')}`;
+      }
+
+      function formatRelTime(ts) {
+        if (!ts) return 'Never';
+        const d = new Date(ts);
+        if (Number.isNaN(d.getTime())) return String(ts);
+        const diff = Math.max(0, Math.round((Date.now() - d.getTime()) / 1000));
+        if (diff < 10) return 'Just now';
+        if (diff < 60) return `${diff}s ago`;
+        if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+        if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+        return d.toLocaleDateString();
+      }
+
+      function formatClock(ts) {
+        if (!ts) return '--:--:--';
+        const d = new Date(ts);
+        if (Number.isNaN(d.getTime())) return '--:--:--';
+        return d.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      }
+
+      /* -------------------------------------------------- State Helpers */
+      function normalizeDesign(raw) {
+        const base = { ...state.defaults, ...(raw || {}) };
+        base.version = Number(base.version) || 1;
+        return base;
+      }
+
+      function getSelectedDevice() {
+        if (state.selectedTarget === 'global') return null;
+        return state.devices.find((d) => d.deviceId === state.selectedTarget) || null;
+      }
+
+      function getCurrentEditedDesign() {
+        const dev = getSelectedDevice();
+        if (!dev) return normalizeDesign(state.globalDesign);
+        return normalizeDesign(dev.effectiveDesign || dev.designOverride || state.globalDesign);
+      }
+
+      function getCatalogItemsForTab(tabKey) {
+        if (tabKey === 'catalogLayout') {
+          return state.catalog.browseLayout || state.catalog.catalogLayout || FALLBACK_CATALOG.catalogLayout;
+        }
+        return state.catalog[tabKey] || FALLBACK_CATALOG[tabKey] || [];
+      }
+
+      function mergeCatalog(serverCatalog) {
+        if (!serverCatalog || typeof serverCatalog !== 'object') return;
+        const next = { ...FALLBACK_CATALOG };
+        Object.keys(FALLBACK_CATALOG).forEach((key) => {
+          if (key === 'catalogLayout') {
+            const srv = serverCatalog.browseLayout || serverCatalog.myListLayout;
+            if (Array.isArray(srv) && srv.length) {
+              next.catalogLayout = mergeItems(FALLBACK_CATALOG.catalogLayout, srv);
+            }
+          } else if (Array.isArray(serverCatalog[key]) && serverCatalog[key].length) {
+            next[key] = mergeItems(FALLBACK_CATALOG[key], serverCatalog[key]);
+          }
+        });
+        state.catalog = next;
+      }
+
+      function mergeItems(fallbackList, serverList) {
+        const byId = new Map(fallbackList.map((item) => [item.id, item]));
+        const out = [];
+        serverList.forEach((srv) => {
+          if (!srv || !srv.id) return;
+          const fb = byId.get(srv.id) || {};
+          out.push({
+            id: srv.id,
+            name: srv.name || fb.name || srv.id,
+            tagline: srv.tagline || srv.description || fb.tagline || '',
+            highlights: Array.isArray(srv.highlights) && srv.highlights.length ? srv.highlights : (fb.highlights || [])
+          });
+        });
+        // Append any missing fallback items just in case
+        fallbackList.forEach((fb) => {
+          if (!out.some((x) => x.id === fb.id)) out.push(fb);
+        });
+        return out;
+      }
+
+      function getDeviceDisplayName(dev) {
+        if (!dev) return 'Unknown TV';
+        return dev.friendlyName || dev.modelName || dev.deviceId || 'TV Device';
+      }
+
+      /* -------------------------------------------------- Custom Inline SVG Schematics (32 Layouts) */
+      function renderLayoutSvg(groupKey, id) {
+        const bg = '#07080c';
+        const surface = '#0f1219';
+        const card = '#171c28';
+        const hover = '#1f2534';
+        const red = '#e50914';
+        const blue = '#3b82f6';
+        const green = '#10b981';
+        const amber = '#f59e0b';
+        const text = '#f8fafc';
+        const muted = '#64748b';
+        const stroke = 'rgba(255,255,255,0.14)';
+
+        const rect = (x, y, w, h, fill = card, rx = 3, st = stroke) =>
+          `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}" stroke="${st}" stroke-width="0.7"/>`;
+        const line = (x, y, w, h = 3, fill = muted, rx = 1.5) =>
+          `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}"/>`;
+
+        let inner = '';
+
+        // 1. DOWNLOADS (8)
+        if (groupKey === 'downloadsLayout') {
+          if (id === 'accordion-expand') {
+            inner = `
+              ${rect(10, 10, 140, 14, surface, 3)}
+              ${line(16, 15, 36, 4, text)}
+              ${rect(124, 14, 20, 6, blue, 2)}
+              ${rect(10, 28, 140, 34, card, 4, green)}
+              ${rect(15, 33, 18, 24, hover, 2)}
+              ${line(38, 34, 52, 4, text)}
+              ${line(38, 41, 24, 3, blue)}
+              ${line(65, 41, 20, 3, green)}
+              ${line(38, 48, 80, 2.5, muted)}
+              ${rect(118, 33, 26, 8, red, 2)}
+              ${rect(118, 44, 26, 8, hover, 2)}
+              ${rect(10, 66, 140, 14, surface, 3)}
+              ${line(16, 71, 48, 4, muted)}
+              ${rect(128, 70, 16, 5, amber, 2)}
+            `;
+          } else if (id === 'poster-inline-drawer') {
+            inner = `
+              ${rect(10, 8, 24, 34, card, 3, red)}
+              ${rect(39, 8, 24, 34, surface, 3)}
+              ${rect(68, 8, 24, 34, surface, 3)}
+              ${rect(97, 8, 24, 34, surface, 3)}
+              ${rect(126, 8, 24, 34, surface, 3)}
+              ${rect(10, 47, 140, 35, card, 4, blue)}
+              ${line(16, 53, 56, 4, text)}
+              ${line(16, 61, 22, 3, blue)}
+              ${line(42, 61, 22, 3, green)}
+              ${line(16, 68, 74, 3, muted)}
+              ${rect(112, 54, 30, 9, red, 2)}
+              ${rect(112, 66, 30, 9, hover, 2)}
+            `;
+          } else if (id === 'split-inspector') {
+            inner = `
+              ${rect(8, 8, 52, 74, surface, 4)}
+              ${rect(12, 13, 44, 13, card, 3, red)}
+              ${line(16, 18, 28, 3.5, text)}
+              ${rect(12, 29, 44, 13, hover, 3)}
+              ${line(16, 34, 24, 3, muted)}
+              ${rect(12, 45, 44, 13, hover, 3)}
+              ${line(16, 50, 30, 3, muted)}
+              ${rect(65, 8, 87, 74, card, 4, blue)}
+              ${rect(71, 14, 24, 34, hover, 3)}
+              ${line(100, 16, 44, 4.5, text)}
+              ${line(100, 24, 20, 3, blue)}
+              ${line(123, 24, 20, 3, green)}
+              ${line(100, 31, 40, 3, muted)}
+              ${line(100, 37, 34, 3, muted)}
+              ${rect(71, 54, 75, 10, surface, 2)}
+              ${rect(71, 68, 35, 9, red, 2)}
+              ${rect(110, 68, 36, 9, hover, 2)}
+            `;
+          } else if (id === 'cinematic-banners') {
+            inner = `
+              ${rect(8, 8, 144, 34, card, 4, red)}
+              ${rect(12, 12, 56, 26, hover, 3)}
+              ${line(74, 15, 58, 4.5, text)}
+              ${line(74, 23, 26, 3, blue)}
+              ${line(104, 23, 22, 3, green)}
+              ${line(74, 31, 70, 3, red)}
+              ${rect(8, 47, 144, 34, surface, 4)}
+              ${rect(12, 51, 56, 26, hover, 3)}
+              ${line(74, 54, 52, 4, text)}
+              ${line(74, 62, 32, 3, amber)}
+              ${line(74, 70, 44, 3, muted)}
+            `;
+          } else if (id === 'grouped-rails') {
+            inner = `
+              ${line(10, 8, 38, 3.5, green)}
+              ${rect(10, 14, 32, 20, card, 3, green)}
+              ${rect(46, 14, 32, 20, surface, 3)}
+              ${rect(82, 14, 32, 20, surface, 3)}
+              ${rect(118, 14, 32, 20, surface, 3)}
+              ${line(10, 40, 32, 3.5, text)}
+              ${rect(10, 46, 24, 34, card, 3, red)}
+              ${rect(38, 46, 24, 34, surface, 3)}
+              ${rect(66, 46, 24, 34, surface, 3)}
+              ${rect(94, 46, 24, 34, surface, 3)}
+              ${rect(122, 46, 24, 34, surface, 3)}
+            `;
+          } else if (id === 'technical-ledger') {
+            inner = `
+              ${rect(8, 8, 144, 10, hover, 2)}
+              ${line(12, 12, 24, 2.5, muted)}
+              ${line(56, 12, 18, 2.5, muted)}
+              ${line(84, 12, 18, 2.5, muted)}
+              ${line(112, 12, 14, 2.5, muted)}
+              ${line(134, 12, 14, 2.5, muted)}
+              ${rect(8, 21, 144, 12, card, 2, blue)}
+              ${line(12, 26, 36, 3, text)}
+              ${line(56, 26, 16, 3, blue)}
+              ${line(84, 26, 18, 3, green)}
+              ${line(112, 26, 12, 3, text)}
+              ${line(134, 26, 12, 3, green)}
+              ${rect(8, 36, 144, 12, surface, 2)}
+              ${line(12, 41, 32, 3, muted)}
+              ${line(56, 41, 16, 3, amber)}
+              ${line(84, 41, 18, 3, muted)}
+              ${rect(8, 51, 144, 12, surface, 2)}
+              ${line(12, 56, 38, 3, muted)}
+              ${rect(8, 66, 144, 12, surface, 2)}
+              ${line(12, 71, 28, 3, muted)}
+            `;
+          } else if (id === 'spotlight-filmstrip') {
+            inner = `
+              ${rect(8, 8, 144, 44, card, 4, red)}
+              ${rect(14, 13, 44, 34, hover, 3)}
+              ${line(64, 16, 62, 5, text)}
+              ${line(64, 24, 22, 3, blue)}
+              ${line(90, 24, 24, 3, green)}
+              ${rect(64, 34, 28, 9, red, 2)}
+              ${rect(96, 34, 28, 9, hover, 2)}
+              ${rect(8, 56, 33, 25, card, 3, red)}
+              ${rect(45, 56, 33, 25, surface, 3)}
+              ${rect(82, 56, 33, 25, surface, 3)}
+              ${rect(119, 56, 33, 25, surface, 3)}
+            `;
+          } else {
+            // grid-slide-inspector
+            inner = `
+              ${rect(8, 8, 28, 35, card, 3, red)}
+              ${rect(40, 8, 28, 35, surface, 3)}
+              ${rect(72, 8, 28, 35, surface, 3)}
+              ${rect(8, 47, 28, 35, surface, 3)}
+              ${rect(40, 47, 28, 35, surface, 3)}
+              ${rect(72, 47, 28, 35, surface, 3)}
+              ${rect(105, 8, 47, 74, card, 4, blue)}
+              ${line(111, 15, 34, 4, text)}
+              ${line(111, 23, 22, 3, blue)}
+              ${line(111, 30, 32, 2.5, muted)}
+              ${line(111, 36, 28, 2.5, muted)}
+              ${rect(111, 56, 35, 9, red, 2)}
+              ${rect(111, 68, 35, 9, hover, 2)}
+            `;
+          }
+        }
+
+        // 2. NAV SHELL (5)
+        else if (groupKey === 'navShellLayout') {
+          if (id === 'classic-topbar') {
+            inner = `
+              ${rect(8, 8, 144, 13, card, 3, red)}
+              ${line(13, 13, 18, 4, red)}
+              ${line(38, 13, 16, 3.5, text)}
+              ${line(58, 13, 16, 3.5, muted)}
+              ${line(78, 13, 16, 3.5, muted)}
+              ${rect(134, 11, 14, 7, blue, 3.5)}
+              ${rect(8, 25, 144, 57, surface, 4)}
+            `;
+          } else if (id === 'centered-pill-dock') {
+            inner = `
+              ${rect(8, 8, 144, 74, surface, 4)}
+              ${rect(38, 13, 84, 12, hover, 6, blue)}
+              ${line(46, 18, 14, 3, text)}
+              ${line(64, 18, 14, 3, muted)}
+              ${line(82, 18, 14, 3, muted)}
+              ${line(100, 18, 14, 3, red)}
+            `;
+          } else if (id === 'left-sidebar-rail') {
+            inner = `
+              ${rect(8, 8, 26, 74, card, 4, red)}
+              ${line(13, 15, 16, 4, red)}
+              ${rect(12, 25, 18, 6, blue, 2)}
+              ${line(12, 36, 16, 3, muted)}
+              ${line(12, 43, 16, 3, muted)}
+              ${line(12, 50, 16, 3, muted)}
+              ${rect(38, 8, 114, 74, surface, 4)}
+            `;
+          } else if (id === 'stacked-masthead') {
+            inner = `
+              ${rect(8, 8, 144, 10, surface, 2)}
+              ${line(13, 11.5, 22, 3.5, red)}
+              ${rect(130, 10.5, 18, 5, blue, 2.5)}
+              ${rect(8, 21, 144, 10, card, 2, red)}
+              ${line(14, 25, 16, 3, text)}
+              ${line(35, 25, 18, 3, muted)}
+              ${line(58, 25, 16, 3, muted)}
+              ${rect(8, 35, 144, 47, surface, 4)}
+            `;
+          } else {
+            // bottom-cinema-dock
+            inner = `
+              ${rect(8, 8, 144, 74, surface, 4)}
+              ${rect(36, 65, 88, 12, card, 6, red)}
+              ${line(45, 70, 14, 3, red)}
+              ${line(63, 70, 14, 3, text)}
+              ${line(81, 70, 14, 3, muted)}
+              ${line(99, 70, 16, 3, blue)}
+            `;
+          }
+        }
+
+        // 3. HOME (5)
+        else if (groupKey === 'homeLayout') {
+          if (id === 'classic-billboard') {
+            inner = `
+              ${rect(8, 8, 144, 42, card, 4, red)}
+              ${line(15, 28, 52, 5, text)}
+              ${line(15, 36, 70, 2.5, muted)}
+              ${rect(15, 41, 22, 6, red, 2)}
+              ${rect(10, 55, 24, 27, surface, 3)}
+              ${rect(38, 55, 24, 27, surface, 3)}
+              ${rect(66, 55, 24, 27, surface, 3)}
+              ${rect(94, 55, 24, 27, surface, 3)}
+              ${rect(122, 55, 24, 27, surface, 3)}
+            `;
+          } else if (id === 'compact-shelves-first') {
+            inner = `
+              ${rect(8, 8, 144, 20, card, 4, blue)}
+              ${line(14, 14, 48, 4.5, text)}
+              ${line(14, 21, 34, 2.5, muted)}
+              ${rect(10, 32, 24, 22, surface, 3, red)}
+              ${rect(38, 32, 24, 22, surface, 3)}
+              ${rect(66, 32, 24, 22, surface, 3)}
+              ${rect(94, 32, 24, 22, surface, 3)}
+              ${rect(122, 32, 24, 22, surface, 3)}
+              ${rect(10, 58, 24, 22, surface, 3)}
+              ${rect(38, 58, 24, 22, surface, 3)}
+              ${rect(66, 58, 24, 22, surface, 3)}
+              ${rect(94, 58, 24, 22, surface, 3)}
+              ${rect(122, 58, 24, 22, surface, 3)}
+            `;
+          } else if (id === 'split-hero-rails') {
+            inner = `
+              ${rect(8, 8, 62, 38, card, 4)}
+              ${line(13, 14, 42, 4.5, text)}
+              ${line(13, 22, 24, 3, blue)}
+              ${line(13, 28, 48, 2.5, muted)}
+              ${rect(13, 35, 24, 6, red, 2)}
+              ${rect(74, 8, 78, 38, hover, 4, red)}
+              ${rect(10, 51, 24, 30, surface, 3)}
+              ${rect(38, 51, 24, 30, surface, 3)}
+              ${rect(66, 51, 24, 30, surface, 3)}
+              ${rect(94, 51, 24, 30, surface, 3)}
+              ${rect(122, 51, 24, 30, surface, 3)}
+            `;
+          } else if (id === 'magazine-spotlight') {
+            inner = `
+              ${rect(8, 8, 144, 10, surface, 2)}
+              ${line(14, 11.5, 44, 3, amber)}
+              ${rect(8, 22, 46, 26, card, 3, red)}
+              ${rect(57, 22, 46, 26, card, 3)}
+              ${rect(106, 22, 46, 26, card, 3)}
+              ${rect(10, 53, 24, 29, surface, 3)}
+              ${rect(38, 53, 24, 29, surface, 3)}
+              ${rect(66, 53, 24, 29, surface, 3)}
+              ${rect(94, 53, 24, 29, surface, 3)}
+              ${rect(122, 53, 24, 29, surface, 3)}
+            `;
+          } else {
+            // poster-grid-home
+            inner = `
+              ${rect(10, 8, 26, 9, red, 4)}
+              ${rect(40, 8, 28, 9, surface, 4)}
+              ${rect(72, 8, 28, 9, surface, 4)}
+              ${rect(104, 8, 28, 9, surface, 4)}
+              ${rect(10, 22, 25, 28, card, 3, blue)}
+              ${rect(39, 22, 25, 28, surface, 3)}
+              ${rect(68, 22, 25, 28, surface, 3)}
+              ${rect(97, 22, 25, 28, surface, 3)}
+              ${rect(126, 22, 25, 28, surface, 3)}
+              ${rect(10, 54, 25, 28, surface, 3)}
+              ${rect(39, 54, 25, 28, surface, 3)}
+              ${rect(68, 54, 25, 28, surface, 3)}
+              ${rect(97, 54, 25, 28, surface, 3)}
+              ${rect(126, 54, 25, 28, surface, 3)}
+            `;
+          }
+        }
+
+        // 4. DETAIL (5)
+        else if (groupKey === 'detailLayout') {
+          if (id === 'classic-cinematic') {
+            inner = `
+              ${rect(8, 8, 144, 46, card, 4)}
+              ${line(14, 28, 56, 5, text)}
+              ${line(14, 36, 76, 2.5, muted)}
+              ${rect(14, 42, 26, 7, red, 2)}
+              ${rect(44, 42, 26, 7, hover, 2)}
+              ${rect(10, 58, 32, 24, surface, 3)}
+              ${rect(46, 58, 32, 24, surface, 3)}
+              ${rect(82, 58, 32, 24, surface, 3)}
+              ${rect(118, 58, 32, 24, surface, 3)}
+            `;
+          } else if (id === 'split-dossier') {
+            inner = `
+              ${rect(10, 10, 34, 48, card, 4, blue)}
+              ${rect(50, 10, 100, 48, surface, 4)}
+              ${line(56, 15, 58, 5, text)}
+              ${line(56, 24, 24, 3, blue)}
+              ${line(84, 24, 22, 3, green)}
+              ${line(56, 31, 84, 2.5, muted)}
+              ${line(56, 36, 72, 2.5, muted)}
+              ${rect(56, 44, 28, 8, red, 2)}
+              ${rect(88, 44, 28, 8, hover, 2)}
+              ${rect(10, 62, 32, 20, surface, 3)}
+              ${rect(46, 62, 32, 20, surface, 3)}
+              ${rect(82, 62, 32, 20, surface, 3)}
+              ${rect(118, 62, 32, 20, surface, 3)}
+            `;
+          } else if (id === 'compact-actions-first') {
+            inner = `
+              ${rect(8, 8, 144, 24, card, 4)}
+              ${line(14, 16, 54, 4.5, text)}
+              ${line(14, 23, 30, 3, amber)}
+              ${rect(10, 36, 30, 9, red, 2)}
+              ${rect(44, 36, 30, 9, blue, 2)}
+              ${rect(78, 36, 30, 9, hover, 2)}
+              ${rect(10, 50, 44, 32, surface, 3)}
+              ${rect(58, 50, 44, 32, surface, 3)}
+              ${rect(106, 50, 44, 32, surface, 3)}
+            `;
+          } else if (id === 'tabbed-deck') {
+            inner = `
+              ${rect(8, 8, 144, 28, card, 4)}
+              ${line(14, 22, 54, 4.5, text)}
+              ${rect(10, 40, 28, 8, red, 3)}
+              ${rect(42, 40, 28, 8, surface, 3)}
+              ${rect(74, 40, 28, 8, surface, 3)}
+              ${rect(106, 40, 28, 8, surface, 3)}
+              ${rect(10, 52, 140, 30, surface, 4, blue)}
+              ${line(16, 59, 90, 3, muted)}
+              ${line(16, 66, 75, 3, muted)}
+              ${line(16, 73, 55, 3, muted)}
+            `;
+          } else {
+            // floating-glass-card
+            inner = `
+              ${rect(8, 8, 144, 74, surface, 4)}
+              ${rect(14, 14, 62, 62, hover, 5, red)}
+              ${line(20, 21, 46, 5, text)}
+              ${line(20, 29, 26, 3, blue)}
+              ${line(20, 36, 48, 2.5, muted)}
+              ${line(20, 41, 42, 2.5, muted)}
+              ${rect(20, 49, 48, 8, red, 2)}
+              ${rect(20, 60, 48, 8, card, 2)}
+            `;
+          }
+        }
+
+        // 5. BROWSE & MY LIST (5)
+        else if (groupKey === 'catalogLayout') {
+          if (id === 'classic-grid') {
+            inner = `
+              ${rect(10, 8, 25, 34, card, 3, red)}
+              ${rect(39, 8, 25, 34, surface, 3)}
+              ${rect(68, 8, 25, 34, surface, 3)}
+              ${rect(97, 8, 25, 34, surface, 3)}
+              ${rect(126, 8, 25, 34, surface, 3)}
+              ${rect(10, 46, 25, 34, surface, 3)}
+              ${rect(39, 46, 25, 34, surface, 3)}
+              ${rect(68, 46, 25, 34, surface, 3)}
+              ${rect(97, 46, 25, 34, surface, 3)}
+              ${rect(126, 46, 25, 34, surface, 3)}
+            `;
+          } else if (id === 'landscape-grid') {
+            inner = `
+              ${rect(10, 10, 44, 32, card, 3, red)}
+              ${line(14, 33, 28, 3, text)}
+              ${rect(58, 10, 44, 32, surface, 3)}
+              ${line(62, 33, 24, 3, muted)}
+              ${rect(106, 10, 44, 32, surface, 3)}
+              ${line(110, 33, 26, 3, muted)}
+              ${rect(10, 47, 44, 32, surface, 3)}
+              ${rect(58, 47, 44, 32, surface, 3)}
+              ${rect(106, 47, 44, 32, surface, 3)}
+            `;
+          } else if (id === 'split-sidebar-grid') {
+            inner = `
+              ${rect(8, 8, 44, 74, card, 4, blue)}
+              ${rect(14, 14, 32, 20, hover, 3)}
+              ${line(14, 39, 30, 4, text)}
+              ${line(14, 46, 20, 3, amber)}
+              ${line(14, 53, 32, 2.5, muted)}
+              ${line(14, 58, 28, 2.5, muted)}
+              ${rect(57, 8, 28, 34, surface, 3, red)}
+              ${rect(89, 8, 28, 34, surface, 3)}
+              ${rect(121, 8, 28, 34, surface, 3)}
+              ${rect(57, 47, 28, 34, surface, 3)}
+              ${rect(89, 47, 28, 34, surface, 3)}
+              ${rect(121, 47, 28, 34, surface, 3)}
+            `;
+          } else if (id === 'compact-list') {
+            inner = `
+              ${rect(10, 8, 140, 16, card, 3, red)}
+              ${rect(14, 11, 9, 10, hover, 1.5)}
+              ${line(27, 12, 48, 3.5, text)}
+              ${line(27, 18, 70, 2.5, muted)}
+              ${rect(10, 28, 140, 16, surface, 3)}
+              ${rect(14, 31, 9, 10, hover, 1.5)}
+              ${line(27, 32, 42, 3.5, muted)}
+              ${rect(10, 48, 140, 16, surface, 3)}
+              ${rect(14, 51, 9, 10, hover, 1.5)}
+              ${line(27, 52, 50, 3.5, muted)}
+              ${rect(10, 68, 140, 14, surface, 3)}
+            `;
+          } else {
+            // editorial-rows
+            inner = `
+              ${line(10, 9, 34, 3.5, text)}
+              ${rect(10, 16, 24, 28, card, 3, red)}
+              ${rect(38, 16, 24, 28, surface, 3)}
+              ${rect(66, 16, 24, 28, surface, 3)}
+              ${rect(94, 16, 24, 28, surface, 3)}
+              ${rect(122, 16, 24, 28, surface, 3)}
+              ${line(10, 49, 40, 3.5, blue)}
+              ${rect(10, 56, 24, 26, surface, 3)}
+              ${rect(38, 56, 24, 26, surface, 3)}
+              ${rect(66, 56, 24, 26, surface, 3)}
+              ${rect(94, 56, 24, 26, surface, 3)}
+              ${rect(122, 56, 24, 26, surface, 3)}
+            `;
+          }
+        }
+
+        // 6. SOURCES (4)
+        else if (groupKey === 'sourcesLayout') {
+          if (id === 'enhanced-list') {
+            inner = `
+              ${rect(10, 8, 140, 22, card, 4, blue)}
+              ${line(15, 13, 20, 3.5, blue)}
+              ${line(38, 13, 18, 3.5, green)}
+              ${line(59, 13, 20, 3.5, amber)}
+              ${line(15, 20, 74, 3, text)}
+              ${rect(122, 13, 23, 11, red, 2)}
+              ${rect(10, 34, 140, 22, surface, 4)}
+              ${line(15, 39, 20, 3.5, amber)}
+              ${line(38, 39, 18, 3.5, muted)}
+              ${line(15, 46, 68, 3, muted)}
+              ${rect(10, 60, 140, 22, surface, 4)}
+              ${line(15, 65, 20, 3.5, green)}
+              ${line(15, 72, 60, 3, muted)}
+            `;
+          } else if (id === 'split-inspector') {
+            inner = `
+              ${rect(8, 8, 72, 74, surface, 4)}
+              ${rect(12, 13, 64, 14, card, 3, blue)}
+              ${line(16, 17, 16, 3, blue)}
+              ${line(35, 17, 32, 3, text)}
+              ${rect(12, 31, 64, 14, hover, 3)}
+              ${rect(12, 49, 64, 14, hover, 3)}
+              ${rect(84, 8, 68, 74, card, 4, red)}
+              ${line(90, 15, 48, 4, text)}
+              ${line(90, 23, 22, 3, blue)}
+              ${line(116, 23, 22, 3, green)}
+              ${line(90, 31, 52, 2.5, muted)}
+              ${line(90, 37, 46, 2.5, muted)}
+              ${rect(90, 56, 56, 9, red, 2)}
+              ${rect(90, 68, 56, 9, hover, 2)}
+            `;
+          } else if (id === 'compact-table') {
+            inner = `
+              ${rect(8, 8, 144, 10, hover, 2)}
+              ${line(12, 12, 18, 2.5, muted)}
+              ${line(36, 12, 22, 2.5, muted)}
+              ${line(64, 12, 14, 2.5, muted)}
+              ${line(84, 12, 14, 2.5, muted)}
+              ${line(104, 12, 36, 2.5, muted)}
+              ${rect(8, 21, 144, 11, card, 2, blue)}
+              ${line(12, 25, 18, 3, blue)}
+              ${line(36, 25, 22, 3, green)}
+              ${line(64, 25, 14, 3, text)}
+              ${line(84, 25, 12, 3, green)}
+              ${line(104, 25, 38, 3, text)}
+              ${rect(8, 35, 144, 11, surface, 2)}
+              ${rect(8, 49, 144, 11, surface, 2)}
+              ${rect(8, 63, 144, 11, surface, 2)}
+            `;
+          } else {
+            // quality-grouped
+            inner = `
+              ${line(10, 8, 40, 3.5, blue)}
+              ${rect(10, 14, 140, 15, card, 3, blue)}
+              ${line(15, 20, 64, 3, text)}
+              ${line(10, 34, 26, 3.5, amber)}
+              ${rect(10, 40, 140, 14, surface, 3)}
+              ${line(10, 59, 34, 3.5, green)}
+              ${rect(10, 65, 140, 14, surface, 3)}
+            `;
+          }
+        }
+
+        return `<svg viewBox="0 0 160 90" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <rect x="0" y="0" width="160" height="90" fill="${bg}"/>
+          ${inner}
+        </svg>`;
+      }
+
+      /* -------------------------------------------------- Render Functions */
+      function renderFleet() {
+        const list = $('fleetList');
+        const onlineCount = state.devices.filter((d) => d.online).length;
+        $('fleetSummaryBadge').textContent = `${onlineCount}/${state.devices.length} Online`;
+
+        const cards = [];
+
+        // Global Default Card
+        const globalSelected = state.selectedTarget === 'global';
+        cards.push(`
+          <div class="device-card ${globalSelected ? 'selected' : ''}" data-select-target="global" role="button" tabindex="0">
+            <div class="device-top">
+              <div class="device-name-row">
+                <span class="presence-dot ${onlineCount > 0 ? 'online' : ''}"></span>
+                <span class="device-name">Global Default (All TVs)</span>
+              </div>
+              <span class="badge badge-ok">${onlineCount} Live</span>
+            </div>
+            <div class="device-meta">
+              <span>${esc(state.globalDesign.navShellLayout)}</span>
+              <span>·</span>
+              <span>${esc(state.globalDesign.homeLayout)}</span>
+              <span>·</span>
+              <span>${esc(state.globalDesign.downloadsLayout)}</span>
+            </div>
+          </div>
+        `);
+
+        state.devices.forEach((dev) => {
+          const isSelected = state.selectedTarget === dev.deviceId;
+          const ls = dev.lastState || {};
+          const name = getDeviceDisplayName(dev);
+          const isRenaming = state.inlineRenameId === dev.deviceId;
+          const screenLabel = ls.currentScreen || ls.currentTab || 'Idle';
+          const dur = Number(ls.durationSec) || 0;
+          const pos = Number(ls.positionSec) || 0;
+          const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
+          const isPlayingNow = Boolean(ls.isPlaying || ls.playbackState === 'playing' || ls.playbackState === 'paused' || ls.title);
+
+          cards.push(`
+            <div class="device-card ${isSelected ? 'selected' : ''}" data-select-target="${esc(dev.deviceId)}" role="button" tabindex="0">
+              <div class="device-top">
+                <div class="device-name-row">
+                  <span class="presence-dot ${dev.online ? 'online' : ''}" title="${dev.online ? 'Online' : 'Offline'}"></span>
+                  ${isRenaming ? `
+                    <div class="inline-rename-row" style="flex:1;" onclick="event.stopPropagation()">
+                      <input type="text" class="input" style="padding:0.22rem 0.45rem;font-size:0.78rem;" id="inlineRenameInput" value="${esc(dev.friendlyName || name)}" maxlength="60" />
+                      <button type="button" class="btn btn-primary btn-xs" data-save-rename="${esc(dev.deviceId)}">Save</button>
+                      <button type="button" class="btn btn-xs" data-cancel-rename="1">✕</button>
+                    </div>
+                  ` : `
+                    <span class="device-name" title="${esc(name)}">${esc(name)}</span>
+                  `}
+                </div>
+                ${!isRenaming ? `
+                  <div class="device-icon-actions" onclick="event.stopPropagation()">
+                    <button type="button" class="icon-btn" title="Rename TV" aria-label="Rename ${esc(name)}" data-start-rename="${esc(dev.deviceId)}">✎</button>
+                    <button type="button" class="icon-btn" title="Device Settings" aria-label="Settings for ${esc(name)}" data-open-modal="${esc(dev.deviceId)}">⚙</button>
+                  </div>
+                ` : ''}
+              </div>
+
+              <div class="device-meta">
+                ${dev.modelName ? `<span>${esc(dev.modelName)}</span>` : ''}
+                ${dev.appVersion ? `<span class="badge">${esc(dev.appVersion)}${dev.buildCode ? ` (${dev.buildCode})` : ''}</span>` : ''}
+                ${dev.hasOverride ? `<span class="badge badge-blue">Custom Override</span>` : `<span class="badge">Inherits Global</span>`}
+              </div>
+
+              <div class="device-meta">
+                ${dev.activeProfileName ? `<span class="badge badge-ok">Profile: ${esc(dev.activeProfileName)}</span>` : ''}
+                <span class="badge">Screen: ${esc(screenLabel)}</span>
+                ${dev.adbTarget ? `<span class="badge badge-warn" title="ADB fallback configured">ADB</span>` : ''}
+              </div>
+
+              ${isPlayingNow ? `
+                <div class="now-playing-mini">
+                  <div class="now-playing-mini-head">
+                    <span class="now-playing-mini-title">${esc(ls.title || 'Active Playback')}</span>
+                    <span style="color:var(--text-dim);font-size:0.68rem;">${ls.isPlaying ? 'Playing' : (ls.playbackState || 'Paused')}</span>
+                  </div>
+                  ${dur > 0 ? `<div class="mini-progress-track"><div class="mini-progress-fill" style="width:${pct.toFixed(1)}%"></div></div>` : ''}
+                </div>
+              ` : ''}
+            </div>
+          `);
+        });
+
+        list.innerHTML = cards.join('');
+
+        // Reset override button visibility
+        const selectedDev = getSelectedDevice();
+        const resetBtn = $('resetDeviceOverrideBtn');
+        resetBtn.classList.toggle('hidden', !(selectedDev && selectedDev.hasOverride));
+      }
+
+      function renderTargetBanner() {
+        const dev = getSelectedDevice();
+        if (!dev) {
+          $('targetHeading').textContent = 'Global Default (All TVs)';
+          $('targetStatusBadge').textContent = 'Global Baseline';
+          $('targetStatusBadge').className = 'badge badge-ok';
+          $('targetPresenceBadge').classList.add('hidden');
+          $('editSelectedDeviceBtn').classList.add('hidden');
+        } else {
+          $('targetHeading').textContent = getDeviceDisplayName(dev);
+          if (dev.hasOverride) {
+            $('targetStatusBadge').textContent = 'Using Custom Per-Device Overrides';
+            $('targetStatusBadge').className = 'badge badge-blue';
+          } else {
+            $('targetStatusBadge').textContent = 'Inheriting Global Default';
+            $('targetStatusBadge').className = 'badge badge-ok';
+          }
+          $('targetPresenceBadge').classList.remove('hidden');
+          $('targetPresenceBadge').textContent = dev.online ? 'Online (SSE)' : `Offline · ${formatRelTime(dev.lastSeenAt)}`;
+          $('targetPresenceBadge').className = dev.online ? 'badge badge-ok' : 'badge';
+          $('editSelectedDeviceBtn').classList.remove('hidden');
+        }
+      }
+
+      function renderPresets() {
+        const current = getCurrentEditedDesign();
+        $('presetsStrip').innerHTML = PRESETS.map((p) => {
+          const matches = Object.keys(p.design).every((k) => k === 'version' || current[k] === p.design[k]);
+          return `
+            <button type="button" class="preset-btn ${matches ? 'active' : ''}" data-apply-preset="${esc(p.id)}">
+              <span class="preset-name">${esc(p.name)}</span>
+              <span class="preset-desc">${esc(p.desc)}</span>
+            </button>
+          `;
+        }).join('');
+      }
+
+      function renderStudioTabs() {
+        const current = getCurrentEditedDesign();
+        $('studioTabs').innerHTML = SCREEN_GROUPS.map((g) => {
+          const isActive = state.activeTab === g.key;
+          let activeVal = current[g.key];
+          if (g.key === 'catalogLayout') {
+            activeVal = current.browseLayout === current.myListLayout
+              ? current.browseLayout
+              : `${current.browseLayout} / ${current.myListLayout}`;
+          }
+          return `
+            <button type="button" role="tab" aria-selected="${isActive}" class="studio-tab ${isActive ? 'active' : ''}" data-studio-tab="${esc(g.key)}">
+              <span>${esc(g.label)}</span>
+              <span class="tab-count">${g.count}</span>
+            </button>
+          `;
+        }).join('');
+
+        $('catalogSubscopeBar').classList.toggle('hidden', state.activeTab !== 'catalogLayout');
+        document.querySelectorAll('[data-catalog-scope]').forEach((btn) => {
+          btn.classList.toggle('active', btn.getAttribute('data-catalog-scope') === state.catalogScope);
+        });
+      }
+
+      function renderLayoutsGrid() {
+        const dev = getSelectedDevice();
+        const current = getCurrentEditedDesign();
+        const global = normalizeDesign(state.globalDesign);
+        const items = getCatalogItemsForTab(state.activeTab);
+
+        $('layoutsGrid').innerHTML = items.map((item) => {
+          let isActive = false;
+          let activeBadgeText = '';
+
+          if (state.activeTab === 'catalogLayout') {
+            if (state.catalogScope === 'browseLayout') {
+              isActive = current.browseLayout === item.id;
+            } else if (state.catalogScope === 'myListLayout') {
+              isActive = current.myListLayout === item.id;
+            } else {
+              isActive = current.browseLayout === item.id && current.myListLayout === item.id;
+              if (!isActive && (current.browseLayout === item.id || current.myListLayout === item.id)) {
+                activeBadgeText = current.browseLayout === item.id ? 'Browse Active' : 'My List Active';
+              }
+            }
+          } else {
+            isActive = current[state.activeTab] === item.id;
+          }
+
+          let isOverrideActive = false;
+          if (dev && dev.hasOverride && dev.designOverride) {
+            if (state.activeTab === 'catalogLayout') {
+              isOverrideActive = (dev.designOverride.browseLayout === item.id || dev.designOverride.myListLayout === item.id);
+            } else {
+              isOverrideActive = dev.designOverride[state.activeTab] === item.id;
+            }
+          }
+
+          const cardClass = isOverrideActive ? 'active-override' : (isActive ? 'active' : '');
+          const badgeHtml = isOverrideActive
+            ? '<span class="badge badge-blue schematic-badge">Device Override</span>'
+            : (isActive
+              ? `<span class="badge badge-ok schematic-badge">${dev ? 'Active on TV' : 'Global Active'}</span>`
+              : (activeBadgeText ? `<span class="badge badge-warn schematic-badge">${esc(activeBadgeText)}</span>` : ''));
+
+          const chips = (item.highlights || []).slice(0, 3).map((h) => `<span class="highlight-chip">${esc(h)}</span>`).join('');
+
+          return `
+            <article class="layout-card ${cardClass}">
+              <div class="schematic-wrap">
+                ${renderLayoutSvg(state.activeTab, item.id)}
+                ${badgeHtml}
+              </div>
+              <div class="layout-body">
+                <div class="layout-head">
+                  <h3 class="layout-name">${esc(item.name)}</h3>
+                  <span class="layout-id">${esc(item.id)}</span>
+                </div>
+                <p class="layout-tagline">${esc(item.tagline)}</p>
+                <div class="highlights">${chips}</div>
+                <div class="layout-footer">
+                  <button type="button" class="btn btn-primary btn-sm" data-apply-layout="${esc(item.id)}">
+                    ${dev ? 'Apply Live (This TV)' : 'Apply Live'}
+                  </button>
+                  <button type="button" class="btn btn-sm" data-apply-all-layout="${esc(item.id)}">
+                    Apply to All TVs
+                  </button>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderRemoteDock() {
+        const dev = getSelectedDevice();
+        const broadcast = $('remoteBroadcastToggle').checked;
+        const onlineDevices = state.devices.filter((d) => d.online);
+        const activeDev = dev || onlineDevices[0] || state.devices[0] || null;
+
+        if (broadcast || !dev) {
+          $('remoteTargetSub').textContent = `Sending commands to all online TVs (${onlineDevices.length} online).`;
+        } else {
+          $('remoteTargetSub').textContent = `Target: ${getDeviceDisplayName(dev)} (${dev.online ? 'Online' : 'Offline'})`;
+        }
+
+        const hasAdb = dev
+          ? Boolean(dev.adbTarget)
+          : state.devices.some((d) => Boolean(d.adbTarget));
+        $('adbReadyBadge').classList.toggle('hidden', !hasAdb);
+
+        // Now Playing info
+        const ls = (activeDev && activeDev.lastState) || {};
+        const dur = Number(ls.durationSec) || 0;
+        const pos = Number(ls.positionSec) || 0;
+        const pct = dur > 0 ? Math.min(100, Math.max(0, (pos / dur) * 100)) : 0;
+
+        $('nowPlayingTitle').textContent = ls.title || 'Nothing playing';
+        $('nowPlayingPos').textContent = formatDuration(pos);
+        $('nowPlayingDur').textContent = formatDuration(dur);
+        $('nowPlayingBar').style.width = `${pct.toFixed(1)}%`;
+
+        const pbState = ls.playbackState || (ls.isPlaying ? 'playing' : 'idle');
+        $('playbackStateBadge').textContent = pbState;
+        $('playbackStateBadge').className = ls.isPlaying ? 'badge badge-ok' : 'badge';
+
+        if (ls.mediaType) {
+          $('nowPlayingMediaBadge').textContent = String(ls.mediaType).toUpperCase();
+          $('nowPlayingMediaBadge').classList.remove('hidden');
+        } else {
+          $('nowPlayingMediaBadge').classList.add('hidden');
+        }
+
+        $('openDetailsBtn').classList.toggle('hidden', !(ls.tmdbId && ls.mediaType));
+
+        // Profiles dropdown
+        const sel = $('profileSwitchSelect');
+        const prevVal = sel.value;
+        const opts = ['<option value="">Select profile…</option>'];
+        state.profiles.forEach((p) => {
+          const pid = p.id != null ? p.id : p.profileId;
+          const pname = p.name || p.profile_name || `Profile ${pid}`;
+          opts.push(`<option value="${esc(pid)}">${esc(pname)}</option>`);
+        });
+        sel.innerHTML = opts.join('');
+        if (prevVal) sel.value = prevVal;
+        else if (activeDev && activeDev.activeProfileId) sel.value = String(activeDev.activeProfileId);
+      }
+
+      function renderLogs() {
+        const list = $('logContainer');
+        const logs = Array.isArray(state.recentLogs) ? state.recentLogs : [];
+        $('logCountBadge').textContent = `${logs.length} events`;
+
+        list.classList.toggle('hidden', state.logCollapsed);
+        $('toggleLogBtn').textContent = state.logCollapsed ? 'Expand' : 'Collapse';
+
+        if (!logs.length) {
+          list.innerHTML = '<div class="panel-sub" style="padding:0.4rem 0;">No commands recorded yet.</div>';
+          return;
+        }
+
+        list.innerHTML = logs.slice(0, 60).map((entry) => {
+          const status = String(entry.status || 'sent').toLowerCase();
+          const badgeCls = status === 'delivered' || status === 'ok' || status === 'acked'
+            ? 'badge-ok'
+            : status === 'error' || status === 'failed'
+              ? 'badge-red'
+              : status === 'adb'
+                ? 'badge-warn'
+                : 'badge-blue';
+          const payloadText = entry.payload ? JSON.stringify(entry.payload) : '';
+          return `
+            <div class="log-item">
+              <span class="log-time">${esc(formatClock(entry.createdAt || entry.created_at))}</span>
+              <div class="log-main">
+                <span class="log-cmd">${esc(entry.command)}</span>
+                <span class="log-device">${esc(entry.deviceName || entry.device_name || entry.deviceId || entry.device_id || 'all')}</span>
+                ${payloadText && payloadText !== '{}' ? `<span class="log-detail" title="${esc(payloadText)}">${esc(payloadText)}</span>` : ''}
+              </div>
+              <span class="badge ${badgeCls}">${esc(entry.status || 'sent')}</span>
+            </div>
+          `;
+        }).join('');
+      }
+
+      function renderAll() {
+        renderFleet();
+        renderTargetBanner();
+        renderPresets();
+        renderStudioTabs();
+        renderLayoutsGrid();
+        renderRemoteDock();
+        renderLogs();
+      }
+
+      /* -------------------------------------------------- Mutations & Commands */
+      function buildPatchForTab(tabKey, layoutId) {
+        if (tabKey === 'catalogLayout') {
+          if (state.catalogScope === 'browseLayout') return { browseLayout: layoutId };
+          if (state.catalogScope === 'myListLayout') return { myListLayout: layoutId };
+          return { browseLayout: layoutId, myListLayout: layoutId };
+        }
+        return { [tabKey]: layoutId };
+      }
+
+      async function applyDesignPatch(patch, { forceAll = false, clearOverrides = false } = {}) {
+        const dev = getSelectedDevice();
+        $('studioPendingBadge').textContent = 'Syncing…';
+        $('studioPendingBadge').className = 'badge badge-warn';
+
+        try {
+          if (forceAll || !dev) {
+            const nextGlobal = normalizeDesign({ ...state.globalDesign, ...patch });
+            if (forceAll) {
+              const res = await api('/api/tv/control/push-all', {
+                method: 'POST',
+                body: JSON.stringify({ design: nextGlobal, clearOverrides })
+              });
+              if (res && res.globalDesign) state.globalDesign = normalizeDesign(res.globalDesign);
+              else state.globalDesign = nextGlobal;
+              notify(clearOverrides ? 'Pushed layout to all TVs & cleared overrides.' : 'Pushed global layout to all TVs.', 'success');
+            } else {
+              const res = await api('/api/tv/control/global-design', {
+                method: 'PUT',
+                body: JSON.stringify({ design: nextGlobal })
+              });
+              if (res && res.globalDesign) state.globalDesign = normalizeDesign(res.globalDesign);
+              else state.globalDesign = nextGlobal;
+              notify('Global TV layout updated live.', 'success');
+            }
+          } else {
+            const baseOverride = normalizeDesign(dev.designOverride || dev.effectiveDesign || state.globalDesign);
+            const nextOverride = normalizeDesign({ ...baseOverride, ...patch });
+            await api(`/api/tv/control/devices/${encodeURIComponent(dev.deviceId)}`, {
+              method: 'PUT',
+              body: JSON.stringify({ designOverride: nextOverride })
+            });
+            notify(`Updated layout override for ${getDeviceDisplayName(dev)}.`, 'success');
+          }
+          await refreshDevicesState();
+          $('studioPendingBadge').textContent = 'Live Sync Ready';
+          $('studioPendingBadge').className = 'badge badge-ok';
+        } catch (err) {
+          $('studioPendingBadge').textContent = 'Sync Error';
+          $('studioPendingBadge').className = 'badge badge-red';
+          notify(err.message, 'error');
+        }
+      }
+
+      async function sendCommand(command, params = {}) {
+        const broadcast = $('remoteBroadcastToggle').checked;
+        const dev = getSelectedDevice();
+        const targetId = (broadcast || !dev) ? 'all' : dev.deviceId;
+        try {
+          const res = await api(`/api/tv/control/devices/${encodeURIComponent(targetId)}/command`, {
+            method: 'POST',
+            body: JSON.stringify({ command, ...params })
+          });
+          const delivered = res && typeof res.delivered === 'number' ? res.delivered : null;
+          const adbUsed = Boolean(res && res.adbFallbackUsed);
+          if (adbUsed) {
+            notify(`Command "${command}" executed via ADB fallback.`, 'success');
+          } else if (delivered === 0) {
+            notify(`Command "${command}" logged (0 TVs currently connected via SSE).`, 'info');
+          } else {
+            notify(`Sent "${command}"${delivered != null ? ` (${delivered} TV)` : ''}.`, 'success');
+          }
+          await refreshDevicesState();
+        } catch (err) {
+          notify(err.message, 'error');
+        }
+      }
+
+      /* -------------------------------------------------- Device Modal */
+      function openDeviceModal(deviceId) {
+        const dev = state.devices.find((d) => d.deviceId === deviceId);
+        if (!dev) return;
+        state.editingDeviceId = dev.deviceId;
+
+        $('deviceModalTitle').textContent = `Manage: ${getDeviceDisplayName(dev)}`;
+        $('deviceFriendlyNameInput').value = dev.friendlyName || '';
+        $('deviceAdbTargetInput').value = dev.adbTarget || '';
+        $('deviceModalMeta').innerHTML = `
+          <div class="kv-item"><span class="kv-label">Device ID</span><span class="kv-val">${esc(dev.deviceId)}</span></div>
+          <div class="kv-item"><span class="kv-label">Model</span><span class="kv-val">${esc(dev.modelName || 'Unknown')}</span></div>
+          <div class="kv-item"><span class="kv-label">App Version</span><span class="kv-val">${esc(dev.appVersion || '-')} (Build ${esc(dev.buildCode || 0)})</span></div>
+          <div class="kv-item"><span class="kv-label">Flavour</span><span class="kv-val">${esc(dev.flavour || 'native-tv')}</span></div>
+          <div class="kv-item"><span class="kv-label">Last IP</span><span class="kv-val">${esc(dev.lastIp || '-')}</span></div>
+          <div class="kv-item"><span class="kv-label">Last Seen</span><span class="kv-val">${esc(formatRelTime(dev.lastSeenAt))}</span></div>
+        `;
+
+        $('deviceModal').classList.remove('hidden');
+        if (window.MHUtil && typeof window.MHUtil.mhRegisterOverlay === 'function') {
+          window.MHUtil.mhRegisterOverlay('deviceModal', closeDeviceModal);
+        }
+        $('deviceFriendlyNameInput').focus();
+      }
+
+      function closeDeviceModal() {
+        $('deviceModal').classList.add('hidden');
+        state.editingDeviceId = null;
+        if (window.MHUtil && typeof window.MHUtil.mhUnregisterOverlay === 'function') {
+          window.MHUtil.mhUnregisterOverlay('deviceModal');
+        }
+      }
+
+      /* -------------------------------------------------- Data Load & SSE */
+      async function refreshDevicesState() {
+        const data = await api('/api/tv/control/devices');
+        if (data.globalDesign) state.globalDesign = normalizeDesign(data.globalDesign);
+        if (Array.isArray(data.devices)) state.devices = data.devices;
+        if (Array.isArray(data.recentLogs)) state.recentLogs = data.recentLogs;
+        if (Array.isArray(data.profiles)) state.profiles = data.profiles;
+
+        if (state.selectedTarget !== 'global' && !state.devices.some((d) => d.deviceId === state.selectedTarget)) {
+          state.selectedTarget = 'global';
+        }
+        renderAll();
+      }
+
+      function setSseUi(status, label) {
+        const pill = $('sseStatusPill');
+        pill.className = `sse-pill ${status}`;
+        $('sseStatusText').textContent = label;
+      }
+
+      function handleSsePayload(eventType, rawData) {
+        if (!rawData) return;
+        let data;
+        try {
+          data = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
+        } catch (_) {
+          return;
+        }
+        const kind = data.type || eventType;
+
+        if (kind === 'control-snapshot' || kind === 'devices-update') {
+          if (data.globalDesign) state.globalDesign = normalizeDesign(data.globalDesign);
+          if (Array.isArray(data.devices)) state.devices = data.devices;
+          if (Array.isArray(data.recentLogs)) state.recentLogs = data.recentLogs;
+          if (Array.isArray(data.profiles)) state.profiles = data.profiles;
+          renderAll();
+        } else if (kind === 'device-presence') {
+          if (data.device) {
+            const idx = state.devices.findIndex((d) => d.deviceId === data.device.deviceId);
+            if (idx >= 0) state.devices[idx] = { ...state.devices[idx], ...data.device };
+            else state.devices.push(data.device);
+            renderAll();
+          } else {
+            refreshDevicesState().catch(() => {});
+          }
+        } else if (kind === 'command-log') {
+          const entry = data.log || data;
+          if (entry && entry.command) {
+            state.recentLogs = [entry, ...state.recentLogs].slice(0, 80);
+            renderLogs();
+          }
+        }
+      }
+
+      function connectSse() {
+        if (eventSource) {
+          try { eventSource.close(); } catch (_) {}
+          eventSource = null;
+        }
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+
+        setSseUi('warn', 'Connecting SSE…');
+        try {
+          eventSource = new EventSource('/api/tv/control/events?role=web', { withCredentials: true });
+        } catch (_) {
+          eventSource = new EventSource('/api/tv/control/events?role=web');
+        }
+
+        eventSource.onopen = () => {
+          state.sseConnected = true;
+          setSseUi('live', 'Live SSE');
+        };
+
+        ['control-snapshot', 'devices-update', 'device-presence', 'command-log'].forEach((evtName) => {
+          eventSource.addEventListener(evtName, (evt) => handleSsePayload(evtName, evt.data));
+        });
+
+        eventSource.onmessage = (evt) => handleSsePayload('message', evt.data);
+
+        eventSource.onerror = () => {
+          state.sseConnected = false;
+          setSseUi('err', 'Reconnecting…');
+          if (eventSource && eventSource.readyState === EventSource.CLOSED && !reconnectTimer) {
+            reconnectTimer = setTimeout(connectSse, 3000);
+          }
+        };
+      }
+
+      /* -------------------------------------------------- Event Wiring */
+      function bindEvents() {
+        $('refreshAllBtn').addEventListener('click', () => {
+          refreshDevicesState()
+            .then(() => notify('Fleet refreshed.', 'success'))
+            .catch((err) => notify(err.message, 'error'));
+        });
+
+        $('pushAllClearBtn').addEventListener('click', () => {
+          if (!confirm('Push the current design to ALL TVs and clear any per-device custom overrides?')) return;
+          applyDesignPatch(getCurrentEditedDesign(), { forceAll: true, clearOverrides: true });
+        });
+
+        $('pushCurrentDesignBtn').addEventListener('click', () => {
+          applyDesignPatch(getCurrentEditedDesign(), { forceAll: true, clearOverrides: false });
+        });
+
+        $('resetDeviceOverrideBtn').addEventListener('click', async () => {
+          const dev = getSelectedDevice();
+          if (!dev) return;
+          try {
+            await api(`/api/tv/control/devices/${encodeURIComponent(dev.deviceId)}`, {
+              method: 'PUT',
+              body: JSON.stringify({ resetOverride: true })
+            });
+            notify(`${getDeviceDisplayName(dev)} reset to Global Default.`, 'success');
+            await refreshDevicesState();
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('editSelectedDeviceBtn').addEventListener('click', () => {
+          if (state.selectedTarget !== 'global') openDeviceModal(state.selectedTarget);
+        });
+
+        // Fleet sidebar delegation
+        $('fleetList').addEventListener('click', async (e) => {
+          const saveRename = e.target.closest('[data-save-rename]');
+          if (saveRename) {
+            const devId = saveRename.getAttribute('data-save-rename');
+            const val = ($('inlineRenameInput') && $('inlineRenameInput').value || '').trim();
+            try {
+              await api(`/api/tv/control/devices/${encodeURIComponent(devId)}`, {
+                method: 'PUT',
+                body: JSON.stringify({ friendlyName: val })
+              });
+              state.inlineRenameId = null;
+              notify('TV nickname updated.', 'success');
+              await refreshDevicesState();
+            } catch (err) {
+              notify(err.message, 'error');
+            }
+            return;
+          }
+
+          if (e.target.closest('[data-cancel-rename]')) {
+            state.inlineRenameId = null;
+            renderFleet();
+            return;
+          }
+
+          const startRename = e.target.closest('[data-start-rename]');
+          if (startRename) {
+            state.inlineRenameId = startRename.getAttribute('data-start-rename');
+            renderFleet();
+            const inp = $('inlineRenameInput');
+            if (inp) { inp.focus(); inp.select(); }
+            return;
+          }
+
+          const modalBtn = e.target.closest('[data-open-modal]');
+          if (modalBtn) {
+            openDeviceModal(modalBtn.getAttribute('data-open-modal'));
+            return;
+          }
+
+          const card = e.target.closest('[data-select-target]');
+          if (card) {
+            state.selectedTarget = card.getAttribute('data-select-target');
+            renderAll();
+          }
+        });
+
+        $('fleetList').addEventListener('keydown', (e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && e.target.hasAttribute('data-select-target')) {
+            e.preventDefault();
+            state.selectedTarget = e.target.getAttribute('data-select-target');
+            renderAll();
+          }
+        });
+
+        // Presets
+        $('presetsStrip').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-apply-preset]');
+          if (!btn) return;
+          const preset = PRESETS.find((p) => p.id === btn.getAttribute('data-apply-preset'));
+          if (!preset) return;
+          applyDesignPatch(preset.design);
+        });
+
+        // Studio tabs
+        $('studioTabs').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-studio-tab]');
+          if (!btn) return;
+          state.activeTab = btn.getAttribute('data-studio-tab');
+          renderStudioTabs();
+          renderLayoutsGrid();
+        });
+
+        // Browse / My List scope toggle
+        $('catalogSubscopeBar').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-catalog-scope]');
+          if (!btn) return;
+          state.catalogScope = btn.getAttribute('data-catalog-scope');
+          renderStudioTabs();
+          renderLayoutsGrid();
+        });
+
+        // Layout cards
+        $('layoutsGrid').addEventListener('click', (e) => {
+          const applyBtn = e.target.closest('[data-apply-layout]');
+          if (applyBtn) {
+            const layoutId = applyBtn.getAttribute('data-apply-layout');
+            applyDesignPatch(buildPatchForTab(state.activeTab, layoutId));
+            return;
+          }
+          const allBtn = e.target.closest('[data-apply-all-layout]');
+          if (allBtn) {
+            const layoutId = allBtn.getAttribute('data-apply-all-layout');
+            applyDesignPatch(buildPatchForTab(state.activeTab, layoutId), { forceAll: true, clearOverrides: false });
+          }
+        });
+
+        // Remote Dock commands
+        $('remoteBroadcastToggle').addEventListener('change', renderRemoteDock);
+
+        document.addEventListener('click', (e) => {
+          const cmdBtn = e.target.closest('[data-cmd]');
+          if (cmdBtn) {
+            const cmd = cmdBtn.getAttribute('data-cmd');
+            const mode = cmdBtn.getAttribute('data-mode');
+            const payload = {};
+            if (mode) payload.mode = mode;
+            if (cmd === 'restart' && mode === 'adb') {
+              if (!confirm('Force restart the TV app using ADB fallback?')) return;
+              payload.adbFallback = true;
+            }
+            sendCommand(cmd, payload);
+            return;
+          }
+
+          const navTabBtn = e.target.closest('[data-nav-tab]');
+          if (navTabBtn) {
+            sendCommand('navigate', { tab: navTabBtn.getAttribute('data-nav-tab') });
+            return;
+          }
+
+          const navScreenBtn = e.target.closest('[data-nav-screen]');
+          if (navScreenBtn) {
+            sendCommand('navigate', { screen: navScreenBtn.getAttribute('data-nav-screen') });
+          }
+        });
+
+        $('seekBackBtn').addEventListener('click', () => {
+          const dev = getSelectedDevice() || state.devices.find((d) => d.online) || state.devices[0];
+          const pos = Number(dev && dev.lastState && dev.lastState.positionSec) || 0;
+          sendCommand('seek', { positionSec: Math.max(0, Math.round(pos - 30)) });
+        });
+
+        $('seekFwdBtn').addEventListener('click', () => {
+          const dev = getSelectedDevice() || state.devices.find((d) => d.online) || state.devices[0];
+          const pos = Number(dev && dev.lastState && dev.lastState.positionSec) || 0;
+          sendCommand('seek', { positionSec: Math.max(0, Math.round(pos + 30)) });
+        });
+
+        $('tvSearchForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const query = $('tvSearchInput').value.trim();
+          if (!query) return;
+          sendCommand('search', { query });
+        });
+
+        $('switchProfileBtn').addEventListener('click', () => {
+          const pid = Number($('profileSwitchSelect').value);
+          if (!pid) {
+            notify('Choose a profile first.', 'error');
+            return;
+          }
+          sendCommand('switchProfile', { profileId: pid });
+        });
+
+        $('tvToastForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const message = $('tvToastMessage').value.trim();
+          if (!message) return;
+          const kind = $('tvToastKind').value || 'info';
+          sendCommand('toast', { message, kind });
+          $('tvToastMessage').value = '';
+        });
+
+        $('introOnBtn').addEventListener('click', () => sendCommand('setIntro', { enabled: true }));
+        $('introOffBtn').addEventListener('click', () => sendCommand('setIntro', { enabled: false }));
+        $('introPreviewBtn').addEventListener('click', () => sendCommand('setIntro', { preview: true }));
+
+        $('openDetailsBtn').addEventListener('click', () => {
+          const dev = getSelectedDevice() || state.devices.find((d) => d.online) || state.devices[0];
+          const ls = (dev && dev.lastState) || {};
+          if (ls.tmdbId && ls.mediaType) {
+            sendCommand('openDetails', { tmdbId: ls.tmdbId, mediaType: ls.mediaType });
+          }
+        });
+
+        $('toggleLogBtn').addEventListener('click', () => {
+          state.logCollapsed = !state.logCollapsed;
+          renderLogs();
+        });
+
+        // Modal wiring
+        $('closeDeviceModalBtn').addEventListener('click', closeDeviceModal);
+        $('cancelDeviceModalBtn').addEventListener('click', closeDeviceModal);
+        $('deviceModal').addEventListener('click', (e) => {
+          if (e.target === $('deviceModal')) closeDeviceModal();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !$('deviceModal').classList.contains('hidden')) {
+            closeDeviceModal();
+          }
+        });
+
+        $('deviceModalForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          if (!state.editingDeviceId) return;
+          const friendlyName = $('deviceFriendlyNameInput').value.trim();
+          const adbTarget = $('deviceAdbTargetInput').value.trim();
+          try {
+            await api(`/api/tv/control/devices/${encodeURIComponent(state.editingDeviceId)}`, {
+              method: 'PUT',
+              body: JSON.stringify({ friendlyName, adbTarget })
+            });
+            closeDeviceModal();
+            notify('Device settings saved.', 'success');
+            await refreshDevicesState();
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('deleteDeviceBtn').addEventListener('click', async () => {
+          if (!state.editingDeviceId) return;
+          if (!confirm('Remove this TV device from the fleet? It will re-register automatically if it reconnects.')) return;
+          try {
+            await api(`/api/tv/control/devices/${encodeURIComponent(state.editingDeviceId)}`, {
+              method: 'DELETE'
+            });
+            if (state.selectedTarget === state.editingDeviceId) state.selectedTarget = 'global';
+            closeDeviceModal();
+            notify('Device removed.', 'success');
+            await refreshDevicesState();
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+      }
+
+      /* -------------------------------------------------- Boot */
+      async function boot() {
+        try {
+          const me = await api('/api/auth/me');
+          if (!me || !me.user || !me.user.isAdmin) throw new Error('Admin privileges required.');
+        } catch (_) {
+          $('lockText').textContent = 'Sign in to MediaHub as an admin to access TV Fleet & Layout Control.';
+          document.body.classList.add('locked');
+          return;
+        }
+
+        try {
+          const [catalogRes, devicesRes] = await Promise.all([
+            api('/api/tv/control/catalog').catch(() => null),
+            api('/api/tv/control/devices')
+          ]);
+
+          if (catalogRes) {
+            if (catalogRes.defaults) state.defaults = { ...DEFAULT_DESIGN, ...catalogRes.defaults };
+            if (catalogRes.catalog) mergeCatalog(catalogRes.catalog);
+          }
+
+          if (devicesRes) {
+            if (devicesRes.globalDesign) state.globalDesign = normalizeDesign(devicesRes.globalDesign);
+            if (Array.isArray(devicesRes.devices)) state.devices = devicesRes.devices;
+            if (Array.isArray(devicesRes.recentLogs)) state.recentLogs = devicesRes.recentLogs;
+            if (Array.isArray(devicesRes.profiles)) state.profiles = devicesRes.profiles;
+          }
+
+          document.body.classList.remove('locked');
+          document.body.classList.add('ready');
+          bindEvents();
+          renderAll();
+          connectSse();
+        } catch (err) {
+          $('lockText').textContent = err.message || 'Unable to load TV Control Plane.';
+          document.body.classList.add('locked');
+        }
+      }
+
+      boot();
+    })();
+  </script>
+</body>
+</html>

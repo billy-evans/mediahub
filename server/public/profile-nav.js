@@ -127,6 +127,8 @@
       if (navUser && me.user.username) navUser.textContent = me.user.username;
       const navAdmin = document.getElementById('navAdminBtn');
       if (navAdmin) navAdmin.classList.toggle('hidden', !me.user.isAdmin);
+      const navTvControl = document.getElementById('navTvControlBtn');
+      if (navTvControl) navTvControl.classList.toggle('hidden', !me.user.isAdmin);
     }
   }
 

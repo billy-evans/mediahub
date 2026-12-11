@@ -48,6 +48,10 @@ class ToastState {
         while (messages.size > 3) messages.removeAt(0)
     }
 
+    fun info(text: String) = show(text, isError = false)
+
+    fun success(text: String) = show(text, isError = false)
+
     fun error(text: String) = show(text, isError = true)
 
     fun dismiss(id: Long) {

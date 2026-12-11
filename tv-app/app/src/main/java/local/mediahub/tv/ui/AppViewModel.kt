@@ -17,14 +17,24 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import coil.imageLoader
 import local.mediahub.tv.core.ApiException
 import local.mediahub.tv.core.AppContainer
+import local.mediahub.tv.core.DeleteDownloadResponseDto
+import local.mediahub.tv.core.DownloadSpecsResponseDto
 import local.mediahub.tv.core.MeResponse
 import local.mediahub.tv.core.MediaItemDto
 import local.mediahub.tv.core.ProfileDto
 import local.mediahub.tv.core.ProfilesResponse
 import local.mediahub.tv.core.RowDto
+import local.mediahub.tv.core.TvControlClient
+import local.mediahub.tv.core.TvDesignConfigDto
 import local.mediahub.tv.ui.components.ToastState
 import local.mediahub.tv.ui.components.BackdropTargetHeight
 import local.mediahub.tv.ui.components.BackdropTargetWidth
@@ -405,6 +415,34 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var introId by mutableStateOf(local.mediahub.tv.intro.IntroCatalogue.CLASSIC_ID)
         private set
 
+    /* ---------------------------------------------------------- tv control plane */
+
+    var designConfig by mutableStateOf(TvDesignConfigDto())
+        private set
+    var deviceFriendlyName by mutableStateOf("")
+        private set
+    var controlConnected by mutableStateOf(false)
+        private set
+    var remotePlaybackAction by mutableStateOf<Pair<Long, JsonObject>?>(null)
+        private set
+    var openSettingsTick by mutableIntStateOf(0)
+        private set
+    var onRestartRequested: (() -> Unit)? = null
+
+    private var cachedDeviceId: String = ""
+
+    private val controlClient = TvControlClient(
+        api = api,
+        hub = hub,
+        scope = viewModelScope,
+        onDesignConfig = { design, friendly ->
+            designConfig = design
+            if (friendly.isNotBlank()) deviceFriendlyName = friendly
+        },
+        onCommand = { cmdObj -> handleRemoteCommand(cmdObj) },
+        onConnectionChanged = { connected -> controlConnected = connected }
+    )
+
     init {
         // Resolve the intro preference up front so the shell can decide whether
         // to hold on black for it. A read failure defaults to "play it".
@@ -478,6 +516,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // poll keeps a browser save from needing a TV restart.
                 loadLabelConfig()
                 startLabelPolling()
+                initTvControl()
                 phase = SessionPhase.Ready
 
                 // Decide whether to greet the user. The comparison uses the
@@ -546,6 +585,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         me = response
         profiles = api.getAs("/api/profiles", timeoutSeconds = 20)
         syncSearchMode()
+        loadLabelConfig()
+        startLabelPolling()
+        initTvControl()
         phase = SessionPhase.Ready
         // Signing in is an explicit "I'm here" action, so never greet with the
         // welcome screen on top of it.
@@ -558,6 +600,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun signOut() {
         viewModelScope.launch {
+            controlClient.stop()
             hub.logout()
             me = null
             profiles = null
@@ -588,6 +631,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // the previous profile may survive the switch.
                 resetHome()
                 loadHome(force = true)
+                controlClient.updateTelemetry(sendImmediately = true) { snap ->
+                    snap.copy(
+                        currentTab = "home",
+                        currentScreen = "home",
+                        activeProfileId = activeProfile?.id ?: 0,
+                        activeProfileName = activeProfile?.name.orEmpty()
+                    )
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1213,14 +1264,277 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun startLabelPolling() {
         if (labelPollJob?.isActive == true) return
         labelPollJob = viewModelScope.launch {
+            var tick = 0
             while (true) {
                 delay(10_000)
+                tick++
                 if (phase != SessionPhase.Ready) continue
                 runCatching { hub.labelConfig() }.onSuccess { response ->
                     if (response.config != labelConfig) labelConfig = response.config
                 }
+                // Fallback 15-20s control-config poll if SSE is disconnected.
+                if (!controlConnected && cachedDeviceId.isNotEmpty() && tick % 2 == 0) {
+                    runCatching { loadTvControlConfig(cachedDeviceId) }
+                }
             }
         }
+    }
+
+    private suspend fun initTvControl() {
+        val deviceId = runCatching { container.settings.ensureDeviceId() }.getOrDefault("")
+        if (deviceId.isBlank()) return
+        cachedDeviceId = deviceId
+        runCatching { loadTvControlConfig(deviceId) }
+        controlClient.updateTelemetry(sendImmediately = false) { snap ->
+            snap.copy(
+                currentTab = tab,
+                currentScreen = stack.lastOrNull()?.key ?: tab,
+                activeProfileId = activeProfile?.id ?: 0,
+                activeProfileName = activeProfile?.name.orEmpty()
+            )
+        }
+        controlClient.start(deviceId)
+    }
+
+    private suspend fun loadTvControlConfig(deviceId: String) {
+        val resp = hub.tvControlConfig(deviceId)
+        designConfig = resp.effectiveDesign
+        if (resp.friendlyName.isNotBlank()) deviceFriendlyName = resp.friendlyName
+    }
+
+    fun reportCurrentScreen(tabName: String, screenName: String) {
+        controlClient.updateTelemetry(sendImmediately = true) { snap ->
+            snap.copy(
+                currentTab = tabName,
+                currentScreen = screenName,
+                activeProfileId = activeProfile?.id ?: 0,
+                activeProfileName = activeProfile?.name.orEmpty()
+            )
+        }
+    }
+
+    fun reportPlaybackState(
+        playbackState: String,
+        title: String = "",
+        tmdbId: Int = 0,
+        mediaType: String = "",
+        positionSec: Double = 0.0,
+        durationSec: Double = 0.0,
+        isPlaying: Boolean = false,
+        sendImmediately: Boolean = false
+    ) {
+        controlClient.updateTelemetry(sendImmediately = sendImmediately) { snap ->
+            snap.copy(
+                playbackState = playbackState,
+                title = title,
+                tmdbId = tmdbId,
+                mediaType = mediaType,
+                positionSec = positionSec,
+                durationSec = durationSec,
+                isPlaying = isPlaying,
+                activeProfileId = activeProfile?.id ?: 0,
+                activeProfileName = activeProfile?.name.orEmpty()
+            )
+        }
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    private fun handleRemoteCommand(obj: JsonObject) {
+        val cmd = obj["command"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
+        val payload = (obj["payload"] as? JsonObject) ?: obj
+        fun str(key: String): String? =
+            payload[key]?.jsonPrimitive?.contentOrNull ?: obj[key]?.jsonPrimitive?.contentOrNull
+        fun intVal(key: String): Int? =
+            payload[key]?.jsonPrimitive?.intOrNull ?: obj[key]?.jsonPrimitive?.intOrNull
+        fun boolVal(key: String): Boolean? =
+            payload[key]?.jsonPrimitive?.booleanOrNull ?: obj[key]?.jsonPrimitive?.booleanOrNull
+
+        when (cmd) {
+            "restart" -> {
+                toasts.info("Restarting MediaHub…")
+                onRestartRequested?.invoke()
+            }
+
+            "refresh" -> {
+                refreshAll()
+                if (cachedDeviceId.isNotEmpty()) {
+                    viewModelScope.launch { runCatching { loadTvControlConfig(cachedDeviceId) } }
+                }
+                toasts.success("Refreshed from Control Panel")
+            }
+
+            "clearImageCache" -> {
+                viewModelScope.launch {
+                    val app = getApplication<Application>()
+                    val loader = app.imageLoader
+                    loader.memoryCache?.clear()
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { loader.diskCache?.clear() }
+                    }
+                    LogoBitmapCache.clear()
+                    local.mediahub.tv.ui.components.clearArtworkPrefetchCache()
+                    toasts.success("Image cache cleared")
+                }
+            }
+
+            "navigate" -> {
+                val target = (str("tab") ?: str("screen") ?: str("target") ?: str("route") ?: "home")
+                    .lowercase()
+                    .trim()
+                showWelcome = false
+                showProfileGate = false
+                when (target) {
+                    "settings" -> openSettingsTick++
+                    "profiles", "profile", "profilegate" -> openProfileGate()
+                    "mylist" -> selectTab("list")
+                    "home", "search", "browse", "list", "downloads", "party" -> selectTab(target)
+                    else -> selectTab("home")
+                }
+            }
+
+            "switchProfile" -> {
+                val pid = intVal("profileId") ?: intVal("id") ?: 0
+                if (pid > 0) switchProfile(pid)
+            }
+
+            "toast" -> {
+                val message = str("message") ?: str("text") ?: ""
+                val level = (str("level") ?: str("kind") ?: "info").lowercase()
+                if (message.isNotBlank()) {
+                    when (level) {
+                        "error", "danger" -> toasts.error(message)
+                        "success" -> toasts.success(message)
+                        else -> toasts.info(message)
+                    }
+                }
+            }
+
+            "setIntro" -> {
+                boolVal("enabled")?.let { setIntroEnabled(it) }
+                val id = str("introId") ?: str("id")
+                if (!id.isNullOrBlank()) chooseIntro(id)
+                if (boolVal("preview") == true) {
+                    showWelcome = false
+                    previewIntro()
+                }
+            }
+
+            "syncLabels" -> {
+                loadLabelConfig()
+            }
+
+            "search" -> {
+                val query = (str("query") ?: str("q")).orEmpty().trim()
+                if (query.isNotEmpty()) {
+                    showWelcome = false
+                    pendingSearchQuery = query
+                    selectTab("search")
+                }
+            }
+
+            "openDetails" -> {
+                val tmdbId = intVal("tmdbId") ?: 0
+                if (tmdbId > 0) {
+                    val mediaType = if (str("mediaType") == "tv") "tv" else "movie"
+                    val title = str("title").orEmpty()
+                    val season = (intVal("season") ?: 1).coerceAtLeast(1)
+                    val episode = (intVal("episode") ?: 1).coerceAtLeast(1)
+                    showWelcome = false
+                    push(
+                        Route.Detail(
+                            mediaType = mediaType,
+                            tmdbId = tmdbId,
+                            title = title,
+                            posterPath = str("posterPath"),
+                            backdropPath = str("backdropPath"),
+                            season = season,
+                            episode = episode
+                        )
+                    )
+                }
+            }
+
+            "play" -> {
+                val tmdbId = intVal("tmdbId") ?: 0
+                val currentPlayer = stack.lastOrNull() as? Route.Player
+                if (tmdbId > 0 && (currentPlayer == null || currentPlayer.tmdbId != tmdbId)) {
+                    val mediaType = if (str("mediaType") == "tv") "tv" else "movie"
+                    val season = (intVal("season") ?: 1).coerceAtLeast(1)
+                    val episode = (intVal("episode") ?: 1).coerceAtLeast(1)
+                    showWelcome = false
+                    quickPlay(mediaType, tmdbId, season, episode)
+                } else {
+                    remotePlaybackAction = System.nanoTime() to obj
+                }
+            }
+
+            "pause", "resume", "toggle", "seek", "stop", "subtitleOffset", "subtitleTrack", "audioTrack" -> {
+                remotePlaybackAction = System.nanoTime() to obj
+            }
+
+            "ping" -> {
+                toasts.info("Ping received from Control Panel")
+                controlClient.sendHeartbeatNow()
+            }
+        }
+    }
+
+    /** Opens the player directly on a downloaded file without searching indexers. */
+    fun openDirectPlayer(item: MediaItemDto, season: Int = 0, episode: Int = 0) {
+        val tmdbId = item.tmdbId.takeIf { it > 0 } ?: item.id
+        val meta = item.downloadMeta
+        val resolvedSeason = if (season > 0) season else (item.seasonNumber.takeIf { it > 0 } ?: 1)
+        val resolvedEpisode = if (episode > 0) episode else (item.episodeNumber.takeIf { it > 0 } ?: 1)
+        val infoHash = meta?.infoHash?.ifBlank { item.lastInfoHash.orEmpty() }
+            ?: item.lastInfoHash.orEmpty()
+        if (infoHash.isBlank()) {
+            quickPlay(item.mediaType, tmdbId, resolvedSeason, resolvedEpisode)
+            return
+        }
+        push(
+            Route.Player(
+                mediaType = item.mediaType,
+                tmdbId = tmdbId,
+                title = item.resolvedTitle,
+                season = resolvedSeason,
+                episode = resolvedEpisode,
+                infoHash = infoHash,
+                isLocal = true,
+                posterPath = item.posterPath,
+                backdropPath = item.backdropPath,
+                resumeSec = item.currentTimeSec
+            )
+        )
+    }
+
+    suspend fun deleteDownload(
+        infoHash: String,
+        unpinPermanent: Boolean = false
+    ): DeleteDownloadResponseDto = hub.deleteDownload(infoHash, unpinPermanent)
+
+    suspend fun toggleDownloadPermanent(item: MediaItemDto, permanent: Boolean) {
+        val infoHash = item.downloadMeta?.infoHash?.ifBlank { item.lastInfoHash.orEmpty() }
+            ?: item.lastInfoHash.orEmpty()
+        if (infoHash.isBlank()) return
+        val tmdbId = item.tmdbId.takeIf { it > 0 } ?: item.id
+        hub.setPermanent(
+            infoHash = infoHash,
+            tmdbId = tmdbId,
+            mediaType = item.mediaType,
+            title = item.resolvedTitle,
+            permanent = permanent
+        )
+    }
+
+    suspend fun loadDownloadEpisodeSpecs(
+        infoHash: String,
+        season: Int,
+        episode: Int
+    ): DownloadSpecsResponseDto = hub.downloadSpecs(infoHash, season, episode)
+
+    override fun onCleared() {
+        controlClient.stop()
+        super.onCleared()
     }
 
     /**
