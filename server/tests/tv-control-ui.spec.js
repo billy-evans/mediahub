@@ -87,7 +87,12 @@ test.describe('Multi-Device TV Design Studio & Fleet Control (/tv-control.html)'
         currentTab: 'downloads',
         currentScreen: 'tab:downloads',
         activeProfileId: 1,
-        activeProfileName: 'Test Profile'
+        activeProfileName: 'Test Profile',
+        heapUsedMb: 128,
+        heapMaxMb: 512,
+        cacheSizeMb: 42.5,
+        rttMs: 14,
+        uptimeSec: 3665
       }
     });
     expect(hb.status()).toBe(200);
@@ -96,8 +101,25 @@ test.describe('Multi-Device TV Design Studio & Fleet Control (/tv-control.html)'
       await page.goto(`${BASE_URL}/tv-control`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('body')).toHaveClass(/ready/, { timeout: 10000 });
 
-      // Verify device appears in fleet list
+      // Verify device + live telemetry badges appear in fleet list
       await expect(page.locator('#fleetList')).toContainText('Google TV Streamer Test');
+      await expect(page.locator('#fleetList')).toContainText('RAM 128/512 MB');
+      await expect(page.locator('#fleetList')).toContainText('14 ms');
+
+      // Verify Server Health HUD pill, Export/Import, History & Rollback modal, and Virtual TV Remote D-Pad
+      await expect(page.locator('#serverHudPill')).toBeVisible({ timeout: 5000 });
+      await expect(page.locator('#exportStudioBtn')).toBeVisible();
+      await expect(page.locator('#importStudioBtn')).toBeVisible();
+      await page.locator('#openHistoryBtn').click();
+      await expect(page.locator('#historyModal')).toBeVisible();
+      await page.locator('#closeHistoryModalBtn').click();
+      await expect(page.locator('#historyModal')).toBeHidden();
+
+      for (const k of ['up', 'down', 'left', 'right', 'center', 'back', 'home']) {
+        await expect(page.locator(`[data-dpad-key="${k}"]`)).toBeVisible();
+      }
+      await expect(page.locator('[data-sub-offset="-100"]')).toBeVisible();
+      await expect(page.locator('[data-sub-offset="100"]')).toBeVisible();
 
       // Verify all 5 group tabs exist
       for (const grp of ['core', 'title', 'secondary', 'shell', 'presets']) {
@@ -136,9 +158,10 @@ test.describe('Multi-Device TV Design Studio & Fleet Control (/tv-control.html)'
       await page.locator('#clearStudioSearchBtn').click();
       await expect(page.locator('#searchStatusBanner')).toBeHidden();
 
-      // Verify Unconstrained Design Customiser inputs (no min/max caps!)
+      // Verify Unconstrained Design Customiser inputs (no min/max caps!) + Live 16:9 Preview
       await page.locator('#toggleCustomiserBtn').click();
       await expect(page.locator('#customiserPanel')).toBeVisible();
+      await expect(page.locator('#liveMetricPreview .live-preview-tv')).toBeVisible();
 
       const metricInputs = page.locator('#metricsGrid [data-metric-key]');
       expect(await metricInputs.count()).toBe(13);

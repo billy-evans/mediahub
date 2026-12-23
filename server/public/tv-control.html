@@ -1361,9 +1361,207 @@
       border-top: 1px solid var(--border);
     }
 
+    /* -------------------------------------------------- Command Center Pro Additions */
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--local-blue);
+      outline-offset: 2px;
+    }
+
+    .server-hud-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.3rem 0.65rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 600;
+      white-space: nowrap;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .server-hud-pill strong { color: var(--text); font-weight: 700; }
+    .server-hud-sep { color: var(--text-dim); }
+
+    .dpad-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.55rem;
+    }
+    .dpad-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 62px));
+      gap: 0.4rem;
+      justify-content: center;
+    }
+    .dpad-btn {
+      height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background 140ms ease, border-color 140ms ease, transform 90ms ease;
+    }
+    .dpad-btn:hover { background: var(--surface-hover); border-color: var(--local-blue); }
+    .dpad-btn:active { transform: scale(0.95); }
+    .dpad-btn.dpad-ok {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--text);
+    }
+    .dpad-btn.dpad-ok:hover { background: var(--accent-hover); }
+    .dpad-spacer { visibility: hidden; pointer-events: none; }
+    .dpad-aux-row {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.4rem;
+      width: 100%;
+    }
+
+    .live-preview-stage {
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 0.65rem 0.8rem;
+      margin-bottom: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .live-preview-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      font-size: 0.74rem;
+      color: var(--text-muted);
+    }
+    .live-preview-tv {
+      width: 100%;
+      max-width: 560px;
+      aspect-ratio: 16 / 9;
+      margin: 0 auto;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-sizing: border-box;
+    }
+    .live-preview-split {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      box-sizing: border-box;
+    }
+    .live-preview-pane {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-width: 0;
+      overflow: hidden;
+      padding: 8px;
+    }
+    .live-preview-cards {
+      display: grid;
+      flex: 1;
+      min-width: 0;
+      align-content: start;
+      overflow: hidden;
+    }
+    .live-preview-card {
+      background: var(--surface-card);
+      border: 1px solid var(--border);
+      aspect-ratio: 2 / 3;
+      min-height: 22px;
+    }
+    .live-preview-card.focused {
+      border-color: var(--accent);
+      background: var(--surface-hover);
+    }
+    .live-preview-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--accent);
+      color: var(--text);
+      font-weight: 700;
+      white-space: nowrap;
+      line-height: 1;
+      align-self: flex-start;
+    }
+
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.55rem;
+      max-height: 55vh;
+      overflow-y: auto;
+    }
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.65rem;
+      flex-wrap: wrap;
+      padding: 0.65rem 0.75rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .history-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .history-title {
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .history-sub {
+      font-size: 0.72rem;
+      color: var(--text-dim);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .telemetry-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      margin-top: 0.25rem;
+    }
+
     /* -------------------------------------------------- Responsive Mobile Tuning */
     @media (max-width: 640px) {
       .brand-hint { display: none; }
+      .server-hud-pill { display: none; }
       .layouts-grid { grid-template-columns: minmax(0, 1fr); }
       .metrics-grid { grid-template-columns: minmax(0, 1fr); }
       .presets-strip { grid-template-columns: minmax(0, 1fr); }
@@ -1402,6 +1600,7 @@
       </div>
 
       <div class="nav-actions">
+        <span id="serverHudPill" class="server-hud-pill hidden" title="Live server health, storage &amp; DB backup telemetry"></span>
         <span id="sseStatusPill" class="sse-pill warn" title="Server-Sent Events live link">
           <span class="sse-dot"></span>
           <span id="sseStatusText">Connecting…</span>
@@ -1490,6 +1689,10 @@
             </div>
 
             <div class="studio-utility-btns">
+              <button type="button" id="openHistoryBtn" class="btn btn-sm" title="Browse design history and 1-click rollback">History</button>
+              <button type="button" id="exportStudioBtn" class="btn btn-sm" title="Download full studio configuration &amp; presets as JSON">Export JSON</button>
+              <button type="button" id="importStudioBtn" class="btn btn-sm" title="Import a previously exported studio JSON bundle">Import JSON</button>
+              <input type="file" id="importStudioFile" accept="application/json,.json" class="hidden" aria-label="Import studio JSON file" />
               <button type="button" id="shuffleAllBtn" class="btn btn-blue btn-sm" title="Pick random layouts across all 20 screens">Shuffle All Designs</button>
               <button type="button" id="resetAllClassicBtn" class="btn btn-warn btn-sm" title="Reset all 20 screens and metrics to Classic defaults">Reset All to Classic</button>
             </div>
@@ -1531,6 +1734,8 @@
                 <button type="button" id="metricModeScreenBtn" data-metric-mode="screen">Override Only This Page/Section</button>
               </div>
             </div>
+
+            <div id="liveMetricPreview" class="live-preview-stage" aria-label="Live proportional TV preview"></div>
 
             <div id="metricsGrid" class="metrics-grid"></div>
 
@@ -1674,6 +1879,34 @@
               </form>
             </div>
 
+            <!-- Virtual TV Remote D-Pad & Subtitles -->
+            <div class="remote-section">
+              <h3 class="remote-section-title">
+                <span>Virtual TV Remote (D-Pad)</span>
+                <span class="badge badge-blue">Live Keys</span>
+              </h3>
+              <div class="dpad-wrap">
+                <div class="dpad-grid" role="group" aria-label="TV Remote D-Pad">
+                  <span class="dpad-spacer" aria-hidden="true"></span>
+                  <button type="button" class="dpad-btn" data-dpad-key="up" aria-label="D-Pad Up">▲</button>
+                  <span class="dpad-spacer" aria-hidden="true"></span>
+                  <button type="button" class="dpad-btn" data-dpad-key="left" aria-label="D-Pad Left">◀</button>
+                  <button type="button" class="dpad-btn dpad-ok" data-dpad-key="center" aria-label="D-Pad OK">OK</button>
+                  <button type="button" class="dpad-btn" data-dpad-key="right" aria-label="D-Pad Right">▶</button>
+                  <span class="dpad-spacer" aria-hidden="true"></span>
+                  <button type="button" class="dpad-btn" data-dpad-key="down" aria-label="D-Pad Down">▼</button>
+                  <span class="dpad-spacer" aria-hidden="true"></span>
+                </div>
+                <div class="dpad-aux-row">
+                  <button type="button" class="btn btn-xs" data-dpad-key="back">Back</button>
+                  <button type="button" class="btn btn-xs" data-dpad-key="home">Home</button>
+                  <button type="button" class="btn btn-xs" data-dpad-key="menu">Menu</button>
+                  <button type="button" class="btn btn-xs" data-sub-offset="-100">Sub -100ms</button>
+                  <button type="button" class="btn btn-xs" data-sub-offset="100">Sub +100ms</button>
+                </div>
+              </div>
+            </div>
+
             <!-- Profile, Toast & TV Preferences -->
             <div class="remote-section">
               <h3 class="remote-section-title">
@@ -1758,6 +1991,18 @@
           </div>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- DESIGN HISTORY & ROLLBACK MODAL -->
+  <div id="historyModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
+    <div class="modal-panel">
+      <div class="modal-head">
+        <h2 id="historyModalTitle">Design History &amp; 1-Click Rollback</h2>
+        <button type="button" id="closeHistoryModalBtn" class="btn btn-xs" aria-label="Close history modal">Close</button>
+      </div>
+      <p class="panel-sub" style="margin:0;">Every global or per-device design push is automatically snapshotted (last 25). Click Restore to roll back live over SSE.</p>
+      <div id="historyList" class="history-list"></div>
     </div>
   </div>
 
@@ -3466,6 +3711,49 @@
       }
 
       /* -------------------------------------------------- Render Functions */
+      function formatUptime(sec) {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        if (!s) return '';
+        const h = Math.floor(s / 3600);
+        const m = Math.floor((s % 3600) / 60);
+        if (h >= 24) return `${Math.floor(h / 24)}d ${h % 24}h`;
+        if (h > 0) return `${h}h ${m}m`;
+        return `${m}m`;
+      }
+
+      function renderDeviceTelemetryStrip(ls) {
+        if (!ls || typeof ls !== 'object') return '';
+        const chips = [];
+        if (Number.isFinite(Number(ls.heapUsedMb)) && Number(ls.heapMaxMb) > 0) {
+          chips.push(`<span class="badge" title="TV JVM Heap Usage">RAM ${Math.round(ls.heapUsedMb)}/${Math.round(ls.heapMaxMb)} MB</span>`);
+        }
+        if (Number.isFinite(Number(ls.cacheSizeMb)) && Number(ls.cacheSizeMb) >= 0) {
+          chips.push(`<span class="badge" title="Image Disk Cache">Cache ${Number(ls.cacheSizeMb).toFixed(1)} MB</span>`);
+        }
+        if (Number.isFinite(Number(ls.rttMs)) && Number(ls.rttMs) >= 0) {
+          chips.push(`<span class="badge badge-ok" title="Server Round-Trip Latency">${Math.round(ls.rttMs)} ms</span>`);
+        }
+        if (Number(ls.uptimeSec) > 0) {
+          chips.push(`<span class="badge" title="App Uptime">Up ${esc(formatUptime(ls.uptimeSec))}</span>`);
+        }
+        if (ls.videoResolution || ls.videoCodec || ls.playerEngine) {
+          const mediaLabel = [ls.playerEngine, ls.videoResolution, ls.videoCodec, ls.audioCodec].filter(Boolean).join(' · ');
+          if (mediaLabel) chips.push(`<span class="badge badge-blue" title="Active Playback Pipeline">${esc(mediaLabel)}</span>`);
+        }
+        return chips.length ? `<div class="telemetry-strip">${chips.join('')}</div>` : '';
+      }
+
+      function countDeviceOverrideDiffs(dev) {
+        if (!dev || !dev.hasOverride || !dev.designOverride) return 0;
+        const g = state.globalDesign || {};
+        const o = dev.designOverride || {};
+        let diffs = 0;
+        getAllScreenKeys().forEach((k) => {
+          if (o[k] && o[k] !== g[k]) diffs += 1;
+        });
+        return diffs;
+      }
+
       function renderFleet() {
         const list = $('fleetList');
         const onlineCount = state.devices.filter((d) => d.online).length;
@@ -3538,6 +3826,8 @@
                 ${dev.adbTarget ? `<span class="badge badge-warn" title="ADB fallback configured">ADB</span>` : ''}
               </div>
 
+              ${renderDeviceTelemetryStrip(ls)}
+
               ${isPlayingNow ? `
                 <div class="now-playing-mini">
                   <div class="now-playing-mini-head">
@@ -3567,7 +3857,10 @@
         } else {
           $('targetHeading').textContent = getDeviceDisplayName(dev);
           if (dev.hasOverride) {
-            $('targetStatusBadge').textContent = 'Using Custom Per-Device Overrides';
+            const diffCount = countDeviceOverrideDiffs(dev);
+            $('targetStatusBadge').textContent = diffCount > 0
+              ? `Custom Override (${diffCount} screen${diffCount === 1 ? '' : 's'} differ from Global)`
+              : 'Using Custom Per-Device Overrides';
             $('targetStatusBadge').className = 'badge badge-blue';
           } else {
             $('targetStatusBadge').textContent = 'Inheriting Global Default';
@@ -3664,6 +3957,45 @@
         }
       }
 
+      function renderLiveMetricPreview(draftOverride) {
+        const container = $('liveMetricPreview');
+        if (!container) return;
+        const m = draftOverride || state.metricDraft || state.metricsDefaults || DEFAULT_METRICS;
+        const padH = Math.max(4, Math.min(48, Math.round((Number(m.screenPaddingH) || 40) * 0.35)));
+        const gap = Math.max(2, Math.min(24, Math.round((Number(m.cardGap) || 14) * 0.5)));
+        const radius = Math.max(0, Math.min(24, Math.round((Number(m.cardCornerRadius) || 10) * 0.6)));
+        const ratioPct = Math.max(18, Math.min(72, Math.round((Number(m.previewPanelRatio) || 0.42) * 100)));
+        const btnScale = Math.max(0.5, Math.min(2.2, Number(m.buttonScale) || 1.0));
+        const textScale = Math.max(0.6, Math.min(2.0, Number(m.textScale) || 1.0));
+        const colsRaw = Math.round(Number(m.gridColumns) || 0);
+        const cardScale = Math.max(0.5, Math.min(2.0, Number(m.cardScale) || 1.0));
+        const cols = colsRaw > 0 ? Math.min(8, colsRaw) : Math.max(2, Math.min(6, Math.round(4 / cardScale)));
+        const cardCount = cols * 2;
+        const cardsHtml = Array.from({ length: cardCount }, (_, idx) =>
+          `<div class="live-preview-card ${idx === 0 ? 'focused' : ''}" style="border-radius:${radius}px;"></div>`
+        ).join('');
+        container.innerHTML = `
+          <div class="live-preview-head">
+            <span><strong>Live 16:9 TV Proportion Preview</strong> — updates as you type</span>
+            <span>Cols: <strong>${cols}${colsRaw === 0 ? ' (Auto)' : ''}</strong> · Ratio: <strong>${ratioPct}%</strong> · Radius: <strong>${Number(m.cardCornerRadius) || 0}dp</strong> · Text: <strong>${Number(m.textScale) || 1}×</strong></span>
+          </div>
+          <div class="live-preview-tv" style="padding:8px ${padH}px;">
+            <div class="live-preview-split" style="gap:${gap}px;">
+              <div class="live-preview-pane" style="flex:0 0 ${ratioPct}%;border-radius:${radius}px;">
+                <div>
+                  <div style="font-size:${(0.76 * textScale).toFixed(2)}rem;font-weight:800;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(getScreenMeta(state.activeTab).label)}</div>
+                  <div style="font-size:${(0.58 * textScale).toFixed(2)}rem;color:var(--text-muted);margin-top:3px;">4K HDR · 2h 14m</div>
+                </div>
+                <span class="live-preview-btn" style="padding:${Math.round(4 * btnScale)}px ${Math.round(9 * btnScale)}px;font-size:${(0.62 * btnScale).toFixed(2)}rem;border-radius:${Math.min(12, radius)}px;">▶ Play</span>
+              </div>
+              <div class="live-preview-cards" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr));gap:${gap}px;">
+                ${cardsHtml}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       function renderCustomiser() {
         if (!state.customiserOpen || state.searchQuery.trim() || state.activeGroup === 'presets') return;
         const current = getCurrentEditedDesign();
@@ -3680,6 +4012,8 @@
         $('customiserScopeNote').textContent = isScreenMode
           ? `Overriding sizing ONLY for ${meta.label} (screenMetrics.${state.activeTab}). Unedited fields inherit Global Sizing Defaults.`
           : 'Editing Global Sizing Defaults (metrics). Applied across all 20 screens unless overridden per screen.';
+
+        renderLiveMetricPreview(state.metricDraft);
 
         $('metricsGrid').innerHTML = state.metricsSchema.map((field) => {
           const val = state.metricDraft[field.key] !== undefined ? state.metricDraft[field.key] : field.defaultValue;
@@ -4101,6 +4435,7 @@
         $('deviceModalTitle').textContent = `Manage: ${getDeviceDisplayName(dev)}`;
         $('deviceFriendlyNameInput').value = dev.friendlyName || '';
         $('deviceAdbTargetInput').value = dev.adbTarget || '';
+        const ls = dev.lastState || {};
         $('deviceModalMeta').innerHTML = `
           <div class="kv-item"><span class="kv-label">Device ID</span><span class="kv-val">${esc(dev.deviceId)}</span></div>
           <div class="kv-item"><span class="kv-label">Model</span><span class="kv-val">${esc(dev.modelName || 'Unknown')}</span></div>
@@ -4108,6 +4443,10 @@
           <div class="kv-item"><span class="kv-label">Flavour</span><span class="kv-val">${esc(dev.flavour || 'native-tv')}</span></div>
           <div class="kv-item"><span class="kv-label">Last IP</span><span class="kv-val">${esc(dev.lastIp || '-')}</span></div>
           <div class="kv-item"><span class="kv-label">Last Seen</span><span class="kv-val">${esc(formatRelTime(dev.lastSeenAt))}</span></div>
+          ${ls.heapMaxMb ? `<div class="kv-item"><span class="kv-label">JVM Heap</span><span class="kv-val">${Math.round(ls.heapUsedMb || 0)} / ${Math.round(ls.heapMaxMb)} MB</span></div>` : ''}
+          ${ls.cacheSizeMb != null ? `<div class="kv-item"><span class="kv-label">Image Cache</span><span class="kv-val">${Number(ls.cacheSizeMb).toFixed(1)} MB</span></div>` : ''}
+          ${ls.rttMs != null ? `<div class="kv-item"><span class="kv-label">Latency (RTT)</span><span class="kv-val">${Math.round(ls.rttMs)} ms</span></div>` : ''}
+          ${ls.uptimeSec ? `<div class="kv-item"><span class="kv-label">App Uptime</span><span class="kv-val">${esc(formatUptime(ls.uptimeSec))}</span></div>` : ''}
         `;
 
         $('deviceModal').classList.remove('hidden');
@@ -4563,7 +4902,156 @@
         // Remote Dock commands
         $('remoteBroadcastToggle').addEventListener('change', renderRemoteDock);
 
+        // Live 16:9 Customiser Preview on every keystroke
+        $('metricsGrid').addEventListener('input', () => {
+          state.metricDraft = readMetricsFromDom();
+          renderLiveMetricPreview(state.metricDraft);
+        });
+
+        // History & Rollback Modal + Export/Import JSON
+        async function refreshServerHealth() {
+          const pill = $('serverHudPill');
+          if (!pill) return;
+          try {
+            const h = await api('/api/tv/control/server-health');
+            if (!h) return;
+            const parts = [];
+            if (h.memory && h.memory.usedPercent != null) parts.push(`RAM <strong>${h.memory.usedPercent}%</strong>`);
+            const disks = Array.isArray(h.disks) ? h.disks : [];
+            const mediaDisk = disks.find((d) => d.path === '/mnt/media-drive') || disks[0];
+            if (mediaDisk && mediaDisk.freeBytes != null) {
+              const freeGb = Math.round(mediaDisk.freeBytes / 1e9);
+              const label = mediaDisk.path === '/mnt/media-drive' ? 'Media' : 'Disk';
+              parts.push(`${label} <strong>${freeGb} GB</strong> free`);
+            }
+            if (h.latestBackup && h.latestBackup.ageHours != null) {
+              parts.push(`Backup <strong>${h.latestBackup.ageHours}h</strong> ago`);
+            }
+            if (parts.length) {
+              pill.innerHTML = parts.join('<span class="server-hud-sep">·</span>');
+              pill.classList.remove('hidden');
+            }
+          } catch (_) {
+            // Non-fatal HUD poll
+          }
+        }
+
+        function closeHistoryModal() {
+          $('historyModal').classList.add('hidden');
+          if (window.MHUtil && typeof window.MHUtil.mhUnregisterOverlay === 'function') {
+            window.MHUtil.mhUnregisterOverlay('historyModal');
+          }
+        }
+
+        async function openHistoryModal() {
+          $('historyModal').classList.remove('hidden');
+          $('historyList').innerHTML = '<p class="panel-sub">Loading snapshots…</p>';
+          if (window.MHUtil && typeof window.MHUtil.mhRegisterOverlay === 'function') {
+            window.MHUtil.mhRegisterOverlay('historyModal', closeHistoryModal);
+          }
+          try {
+            const res = await api('/api/tv/control/history');
+            const items = (res && Array.isArray(res.history)) ? res.history : [];
+            if (!items.length) {
+              $('historyList').innerHTML = '<p class="panel-sub">No design snapshots yet. Apply any layout or metric change to record history.</p>';
+              return;
+            }
+            $('historyList').innerHTML = items.map((snap, idx) => {
+              const scope = snap.scope === 'device' ? `Device: ${snap.deviceId || 'TV'}` : 'Global Default';
+              const summary = snap.design
+                ? `${snap.design.homeLayout || ''} · ${snap.design.searchLayout || ''} · ${snap.design.downloadsLayout || ''}`
+                : '';
+              return `
+                <div class="history-item">
+                  <div class="history-meta">
+                    <div class="history-title">${esc(snap.label || scope)} <span class="badge">${esc(scope)}</span></div>
+                    <div class="history-sub">${esc(formatRelTime(snap.timestamp))} · ${esc(summary)}</div>
+                  </div>
+                  <button type="button" class="btn btn-blue btn-xs" data-restore-history="${idx}">Restore</button>
+                </div>
+              `;
+            }).join('');
+          } catch (err) {
+            $('historyList').innerHTML = `<p class="panel-sub" style="color:var(--danger);">${esc(err.message)}</p>`;
+          }
+        }
+
+        $('openHistoryBtn').addEventListener('click', openHistoryModal);
+        $('closeHistoryModalBtn').addEventListener('click', closeHistoryModal);
+        $('historyModal').addEventListener('click', (e) => {
+          if (e.target === $('historyModal')) closeHistoryModal();
+        });
+        $('historyList').addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-restore-history]');
+          if (!btn) return;
+          const idx = Number(btn.getAttribute('data-restore-history'));
+          try {
+            await api(`/api/tv/control/history/${idx}/restore`, { method: 'POST' });
+            closeHistoryModal();
+            await refreshDevicesState();
+            syncMetricDraftFromState();
+            renderAll();
+            notify('Design snapshot restored live!', 'success');
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('exportStudioBtn').addEventListener('click', async () => {
+          try {
+            const bundle = await api('/api/tv/control/export');
+            const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `mediahub-tv-studio-${new Date().toISOString().slice(0, 10)}.json`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            notify('Exported TV Studio JSON bundle.', 'success');
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('importStudioBtn').addEventListener('click', () => $('importStudioFile').click());
+        $('importStudioFile').addEventListener('change', async (e) => {
+          const file = e.target.files && e.target.files[0];
+          e.target.value = '';
+          if (!file) return;
+          try {
+            const text = await file.text();
+            const parsed = JSON.parse(text);
+            await api('/api/tv/control/import', {
+              method: 'POST',
+              body: JSON.stringify(parsed)
+            });
+            await Promise.all([refreshDevicesState(), refreshSavedPresets()]);
+            syncMetricDraftFromState();
+            renderAll();
+            notify('Imported TV Studio configuration live!', 'success');
+          } catch (err) {
+            notify(`Import failed: ${err.message}`, 'error');
+          }
+        });
+
+        refreshServerHealth();
+        setInterval(refreshServerHealth, 30000);
+
         document.addEventListener('click', (e) => {
+          const dpadBtn = e.target.closest('[data-dpad-key]');
+          if (dpadBtn) {
+            sendCommand('dpad', { key: dpadBtn.getAttribute('data-dpad-key') });
+            return;
+          }
+
+          const subOffsetBtn = e.target.closest('[data-sub-offset]');
+          if (subOffsetBtn) {
+            sendCommand('subtitleOffset', { deltaMs: Number(subOffsetBtn.getAttribute('data-sub-offset')) });
+            return;
+          }
+
           const cmdBtn = e.target.closest('[data-cmd]');
           if (cmdBtn) {
             const cmd = cmdBtn.getAttribute('data-cmd');
@@ -4651,8 +5139,17 @@
           if (e.target === $('deviceModal')) closeDeviceModal();
         });
         document.addEventListener('keydown', (e) => {
-          if (e.key === 'Escape' && !$('deviceModal').classList.contains('hidden')) {
-            closeDeviceModal();
+          if (e.key === 'Escape') {
+            if (!$('deviceModal').classList.contains('hidden')) closeDeviceModal();
+            if (!$('historyModal').classList.contains('hidden')) $('historyModal').classList.add('hidden');
+            return;
+          }
+          if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            const tag = (e.target && e.target.tagName || '').toUpperCase();
+            if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+              e.preventDefault();
+              $('studioSearchInput').focus();
+            }
           }
         });
 

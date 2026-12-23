@@ -1,6 +1,7 @@
 package local.mediahub.tv.core
 
 import android.os.Build
+import android.os.SystemClock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,11 @@ data class TvTelemetrySnapshot(
     val mediaType: String = "",
     val positionSec: Double = 0.0,
     val durationSec: Double = 0.0,
-    val isPlaying: Boolean = false
+    val isPlaying: Boolean = false,
+    val playerEngine: String = "",
+    val videoResolution: String = "",
+    val videoCodec: String = "",
+    val audioCodec: String = ""
 )
 
 /**
@@ -48,8 +53,14 @@ class TvControlClient(
     private val scope: CoroutineScope,
     private val onDesignConfig: (TvDesignConfigDto, String) -> Unit,
     private val onCommand: (JsonObject) -> Unit,
-    private val onConnectionChanged: (Boolean) -> Unit
+    private val onConnectionChanged: (Boolean) -> Unit,
+    private val cacheSizeBytesProvider: () -> Long = { 0L }
 ) {
+
+    private val startedElapsedMs: Long = SystemClock.elapsedRealtime()
+
+    @Volatile
+    private var lastMeasuredRttMs: Int = -1
 
     @Volatile
     private var activeDeviceId: String = ""
@@ -116,6 +127,12 @@ class TvControlClient(
     }
 
     private suspend fun postHeartbeat(deviceId: String, snap: TvTelemetrySnapshot) {
+        val rt = Runtime.getRuntime()
+        val heapUsedMb = ((rt.totalMemory() - rt.freeMemory()).coerceAtLeast(0L) / (1024L * 1024L)).toInt()
+        val heapMaxMb = (rt.maxMemory().coerceAtLeast(0L) / (1024L * 1024L)).toInt()
+        val cacheSizeMb = kotlin.math.round((runCatching { cacheSizeBytesProvider() }.getOrDefault(0L) / (1024.0 * 1024.0)) * 10.0) / 10.0
+        val uptimeSec = ((SystemClock.elapsedRealtime() - startedElapsedMs) / 1000L).coerceAtLeast(0L)
+
         val payload = buildJsonObject {
             put("deviceId", deviceId)
             put("modelName", (Build.MODEL ?: "Google TV").take(64))
@@ -133,8 +150,19 @@ class TvControlClient(
             put("positionSec", snap.positionSec)
             put("durationSec", snap.durationSec)
             put("isPlaying", snap.isPlaying)
+            put("heapUsedMb", heapUsedMb)
+            put("heapMaxMb", heapMaxMb)
+            put("cacheSizeMb", cacheSizeMb)
+            put("uptimeSec", uptimeSec)
+            if (lastMeasuredRttMs >= 0) put("rttMs", lastMeasuredRttMs)
+            if (snap.playerEngine.isNotBlank()) put("playerEngine", snap.playerEngine)
+            if (snap.videoResolution.isNotBlank()) put("videoResolution", snap.videoResolution)
+            if (snap.videoCodec.isNotBlank()) put("videoCodec", snap.videoCodec)
+            if (snap.audioCodec.isNotBlank()) put("audioCodec", snap.audioCodec)
         }.toString()
+        val t0 = SystemClock.elapsedRealtime()
         hub.postTvControlHeartbeat(payload)
+        lastMeasuredRttMs = (SystemClock.elapsedRealtime() - t0).coerceIn(0L, 60_000L).toInt()
     }
 
     private suspend fun runSseLoop(deviceId: String) {

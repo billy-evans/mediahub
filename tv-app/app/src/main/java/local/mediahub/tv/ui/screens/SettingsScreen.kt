@@ -660,9 +660,12 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
 
                     Spacer(Modifier.height(18.dp))
                     Text(
-                        text = "MediaHub TV ${BuildConfig.VERSION_NAME} · native build · Device: ${vm.deviceName}",
+                        text = "MediaHub TV ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Control Studio: ${if (vm.controlConnected) "Connected" else "Reconnecting"} · Device: ${vm.deviceName}",
                         color = MediaHubColors.TextDim,
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }

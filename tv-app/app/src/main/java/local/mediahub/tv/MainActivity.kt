@@ -4,6 +4,7 @@ import android.app.SearchManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -53,8 +54,29 @@ class MainActivity : ComponentActivity() {
                     vm.onRestartRequested = {
                         local.mediahub.tv.core.AppRestarter.restart(this@MainActivity)
                     }
+                    vm.onDpadKeyRequested = { keyName ->
+                        val keyCode = when (keyName.lowercase().trim()) {
+                            "up" -> KeyEvent.KEYCODE_DPAD_UP
+                            "down" -> KeyEvent.KEYCODE_DPAD_DOWN
+                            "left" -> KeyEvent.KEYCODE_DPAD_LEFT
+                            "right" -> KeyEvent.KEYCODE_DPAD_RIGHT
+                            "center", "ok", "select" -> KeyEvent.KEYCODE_DPAD_CENTER
+                            "back" -> KeyEvent.KEYCODE_BACK
+                            "menu" -> KeyEvent.KEYCODE_MENU
+                            else -> 0
+                        }
+                        if (keyCode != 0) {
+                            window.decorView.post {
+                                runCatching {
+                                    dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+                                    dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+                                }
+                            }
+                        }
+                    }
                     onDispose {
                         vm.onRestartRequested = null
+                        vm.onDpadKeyRequested = null
                     }
                 }
                 // Every cover reads its label look from here, so the hub's

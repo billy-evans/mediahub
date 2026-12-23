@@ -438,9 +438,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return tab
     }
     var onRestartRequested: (() -> Unit)? = null
+    var onDpadKeyRequested: ((String) -> Unit)? = null
 
     private var cachedDeviceId: String = ""
 
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     private val controlClient = TvControlClient(
         api = api,
         hub = hub,
@@ -450,7 +452,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (friendly.isNotBlank()) deviceFriendlyName = friendly
         },
         onCommand = { cmdObj -> handleRemoteCommand(cmdObj) },
-        onConnectionChanged = { connected -> controlConnected = connected }
+        onConnectionChanged = { connected -> controlConnected = connected },
+        cacheSizeBytesProvider = {
+            runCatching { getApplication<Application>().imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L)
+        }
     )
 
     init {
@@ -1360,6 +1365,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             payload[key]?.jsonPrimitive?.booleanOrNull ?: obj[key]?.jsonPrimitive?.booleanOrNull
 
         when (cmd) {
+            "dpad" -> {
+                val key = (str("key") ?: str("direction")).orEmpty().trim().lowercase()
+                if (key == "home") {
+                    showWelcome = false
+                    showProfileGate = false
+                    closeSettingsTick++
+                    popToRoot()
+                    selectTab("home")
+                } else if (key.isNotEmpty()) {
+                    onDpadKeyRequested?.invoke(key)
+                }
+            }
+
             "restart" -> {
                 toasts.info("Restarting MediaHub…")
                 onRestartRequested?.invoke()

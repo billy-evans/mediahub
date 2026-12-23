@@ -108,6 +108,24 @@ fun DownloadsScreen(
 
     val sortedItems = remember(items, sortOrder) { items.sortedFor(sortOrder) }
     val totalFootprint = remember(items) { totalDownloadsFootprintBytes(items) }
+    val breakdown = remember(items) {
+        var count4k = 0
+        var count1080 = 0
+        var reclaimableBytes = 0L
+        items.forEach { item ->
+            val specs = item.downloadMeta?.specs
+            val h = specs?.height ?: 0
+            val w = specs?.width ?: 0
+            when {
+                h >= 2000 || w >= 3800 -> count4k++
+                h >= 1000 || w >= 1900 -> count1080++
+            }
+            if (item.downloadMeta?.isPermanent != true) {
+                reclaimableBytes += itemDisplaySizeBytes(item)
+            }
+        }
+        Triple(count4k, count1080, reclaimableBytes)
+    }
     val compactStorageBars = designConfig.downloadsLayout == "spotlight-filmstrip" ||
         designConfig.downloadsLayout == "split-inspector"
 
@@ -193,6 +211,15 @@ fun DownloadsScreen(
                     )
                     if (totalFootprint > 0L) {
                         CountPill(text = formatStorageBytes(totalFootprint))
+                    }
+                    if (breakdown.first > 0) {
+                        CountPill(text = "${breakdown.first} 4K", accent = true)
+                    }
+                    if (breakdown.second > 0) {
+                        CountPill(text = "${breakdown.second} 1080p")
+                    }
+                    if (breakdown.third > 0L && breakdown.third < totalFootprint) {
+                        CountPill(text = "${formatStorageBytes(breakdown.third)} unpinned")
                     }
                 }
                 Spacer(Modifier.weight(1f))

@@ -1210,9 +1210,13 @@ private fun TelemetryPanel(
             softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
-        TelemetryLine("Version", "MediaHub TV ${BuildConfig.VERSION_NAME}")
+        val rt = Runtime.getRuntime()
+        val heapUsedMb = ((rt.totalMemory() - rt.freeMemory()).coerceAtLeast(0L) / (1024L * 1024L)).toInt()
+        val heapMaxMb = (rt.maxMemory().coerceAtLeast(0L) / (1024L * 1024L)).toInt()
+        TelemetryLine("Version", "MediaHub TV ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})")
         TelemetryLine("Device", model.deviceName.ifBlank { "Android TV" })
         TelemetryLine("Profile", model.activeProfileName.ifBlank { "Default" })
+        TelemetryLine("Memory", "$heapUsedMb / $heapMaxMb MB JVM Heap")
         TelemetryLine("Server", model.url.ifBlank { "Not configured" })
         if (focusableManage) {
             Spacer(Modifier.height(4.dp))

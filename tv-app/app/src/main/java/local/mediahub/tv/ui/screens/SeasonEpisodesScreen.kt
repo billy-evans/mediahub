@@ -237,7 +237,6 @@ fun SeasonEpisodesScreen(
                 episodes = episodes,
                 progressMap = episodeProgress,
                 imageUrlFor = { path -> vm.api.imageUrl(path, "w780") },
-                backFocus = backFocus,
                 classicListController = listController,
                 onBindDownFromBack = { downFromBackAction = it },
                 callbacks = SeasonEpisodesCallbacks(

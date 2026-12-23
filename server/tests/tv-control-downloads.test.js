@@ -716,6 +716,45 @@ function openSse(port, reqPath, roleHeader) {
       assert.strictEqual(adbCalls[1].args[4], 'start');
     });
 
+    await check('History, rollback, export/import, dpad command, and server-health endpoints work end-to-end', async () => {
+      const dpadRes = await httpRequest(port, 'POST', '/api/tv/control/devices/living-room-tv/command', {
+        roleHeader: 'admin',
+        body: { command: 'dpad', key: 'down' }
+      });
+      assert.strictEqual(dpadRes.status, 200);
+      assert.strictEqual(dpadRes.json.command, 'dpad');
+
+      const hist = await httpRequest(port, 'GET', '/api/tv/control/history', { roleHeader: 'admin' });
+      assert.strictEqual(hist.status, 200);
+      assert.ok(Array.isArray(hist.json.history) && hist.json.history.length >= 1);
+
+      const restore = await httpRequest(port, 'POST', '/api/tv/control/history/0/restore', { roleHeader: 'admin' });
+      assert.strictEqual(restore.status, 200);
+      assert.strictEqual(restore.json.ok, true);
+
+      const exp = await httpRequest(port, 'GET', '/api/tv/control/export', { roleHeader: 'admin' });
+      assert.strictEqual(exp.status, 200);
+      assert.strictEqual(exp.json.version, 2);
+      assert.ok(exp.json.globalDesign && Array.isArray(exp.json.presets));
+
+      const imp = await httpRequest(port, 'POST', '/api/tv/control/import', {
+        roleHeader: 'admin',
+        body: {
+          globalDesign: { ...exp.json.globalDesign, downloadsLayout: 'split-inspector' },
+          presets: [{ id: 'imported-1', name: 'Imported Preset', design: exp.json.globalDesign }]
+        }
+      });
+      assert.strictEqual(imp.status, 200);
+      assert.strictEqual(imp.json.ok, true);
+      assert.strictEqual(imp.json.globalDesign.downloadsLayout, 'split-inspector');
+      assert.strictEqual(imp.json.importedPresets, 1);
+
+      const health = await httpRequest(port, 'GET', '/api/tv/control/server-health', { roleHeader: 'admin' });
+      assert.strictEqual(health.status, 200);
+      assert.strictEqual(health.json.ok, true);
+      assert.ok(health.json.memory.totalBytes > 0 && typeof health.json.uptimeSec === 'number');
+    });
+
     await check('DELETE /api/tv/control/devices/:deviceId removes device', async () => {
       const del = await httpRequest(port, 'DELETE', '/api/tv/control/devices/living-room-tv', { roleHeader: 'admin' });
       assert.strictEqual(del.status, 200);

@@ -133,7 +133,6 @@ internal fun SeasonAdaptiveBody(
     episodes: List<EpisodeDto>,
     progressMap: Map<Int, ProgressDto>,
     imageUrlFor: (String?) -> String?,
-    backFocus: FocusRequester,
     classicListController: TvLazyColumnController,
     onBindDownFromBack: ((() -> Unit) -> Unit),
     callbacks: SeasonEpisodesCallbacks
@@ -155,28 +154,24 @@ internal fun SeasonAdaptiveBody(
         "season-split-inspector" -> SeasonSplitInspectorLayout(
             states = states,
             metrics = metrics,
-            backFocus = backFocus,
             onBindDownFromBack = onBindDownFromBack,
             callbacks = callbacks
         )
         "season-wide-grid" -> SeasonWideGridLayout(
             states = states,
             metrics = metrics,
-            backFocus = backFocus,
             onBindDownFromBack = onBindDownFromBack,
             callbacks = callbacks
         )
         "season-spotlight-strip" -> SeasonSpotlightStripLayout(
             states = states,
             metrics = metrics,
-            backFocus = backFocus,
             onBindDownFromBack = onBindDownFromBack,
             callbacks = callbacks
         )
         "season-accordion-list" -> SeasonAccordionListLayout(
             states = states,
             metrics = metrics,
-            backFocus = backFocus,
             onBindDownFromBack = onBindDownFromBack,
             callbacks = callbacks
         )
@@ -193,7 +188,6 @@ internal fun SeasonAdaptiveBody(
 private fun SeasonSplitInspectorLayout(
     states: List<SeasonEpisodeState>,
     metrics: TvDesignMetricsDto,
-    backFocus: FocusRequester,
     onBindDownFromBack: ((() -> Unit) -> Unit),
     callbacks: SeasonEpisodesCallbacks
 ) {
@@ -482,7 +476,6 @@ private fun SeasonSplitInspectorLayout(
 private fun SeasonWideGridLayout(
     states: List<SeasonEpisodeState>,
     metrics: TvDesignMetricsDto,
-    backFocus: FocusRequester,
     onBindDownFromBack: ((() -> Unit) -> Unit),
     callbacks: SeasonEpisodesCallbacks
 ) {
@@ -670,7 +663,6 @@ private fun SeasonWideGridLayout(
 private fun SeasonSpotlightStripLayout(
     states: List<SeasonEpisodeState>,
     metrics: TvDesignMetricsDto,
-    backFocus: FocusRequester,
     onBindDownFromBack: ((() -> Unit) -> Unit),
     callbacks: SeasonEpisodesCallbacks
 ) {
@@ -923,7 +915,6 @@ private fun SeasonSpotlightStripLayout(
 private fun SeasonAccordionListLayout(
     states: List<SeasonEpisodeState>,
     metrics: TvDesignMetricsDto,
-    backFocus: FocusRequester,
     onBindDownFromBack: ((() -> Unit) -> Unit),
     callbacks: SeasonEpisodesCallbacks
 ) {

@@ -1,6 +1,8 @@
 'use strict';
 
 const express = require('express');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 const execFileP = require('util').promisify(execFile);
@@ -1427,7 +1429,8 @@ const TV_CONTROL_COMMANDS = new Set([
   'audioTrack',
   'ping',
   'setVolume',
-  'mute'
+  'mute',
+  'dpad'
 ]);
 
 function cloneDefaultDesignConfig() {
@@ -1993,6 +1996,11 @@ function createTvControlPlane(deps = {}) {
       case 'mute':
         if (body.muted !== undefined) payload.muted = Boolean(body.muted);
         break;
+      case 'dpad': {
+        const k = String(body.key || '').trim().toLowerCase();
+        payload.key = ['up', 'down', 'left', 'right', 'center', 'back', 'home', 'menu'].includes(k) ? k : 'center';
+        break;
+      }
       default:
         break;
     }
@@ -2175,6 +2183,198 @@ function createTvControlPlane(deps = {}) {
         hasOverride: Boolean(override),
         settingsOverride: row?.settings_override || null,
         updatedAt: row?.last_seen_at || updatedAt || new Date().toISOString()
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // History & instant rollback (last 20 global design saves)
+  router.get('/api/tv/control/history', requireAdmin, async (_req, res) => {
+    try {
+      const [{ globalDesign }, histRes] = await Promise.all([
+        getGlobalDesignState(),
+        pool.query("SELECT value FROM system_settings WHERE key = 'tv_control_design_history' LIMIT 1").catch(() => ({ rows: [] }))
+      ]);
+      const raw = Array.isArray(histRes.rows[0]?.value) ? histRes.rows[0].value : [];
+      const history = raw.map((entry, index) => {
+        const snap = normalizeDesignConfig(entry?.design || DEFAULT_DESIGN_CONFIG);
+        const changedFields = Object.keys(ALLOWED_LAYOUTS).filter((k) => snap[k] !== globalDesign[k]);
+        if (JSON.stringify(snap.metrics) !== JSON.stringify(globalDesign.metrics)) changedFields.push('metrics');
+        if (JSON.stringify(snap.screenMetrics) !== JSON.stringify(globalDesign.screenMetrics)) changedFields.push('screenMetrics');
+        return {
+          index,
+          savedAt: entry?.savedAt || null,
+          by: entry?.by || 'admin',
+          design: snap,
+          changedFields
+        };
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ history, current: globalDesign });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post('/api/tv/control/history/:index/restore', requireAdmin, async (req, res) => {
+    try {
+      const idx = parseInt(req.params.index, 10);
+      const histRes = await pool.query(
+        "SELECT value FROM system_settings WHERE key = 'tv_control_design_history' LIMIT 1"
+      ).catch(() => ({ rows: [] }));
+      const raw = Array.isArray(histRes.rows[0]?.value) ? histRes.rows[0].value : [];
+      if (!Number.isInteger(idx) || idx < 0 || idx >= raw.length) {
+        return res.status(404).json({ error: 'History snapshot not found' });
+      }
+      const targetDesign = raw[idx]?.design;
+      if (!targetDesign || typeof targetDesign !== 'object') {
+        return res.status(400).json({ error: 'Invalid history snapshot' });
+      }
+      const saved = await saveGlobalDesign(targetDesign, req.user?.username);
+      const delivered = await pushConfigToAllOnlineDevices(saved.globalDesign);
+      await broadcastDevicesUpdate();
+      await logAuditEvent(req, 'TV_CONTROL_HISTORY_RESTORE', `Restored global TV design from history snapshot #${idx}`).catch(() => {});
+      res.json({ ok: true, globalDesign: saved.globalDesign, updatedAt: saved.updatedAt, delivered });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Portable JSON Export / Import (Global Design + Presets + Device Overrides)
+  router.get('/api/tv/control/export', requireAdmin, async (_req, res) => {
+    try {
+      const [{ globalDesign }, presets, devRes] = await Promise.all([
+        getGlobalDesignState(),
+        getSavedPresets(),
+        pool.query('SELECT device_id, friendly_name, design_override, settings_override FROM tv_control_devices ORDER BY created_at ASC').catch(() => ({ rows: [] }))
+      ]);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        exportedAt: new Date().toISOString(),
+        version: 2,
+        globalDesign,
+        presets,
+        devices: (devRes.rows || []).map((r) => ({
+          deviceId: r.device_id,
+          friendlyName: r.friendly_name || '',
+          designOverride: r.design_override || null,
+          settingsOverride: r.settings_override || null
+        }))
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post('/api/tv/control/import', requireAdmin, async (req, res) => {
+    try {
+      const b = req.body || {};
+      let globalDesign = null;
+      let delivered = 0;
+      if (b.globalDesign && typeof b.globalDesign === 'object') {
+        const saved = await saveGlobalDesign(b.globalDesign, req.user?.username);
+        globalDesign = saved.globalDesign;
+        delivered = await pushConfigToAllOnlineDevices(globalDesign);
+      } else {
+        globalDesign = (await getGlobalDesignState()).globalDesign;
+      }
+
+      let importedPresets = 0;
+      if (Array.isArray(b.presets)) {
+        const existing = await getSavedPresets();
+        const byId = new Map(existing.map((p) => [p.id, p]));
+        for (const item of b.presets.slice(0, 50)) {
+          if (!item || typeof item !== 'object' || !String(item.name || '').trim()) continue;
+          const id = String(item.id || `preset-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`).slice(0, 64);
+          byId.set(id, {
+            id,
+            name: String(item.name).trim().slice(0, 64),
+            description: String(item.description || '').trim().slice(0, 200),
+            design: normalizeDesignConfig(item.design || DEFAULT_DESIGN_CONFIG),
+            updatedAt: new Date().toISOString(),
+            by: req.user?.username || 'admin'
+          });
+          importedPresets++;
+        }
+        await persistSavedPresets([...byId.values()]);
+      }
+
+      await broadcastDevicesUpdate();
+      await logAuditEvent(req, 'TV_CONTROL_IMPORT', `Imported TV control configuration (${importedPresets} preset(s))`).catch(() => {});
+      res.json({ ok: true, globalDesign, importedPresets, delivered });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Live Server Health & Backup Telemetry HUD
+  router.get('/api/tv/control/server-health', requireAdmin, async (_req, res) => {
+    try {
+      const totalMem = os.totalmem();
+      const freeMem = os.freemem();
+      const usedMem = Math.max(0, totalMem - freeMem);
+      const loadAvg = os.loadavg();
+
+      const statDisk = (mountPath) => {
+        try {
+          if (!fs.existsSync(mountPath) || typeof fs.statfsSync !== 'function') return null;
+          const st = fs.statfsSync(mountPath);
+          const totalBytes = st.blocks * st.bsize;
+          const freeBytes = st.bavail * st.bsize;
+          return {
+            path: mountPath,
+            totalBytes,
+            freeBytes,
+            freePercent: totalBytes > 0 ? Math.round((freeBytes / totalBytes) * 100) : 0
+          };
+        } catch (_) {
+          return null;
+        }
+      };
+
+      let latestBackup = null;
+      try {
+        const backupDir = path.join(__dirname, '..', 'backups');
+        if (fs.existsSync(backupDir)) {
+          const dumps = fs.readdirSync(backupDir)
+            .filter((f) => f.endsWith('.dump') || f.endsWith('.sql.gz'))
+            .map((name) => {
+              const st = fs.statSync(path.join(backupDir, name));
+              return { name, sizeBytes: st.size, mtimeMs: st.mtimeMs };
+            })
+            .sort((a, b) => b.mtimeMs - a.mtimeMs);
+          if (dumps.length) {
+            const d = dumps[0];
+            latestBackup = {
+              name: d.name,
+              sizeBytes: d.sizeBytes,
+              ageHours: Math.round(((Date.now() - d.mtimeMs) / 3600000) * 10) / 10,
+              count: dumps.length
+            };
+          }
+        }
+      } catch (_) {}
+
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({
+        ok: true,
+        serverTime: Date.now(),
+        uptimeSec: Math.round(process.uptime()),
+        loadAvg1m: Math.round((loadAvg[0] || 0) * 100) / 100,
+        cpus: os.cpus().length,
+        memory: {
+          totalBytes: totalMem,
+          freeBytes: freeMem,
+          usedBytes: usedMem,
+          usedPercent: totalMem > 0 ? Math.round((usedMem / totalMem) * 100) : 0
+        },
+        disks: [statDisk('/'), statDisk('/mnt/media-drive')].filter(Boolean),
+        sse: {
+          onlineDevices: deviceStreams.size,
+          webClients: webSubscribers.size
+        },
+        latestBackup
       });
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -2514,7 +2714,25 @@ function createTvControlPlane(deps = {}) {
         ...(rawState.durationSec !== undefined || b.durationSec !== undefined
           ? { durationSec: Math.max(0, cleanNum(rawState.durationSec ?? b.durationSec, 0)) } : {}),
         ...(rawState.subtitleOffsetMs !== undefined || b.subtitleOffsetMs !== undefined
-          ? { subtitleOffsetMs: Math.round(cleanNum(rawState.subtitleOffsetMs ?? b.subtitleOffsetMs, 0)) } : {})
+          ? { subtitleOffsetMs: Math.round(cleanNum(rawState.subtitleOffsetMs ?? b.subtitleOffsetMs, 0)) } : {}),
+        ...(rawState.heapUsedMb !== undefined || b.heapUsedMb !== undefined
+          ? { heapUsedMb: Math.max(0, Math.round(cleanNum(rawState.heapUsedMb ?? b.heapUsedMb, 0))) } : {}),
+        ...(rawState.heapMaxMb !== undefined || b.heapMaxMb !== undefined
+          ? { heapMaxMb: Math.max(0, Math.round(cleanNum(rawState.heapMaxMb ?? b.heapMaxMb, 0))) } : {}),
+        ...(rawState.cacheSizeMb !== undefined || b.cacheSizeMb !== undefined
+          ? { cacheSizeMb: Math.max(0, Math.round(cleanNum(rawState.cacheSizeMb ?? b.cacheSizeMb, 0) * 10) / 10) } : {}),
+        ...(rawState.uptimeSec !== undefined || b.uptimeSec !== undefined
+          ? { uptimeSec: Math.max(0, Math.trunc(cleanNum(rawState.uptimeSec ?? b.uptimeSec, 0))) } : {}),
+        ...(rawState.rttMs !== undefined || b.rttMs !== undefined
+          ? { rttMs: Math.max(0, Math.round(cleanNum(rawState.rttMs ?? b.rttMs, 0))) } : {}),
+        ...(rawState.playerEngine !== undefined || b.playerEngine !== undefined
+          ? { playerEngine: String(rawState.playerEngine ?? b.playerEngine ?? '').slice(0, 24) } : {}),
+        ...(rawState.videoResolution !== undefined || b.videoResolution !== undefined
+          ? { videoResolution: String(rawState.videoResolution ?? b.videoResolution ?? '').slice(0, 32) } : {}),
+        ...(rawState.videoCodec !== undefined || b.videoCodec !== undefined
+          ? { videoCodec: String(rawState.videoCodec ?? b.videoCodec ?? '').slice(0, 32) } : {}),
+        ...(rawState.audioCodec !== undefined || b.audioCodec !== undefined
+          ? { audioCodec: String(rawState.audioCodec ?? b.audioCodec ?? '').slice(0, 32) } : {})
       };
 
       const { rows } = await pool.query(
@@ -2523,7 +2741,12 @@ function createTvControlPlane(deps = {}) {
            last_ip, user_id, username, active_profile_id, active_profile_name, last_state, last_seen_at
          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, CURRENT_TIMESTAMP)
          ON CONFLICT (device_id) DO UPDATE SET
-           friendly_name = CASE WHEN tv_control_devices.friendly_name = '' AND EXCLUDED.friendly_name <> '' THEN EXCLUDED.friendly_name ELSE tv_control_devices.friendly_name END,
+           friendly_name = CASE
+             WHEN (tv_control_devices.friendly_name = '' OR tv_control_devices.friendly_name = tv_control_devices.device_id)
+                  AND EXCLUDED.friendly_name <> '' AND EXCLUDED.friendly_name <> tv_control_devices.device_id
+             THEN EXCLUDED.friendly_name
+             ELSE tv_control_devices.friendly_name
+           END,
            model_name = CASE WHEN EXCLUDED.model_name <> '' THEN EXCLUDED.model_name ELSE tv_control_devices.model_name END,
            app_version = CASE WHEN EXCLUDED.app_version <> '' THEN EXCLUDED.app_version ELSE tv_control_devices.app_version END,
            build_code = CASE WHEN EXCLUDED.build_code > 0 THEN EXCLUDED.build_code ELSE tv_control_devices.build_code END,
