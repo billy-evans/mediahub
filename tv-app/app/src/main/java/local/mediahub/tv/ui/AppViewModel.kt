@@ -1336,7 +1336,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         positionSec: Double = 0.0,
         durationSec: Double = 0.0,
         isPlaying: Boolean = false,
-        sendImmediately: Boolean = false
+        sendImmediately: Boolean = false,
+        playerEngine: String = "",
+        videoResolution: String = "",
+        videoCodec: String = "",
+        audioCodec: String = ""
     ) {
         controlClient.updateTelemetry(sendImmediately = sendImmediately) { snap ->
             snap.copy(
@@ -1348,9 +1352,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 durationSec = durationSec,
                 isPlaying = isPlaying,
                 activeProfileId = activeProfile?.id ?: 0,
-                activeProfileName = activeProfile?.name.orEmpty()
+                activeProfileName = activeProfile?.name.orEmpty(),
+                playerEngine = playerEngine,
+                videoResolution = videoResolution,
+                videoCodec = videoCodec,
+                audioCodec = audioCodec
             )
         }
+    }
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    fun clearImageCacheNow() {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val loader = app.imageLoader
+            loader.memoryCache?.clear()
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { loader.diskCache?.clear() }
+            }
+            LogoBitmapCache.clear()
+            local.mediahub.tv.ui.components.clearArtworkPrefetchCache()
+            toasts.success("Image cache cleared")
+        }
+    }
+
+    fun requestAppRestart() {
+        toasts.info("Restarting MediaHub…")
+        onRestartRequested?.invoke()
     }
 
     @OptIn(coil.annotation.ExperimentalCoilApi::class)

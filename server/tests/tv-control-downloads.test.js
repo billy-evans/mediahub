@@ -473,6 +473,12 @@ function openSse(port, reqPath, roleHeader) {
     isPrivateLanRequest: () => false,
     execFileFn: async (cmd, args) => {
       adbCalls.push({ cmd, args });
+      if (args.includes('screencap')) {
+        return { stdout: Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 0x42)]), stderr: '' };
+      }
+      if (args.includes('logcat')) {
+        return { stdout: '12-23 15:00:01.000 I/MediaHubTV: Connected SSE\n12-23 15:00:02.000 D/MediaHubTV: Heartbeat OK\n', stderr: '' };
+      }
       return { stdout: '', stderr: '' };
     }
   });
@@ -753,6 +759,14 @@ function openSse(port, reqPath, roleHeader) {
       assert.strictEqual(health.status, 200);
       assert.strictEqual(health.json.ok, true);
       assert.ok(health.json.memory.totalBytes > 0 && typeof health.json.uptimeSec === 'number');
+
+      const shot = await httpRequest(port, 'GET', '/api/tv/control/devices/living-room-tv/screenshot', { roleHeader: 'admin' });
+      assert.strictEqual(shot.status, 200);
+
+      const logs = await httpRequest(port, 'GET', '/api/tv/control/devices/living-room-tv/logcat?lines=50', { roleHeader: 'admin' });
+      assert.strictEqual(logs.status, 200);
+      assert.strictEqual(logs.json.ok, true);
+      assert.strictEqual(logs.json.count, 2);
     });
 
     await check('DELETE /api/tv/control/devices/:deviceId removes device', async () => {

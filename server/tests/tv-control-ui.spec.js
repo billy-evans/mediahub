@@ -120,6 +120,8 @@ test.describe('Multi-Device TV Design Studio & Fleet Control (/tv-control.html)'
       }
       await expect(page.locator('[data-sub-offset="-100"]')).toBeVisible();
       await expect(page.locator('[data-sub-offset="100"]')).toBeVisible();
+      await expect(page.locator('#captureScreenBtn')).toBeVisible();
+      await expect(page.locator('#viewLogcatBtn')).toBeVisible();
 
       // Verify all 5 group tabs exist
       for (const grp of ['core', 'title', 'secondary', 'shell', 'presets']) {

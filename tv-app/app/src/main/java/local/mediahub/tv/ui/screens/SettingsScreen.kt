@@ -236,6 +236,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         vm.openProfileGate()
                         onClose()
                     },
+                    onClearImageCache = { vm.clearImageCacheNow() },
+                    onRestartApp = { vm.requestAppRestart() },
                     onClose = onClose
                 )
             )

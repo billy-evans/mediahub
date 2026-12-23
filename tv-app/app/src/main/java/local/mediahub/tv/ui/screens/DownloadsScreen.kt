@@ -227,6 +227,13 @@ fun DownloadsScreen(
                     selected = sortOrder,
                     onSelect = { sortOrder = it },
                     firstFocus = sortFocus,
+                    options = listOf(
+                        SortOrder.RecentlyAdded,
+                        SortOrder.Largest,
+                        SortOrder.HighestRes,
+                        SortOrder.Title,
+                        SortOrder.Release
+                    ),
                     modifier = Modifier
                         .upToNavBar(onNavigateUp)
                         .blockDpadEdges(down = sortedItems.isEmpty())

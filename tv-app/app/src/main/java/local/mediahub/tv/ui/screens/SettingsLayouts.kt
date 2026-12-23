@@ -107,6 +107,8 @@ internal data class SettingsUiCallbacks(
     val onPreviewIntro: () -> Unit,
     val onRefreshTracks: () -> Unit,
     val onManageProfiles: () -> Unit,
+    val onClearImageCache: () -> Unit = {},
+    val onRestartApp: () -> Unit = {},
     val onClose: () -> Unit
 )
 
@@ -1220,24 +1222,52 @@ private fun TelemetryPanel(
         TelemetryLine("Server", model.url.ifBlank { "Not configured" })
         if (focusableManage) {
             Spacer(Modifier.height(4.dp))
-            TvButton(
-                text = "Manage profiles",
-                icon = Icons.Rounded.Group,
-                style = TvButtonStyle.Primary,
-                focusRequester = firstFocus,
-                modifier = Modifier
-                    .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                    .blockDpadEdges(left = onLeftEdge == null, right = true, down = true)
-                    .onPreviewKeyEvent { ev ->
-                        if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        when {
-                            ev.key == Key.DirectionLeft && onLeftEdge != null -> { onLeftEdge(); true }
-                            ev.key == Key.DirectionUp && onNavigateUp != null -> { onNavigateUp(); true }
-                            else -> false
-                        }
-                    },
-                onClick = callbacks.onManageProfiles
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TvButton(
+                    text = "Manage profiles",
+                    icon = Icons.Rounded.Group,
+                    style = TvButtonStyle.Primary,
+                    focusRequester = firstFocus,
+                    modifier = Modifier
+                        .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
+                        .strictRowEdges(index = 0, count = 3, blockDown = true)
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            when {
+                                ev.key == Key.DirectionLeft && onLeftEdge != null -> { onLeftEdge(); true }
+                                ev.key == Key.DirectionUp && onNavigateUp != null -> { onNavigateUp(); true }
+                                else -> false
+                            }
+                        },
+                    onClick = callbacks.onManageProfiles
+                )
+                TvButton(
+                    text = "Clear cache",
+                    style = TvButtonStyle.Secondary,
+                    modifier = Modifier
+                        .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
+                        .strictRowEdges(index = 1, count = 3, blockDown = true)
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
+                                onNavigateUp(); true
+                            } else false
+                        },
+                    onClick = callbacks.onClearImageCache
+                )
+                TvButton(
+                    text = "Restart app",
+                    style = TvButtonStyle.Secondary,
+                    modifier = Modifier
+                        .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
+                        .strictRowEdges(index = 2, count = 3, blockDown = true)
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
+                                onNavigateUp(); true
+                            } else false
+                        },
+                    onClick = callbacks.onRestartApp
+                )
+            }
         }
     }
 }

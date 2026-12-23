@@ -2381,6 +2381,61 @@ function createTvControlPlane(deps = {}) {
     }
   });
 
+  // Live TV Screenshot Capture via validated LAN ADB target (admin only)
+  router.get('/api/tv/control/devices/:deviceId/screenshot', requireAdmin, async (req, res) => {
+    try {
+      const deviceId = String(req.params.deviceId || '').trim();
+      const { rows } = await pool.query('SELECT * FROM tv_control_devices WHERE device_id = $1 LIMIT 1', [deviceId]);
+      const row = rows[0];
+      if (!row) return res.status(404).json({ error: 'TV device not found' });
+      const target = String(row.adb_target || '').trim();
+      if (!isValidLanAdbTarget(target)) {
+        return res.status(400).json({ error: 'No valid LAN ADB target configured for this TV. Set it in Device Settings first.' });
+      }
+      await execFileFn('adb', ['connect', target], { timeout: 5000 }).catch(() => {});
+      const out = await execFileFn('adb', ['-s', target, 'exec-out', 'screencap', '-p'], {
+        encoding: 'buffer',
+        maxBuffer: 12 * 1024 * 1024,
+        timeout: 12000
+      });
+      const buf = Buffer.isBuffer(out) ? out : (out && Buffer.isBuffer(out.stdout) ? out.stdout : Buffer.from(out?.stdout || ''));
+      if (!buf || buf.length < 32) {
+        return res.status(502).json({ error: 'TV returned empty screenshot buffer' });
+      }
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'no-store');
+      res.send(buf);
+    } catch (err) {
+      res.status(502).json({ error: `Screenshot capture failed: ${err.message}` });
+    }
+  });
+
+  // Live TV Logcat Viewer via validated LAN ADB target (admin only)
+  router.get('/api/tv/control/devices/:deviceId/logcat', requireAdmin, async (req, res) => {
+    try {
+      const deviceId = String(req.params.deviceId || '').trim();
+      const { rows } = await pool.query('SELECT * FROM tv_control_devices WHERE device_id = $1 LIMIT 1', [deviceId]);
+      const row = rows[0];
+      if (!row) return res.status(404).json({ error: 'TV device not found' });
+      const target = String(row.adb_target || '').trim();
+      if (!isValidLanAdbTarget(target)) {
+        return res.status(400).json({ error: 'No valid LAN ADB target configured for this TV. Set it in Device Settings first.' });
+      }
+      const tail = Math.min(300, Math.max(20, Number(req.query.lines) || 100));
+      await execFileFn('adb', ['connect', target], { timeout: 5000 }).catch(() => {});
+      const out = await execFileFn('adb', ['-s', target, 'logcat', '-d', '-t', String(tail), '-v', 'time'], {
+        maxBuffer: 2 * 1024 * 1024,
+        timeout: 8000
+      });
+      const text = typeof out === 'string' ? out : String(out?.stdout || '');
+      const lines = text.split(/\r?\n/).filter(Boolean);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ ok: true, deviceId, target, count: lines.length, lines });
+    } catch (err) {
+      res.status(502).json({ error: `Logcat fetch failed: ${err.message}` });
+    }
+  });
+
   // Update Global Default design and push live to all connected TVs
   router.put('/api/tv/control/global-design', requireAdmin, async (req, res) => {
     try {

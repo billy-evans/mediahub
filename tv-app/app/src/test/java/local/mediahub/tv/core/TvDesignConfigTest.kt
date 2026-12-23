@@ -3,6 +3,8 @@ package local.mediahub.tv.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import local.mediahub.tv.ui.components.SortOrder
+import local.mediahub.tv.ui.components.sortedFor
 
 class TvDesignConfigTest {
 
@@ -112,5 +114,30 @@ class TvDesignConfigTest {
         assertEquals(1.4f, parsed.metricsFor("downloadsLayout").safeCardScale, 0.001f)
         assertEquals(16f, parsed.metricsFor("downloadsLayout").safeCardCornerRadius, 0.001f)
         assertTrue(parsed.downloadsLayout.isNotBlank())
+    }
+
+    @Test
+    fun sortOrderLargestAndHighestResRankDownloadsAccurately() {
+        val small4k = MediaItemDto(
+            id = 1,
+            title = "Small 4K",
+            downloadMeta = DownloadMetaDto(
+                totalSizeBytes = 8_000_000_000L,
+                specs = DownloadTechSpecsDto(width = 3840, height = 2160)
+            )
+        )
+        val huge1080 = MediaItemDto(
+            id = 2,
+            title = "Huge 1080p",
+            downloadMeta = DownloadMetaDto(
+                totalSizeBytes = 25_000_000_000L,
+                specs = DownloadTechSpecsDto(width = 1920, height = 1080)
+            )
+        )
+        val bySize = listOf(small4k, huge1080).sortedFor(SortOrder.Largest)
+        assertEquals(2, bySize.first().id)
+
+        val byRes = listOf(huge1080, small4k).sortedFor(SortOrder.HighestRes)
+        assertEquals(1, byRes.first().id)
     }
 }

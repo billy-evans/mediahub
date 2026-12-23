@@ -1085,6 +1085,8 @@ fun PlayerScreen(
             isPlaying -> "playing"
             else -> "paused"
         }
+        val vs = exoPlayer?.videoSize
+        val resLabel = if (vs != null && vs.width > 0 && vs.height > 0) "${vs.width}x${vs.height}" else ""
         vm.reportPlaybackState(
             playbackState = state,
             title = route.title,
@@ -1093,7 +1095,9 @@ fun PlayerScreen(
             positionSec = positionMs / 1000.0,
             durationSec = durationMs / 1000.0,
             isPlaying = isPlaying,
-            sendImmediately = true
+            sendImmediately = true,
+            playerEngine = if (engine == Engine.Exo) "ExoPlayer" else "libVLC",
+            videoResolution = resLabel
         )
     }
 
@@ -1101,6 +1105,8 @@ fun PlayerScreen(
         while (true) {
             delay(3_000)
             if (prepared) {
+                val vs = exoPlayer?.videoSize
+                val resLabel = if (vs != null && vs.width > 0 && vs.height > 0) "${vs.width}x${vs.height}" else ""
                 vm.reportPlaybackState(
                     playbackState = if (isBuffering) "buffering" else if (isPlaying) "playing" else "paused",
                     title = route.title,
@@ -1109,7 +1115,9 @@ fun PlayerScreen(
                     positionSec = positionMs / 1000.0,
                     durationSec = durationMs / 1000.0,
                     isPlaying = isPlaying,
-                    sendImmediately = false
+                    sendImmediately = false,
+                    playerEngine = if (engine == Engine.Exo) "ExoPlayer" else "libVLC",
+                    videoResolution = resLabel
                 )
             }
         }

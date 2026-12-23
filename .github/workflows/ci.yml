@@ -1,0 +1,61 @@
+name: MediaHub CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  server-tests:
+    name: Server Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm ci --omit=optional || npm install --omit=optional
+      - name: Syntax check core modules
+        run: |
+          node --check server.js
+          node --check lib/tv-control.js
+          node --check lib/download-probe.js
+      - name: Run server test suites
+        run: |
+          node tests/tv-control-downloads.test.js
+          node tests/tv-parse.test.js
+          node tests/subtitles.test.js
+
+  zero-leak-check:
+    name: Public Hygiene & Zero-Leak Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify no hardcoded LAN IPs or private keys
+        run: |
+          if grep -rnE '192\.168\.1\.168|192\.168\.1\.199|BEGIN RSA PRIVATE KEY|BEGIN OPENSSH PRIVATE KEY' server/ tv-app/ mobile-app/ 2>/dev/null; then
+            echo "ERROR: Private IP or secret key detected!"
+            exit 1
+          fi
+          echo "PASS: Public hygiene check clean."
+
+  tv-unit-tests:
+    name: Android TV Kotlin Unit Tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tv-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run Kotlin unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon

@@ -1558,6 +1558,38 @@
       margin-top: 0.25rem;
     }
 
+    .tv-screen-frame {
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: var(--bg);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .tv-screen-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .tv-logcat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.7rem 0.85rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.72rem;
+      line-height: 1.45;
+      color: var(--text-muted);
+      max-height: 52vh;
+      overflow: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
     /* -------------------------------------------------- Responsive Mobile Tuning */
     @media (max-width: 640px) {
       .brand-hint { display: none; }
@@ -1824,6 +1856,8 @@
                 <button type="button" class="btn btn-sm" data-cmd="clearImageCache">Clear Image Cache</button>
                 <button type="button" class="btn btn-warn btn-sm" data-cmd="restart" data-mode="in-app">Restart TV App</button>
                 <button type="button" id="adbRestartBtn" class="btn btn-danger btn-sm" data-cmd="restart" data-mode="adb">Force Restart (ADB)</button>
+                <button type="button" id="captureScreenBtn" class="btn btn-blue btn-sm">Capture TV Screen</button>
+                <button type="button" id="viewLogcatBtn" class="btn btn-sm">View TV Logs</button>
               </div>
             </div>
 
@@ -2003,6 +2037,30 @@
       </div>
       <p class="panel-sub" style="margin:0;">Every global or per-device design push is automatically snapshotted (last 25). Click Restore to roll back live over SSE.</p>
       <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
+  <!-- LIVE TV SCREEN & LOGCAT INSPECTOR MODAL -->
+  <div id="tvInspectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="tvInspectModalTitle">
+    <div class="modal-panel" style="max-width:780px;">
+      <div class="modal-head">
+        <h2 id="tvInspectModalTitle">Live TV Inspector</h2>
+        <div style="display:flex;align-items:center;gap:0.45rem;">
+          <button type="button" id="tvInspectRefreshBtn" class="btn btn-blue btn-xs">Refresh</button>
+          <a id="tvInspectDownloadBtn" class="btn btn-xs hidden" download="mediahub-tv-screen.png">Download PNG</a>
+          <button type="button" id="closeTvInspectModalBtn" class="btn btn-xs" aria-label="Close TV inspector">Close</button>
+        </div>
+      </div>
+      <div id="tvInspectScreenWrap" class="hidden">
+        <div class="tv-screen-frame">
+          <img id="tvInspectImg" alt="Live TV Screenshot" />
+        </div>
+        <p id="tvInspectScreenMeta" class="panel-sub" style="margin:0.45rem 0 0;"></p>
+      </div>
+      <div id="tvInspectLogWrap" class="hidden" style="display:flex;flex-direction:column;gap:0.5rem;">
+        <input type="search" id="tvLogFilterInput" class="input" placeholder="Filter logcat lines (e.g. MediaHub, Error, ExoPlayer)…" />
+        <pre id="tvInspectLogBox" class="tv-logcat-box">Loading TV logs…</pre>
+      </div>
     </div>
   </div>
 
@@ -5039,6 +5097,93 @@
         refreshServerHealth();
         setInterval(refreshServerHealth, 30000);
 
+        // Live TV Screenshot & Logcat Inspector
+        let tvInspectMode = 'screen';
+        let tvInspectLines = [];
+
+        function getInspectTargetDevice() {
+          return getSelectedDevice() || state.devices.find((d) => d.adbTarget) || state.devices[0] || null;
+        }
+
+        function closeTvInspectModal() {
+          $('tvInspectModal').classList.add('hidden');
+          if (window.MHUtil && typeof window.MHUtil.mhUnregisterOverlay === 'function') {
+            window.MHUtil.mhUnregisterOverlay('tvInspectModal');
+          }
+        }
+
+        function renderFilteredLogcat() {
+          const q = ($('tvLogFilterInput').value || '').trim().toLowerCase();
+          const filtered = q ? tvInspectLines.filter((l) => l.toLowerCase().includes(q)) : tvInspectLines;
+          $('tvInspectLogBox').textContent = filtered.length ? filtered.join('\n') : '(No matching log lines)';
+        }
+
+        async function loadTvInspectData() {
+          const dev = getInspectTargetDevice();
+          if (!dev) {
+            notify('No TV device available to inspect.', 'error');
+            return;
+          }
+          const name = getDeviceDisplayName(dev);
+          if (tvInspectMode === 'screen') {
+            $('tvInspectModalTitle').textContent = `Live TV Screen — ${name}`;
+            $('tvInspectScreenWrap').classList.remove('hidden');
+            $('tvInspectLogWrap').classList.add('hidden');
+            $('tvInspectScreenMeta').textContent = 'Capturing live PNG from TV via ADB…';
+            try {
+              const url = `/api/tv/control/devices/${encodeURIComponent(dev.deviceId)}/screenshot?t=${Date.now()}`;
+              const res = await fetch(url, { credentials: 'include' });
+              if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || `HTTP ${res.status}`);
+              }
+              const blob = await res.blob();
+              const objUrl = URL.createObjectURL(blob);
+              $('tvInspectImg').src = objUrl;
+              $('tvInspectDownloadBtn').href = objUrl;
+              $('tvInspectDownloadBtn').classList.remove('hidden');
+              $('tvInspectScreenMeta').textContent = `Captured at ${new Date().toLocaleTimeString()} · ${Math.round(blob.size / 1024)} KB PNG`;
+            } catch (err) {
+              $('tvInspectScreenMeta').textContent = err.message;
+              $('tvInspectDownloadBtn').classList.add('hidden');
+              notify(err.message, 'error');
+            }
+          } else {
+            $('tvInspectModalTitle').textContent = `Live TV Logcat — ${name}`;
+            $('tvInspectScreenWrap').classList.add('hidden');
+            $('tvInspectLogWrap').classList.remove('hidden');
+            $('tvInspectDownloadBtn').classList.add('hidden');
+            $('tvInspectLogBox').textContent = 'Fetching latest 120 logcat lines from TV…';
+            try {
+              const res = await api(`/api/tv/control/devices/${encodeURIComponent(dev.deviceId)}/logcat?lines=120`);
+              tvInspectLines = Array.isArray(res && res.lines) ? res.lines : [];
+              renderFilteredLogcat();
+            } catch (err) {
+              tvInspectLines = [];
+              $('tvInspectLogBox').textContent = err.message;
+              notify(err.message, 'error');
+            }
+          }
+        }
+
+        function openTvInspect(mode) {
+          tvInspectMode = mode;
+          $('tvInspectModal').classList.remove('hidden');
+          if (window.MHUtil && typeof window.MHUtil.mhRegisterOverlay === 'function') {
+            window.MHUtil.mhRegisterOverlay('tvInspectModal', closeTvInspectModal);
+          }
+          loadTvInspectData();
+        }
+
+        $('captureScreenBtn').addEventListener('click', () => openTvInspect('screen'));
+        $('viewLogcatBtn').addEventListener('click', () => openTvInspect('logcat'));
+        $('tvInspectRefreshBtn').addEventListener('click', loadTvInspectData);
+        $('tvLogFilterInput').addEventListener('input', renderFilteredLogcat);
+        $('closeTvInspectModalBtn').addEventListener('click', closeTvInspectModal);
+        $('tvInspectModal').addEventListener('click', (e) => {
+          if (e.target === $('tvInspectModal')) closeTvInspectModal();
+        });
+
         document.addEventListener('click', (e) => {
           const dpadBtn = e.target.closest('[data-dpad-key]');
           if (dpadBtn) {
@@ -5142,6 +5287,7 @@
           if (e.key === 'Escape') {
             if (!$('deviceModal').classList.contains('hidden')) closeDeviceModal();
             if (!$('historyModal').classList.contains('hidden')) $('historyModal').classList.add('hidden');
+            if (!$('tvInspectModal').classList.contains('hidden')) $('tvInspectModal').classList.add('hidden');
             return;
           }
           if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
