@@ -1,0 +1,172 @@
+package local.mediahub.watchtower.data
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import local.mediahub.watchtower.domain.ApiError
+import java.util.concurrent.TimeUnit
+
+class ApiException(
+    val status: Int,
+    val code: String?,
+    override val message: String,
+    val requestId: String? = null
+) : Exception(message)
+
+/**
+ * One OkHttp client for the whole app. The session cookie is persisted by the
+ * EncryptedSharedPreferences-backed CookieJar; the password is never stored.
+ */
+class ApiClient(private val store: SessionCookies) {
+
+    internal val json = Json {
+        ignoreUnknownKeys = true
+        explicitNulls = false
+        coerceInputValues = true
+        isLenient = true
+    }
+
+    private val client = OkHttpClient.Builder()
+        .cookieJar(store.cookieJar())
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(20, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
+        // The overview fan-out can take 20 s on a host busy with the emulator;
+        // the server caches it, so this is only the cold-start ceiling.
+        .callTimeout(45, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(true)
+        .build()
+
+    @Volatile var baseUrl: String = "http://10.0.2.2:3001"
+
+    /**
+     * Optional second endpoint for the same server. Off the home LAN the primary
+     * is unreachable; the client then tries this one (the Tailscale Funnel URL)
+     * and, if it answers, promotes it so later calls go straight there. The
+     * session cookie is host-agnostic (see SessionStore), so no re-login.
+     */
+    @Volatile var fallbackUrl: String? = null
+    @Volatile var env: String = "staging"
+
+    private val jsonMedia = "application/json; charset=utf-8".toMediaType()
+
+    private fun bases(): List<String> {
+        val primary = baseUrl.trimEnd('/')
+        val fb = fallbackUrl?.trimEnd('/')
+        return if (fb.isNullOrBlank() || fb == primary) listOf(primary) else listOf(primary, fb)
+    }
+
+    /** Remember which base answered so the next call goes straight there. */
+    private fun promote(workingBase: String) {
+        val current = baseUrl.trimEnd('/')
+        if (workingBase != current) {
+            fallbackUrl = current
+            baseUrl = workingBase
+        }
+    }
+
+    private fun call(base: String, method: String, path: String, body: String?): okhttp3.Response {
+        val rb = body?.toRequestBody(jsonMedia)
+        val builder = Request.Builder().url(base + path).method(method, rb)
+            .header("Accept", "application/json")
+            .header("User-Agent", "Watchtower/1.0 (Android)")
+        if (body != null) builder.header("Content-Type", "application/json")
+        return client.newCall(builder.build()).execute()
+    }
+
+    /** Try each base in turn; only a network failure (IOException) fails over. */
+    private fun execute(method: String, path: String, body: String?): okhttp3.Response {
+        var last: java.io.IOException? = null
+        for (b in bases()) {
+            try {
+                val resp = call(b, method, path, body)
+                promote(b)
+                return resp
+            } catch (e: java.io.IOException) { last = e }
+        }
+        throw last ?: java.io.IOException("No server endpoint configured")
+    }
+
+    internal suspend fun raw(method: String, path: String, body: String?): String = withContext(Dispatchers.IO) {
+        execute(method, path, body).use { resp ->
+            val text = resp.body?.string().orEmpty()
+            if (!resp.isSuccessful) {
+                val err = try { json.decodeFromString(ApiError.serializer(), text) } catch (_: Exception) { null }
+                throw ApiException(
+                    resp.code,
+                    err?.code,
+                    err?.error ?: "Request failed (HTTP ${resp.code})",
+                    err?.requestId
+                )
+            }
+            text
+        }
+    }
+
+    /** Stream an authenticated GET to [dest]; returns bytes written. */
+    internal suspend fun download(path: String, dest: java.io.File, onProgress: ((Long, Long) -> Unit)? = null): Long =
+        withContext(Dispatchers.IO) {
+            var last: java.io.IOException? = null
+            for (b in bases()) {
+                try {
+                    val req = Request.Builder().url(b + path)
+                        .header("Accept", "application/vnd.android.package-archive")
+                        .header("User-Agent", "Watchtower/1.0 (Android)")
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        if (!resp.isSuccessful) throw ApiException(resp.code, null, "Download failed (HTTP ${resp.code})")
+                        val body = resp.body ?: throw ApiException(500, null, "Empty download")
+                        val total = body.contentLength()
+                        var written = 0L
+                        dest.outputStream().use { out ->
+                            body.byteStream().use { input ->
+                                val buf = ByteArray(64 * 1024)
+                                while (true) {
+                                    val n = input.read(buf); if (n < 0) break
+                                    out.write(buf, 0, n); written += n
+                                    onProgress?.invoke(written, total)
+                                }
+                            }
+                        }
+                        promote(b)
+                        return@withContext written
+                    }
+                } catch (e: java.io.IOException) { last = e }
+            }
+            throw last ?: java.io.IOException("No server endpoint configured")
+        }
+
+    internal suspend inline fun <reified T> get(path: String): T =
+        json.decodeFromString<T>(raw("GET", path, null))
+
+    internal suspend inline fun <reified T> post(path: String, body: String? = null): T =
+        json.decodeFromString<T>(raw("POST", path, body))
+
+    suspend fun login(base: String, username: String, password: String): MeUser {
+        baseUrl = base.trimEnd('/')
+        val body = json.encodeToString(LoginRequest.serializer(), LoginRequest(username, password))
+        val resp: AuthResponse = post("/api/auth/login", body)
+        return resp.user ?: throw ApiException(500, "internal", "Login succeeded but no user was returned")
+    }
+
+    suspend fun me(): MeUser {
+        val resp: AuthResponse = get("/api/auth/me")
+        return resp.user ?: throw ApiException(401, "unauthorized", "Not signed in")
+    }
+
+    suspend fun logout() {
+        try { post<AuthResponse>("/api/auth/logout") } catch (_: Exception) {}
+    }
+
+    suspend fun logoutAll() {
+        try { post<AuthResponse>("/api/auth/logout-all") } catch (_: Exception) {}
+    }
+
+    fun hasSession(): Boolean = store.hasSession()
+
+    fun clearSession() = store.clearCookies()
+}
