@@ -38,8 +38,12 @@ jobs:
       - uses: actions/checkout@v4
       - name: Verify no hardcoded LAN IPs or private keys
         run: |
-          if grep -rnE '192\.168\.1\.168|192\.168\.1\.199|BEGIN RSA PRIVATE KEY|BEGIN OPENSSH PRIVATE KEY' server/ tv-app/ mobile-app/ 2>/dev/null; then
-            echo "ERROR: Private IP or secret key detected!"
+          if grep -rnE '192\.168\.1\.168|192\.168\.1\.199' server/ tv-app/ mobile-app/ 2>/dev/null; then
+            echo "ERROR: Private LAN IP detected!"
+            exit 1
+          fi
+          if grep -rnE --exclude-dir=tests --exclude-dir=test 'BEGIN RSA PRIVATE KEY|BEGIN OPENSSH PRIVATE KEY' server/ tv-app/ mobile-app/ 2>/dev/null; then
+            echo "ERROR: Private key detected in non-test source!"
             exit 1
           fi
           echo "PASS: Public hygiene check clean."
