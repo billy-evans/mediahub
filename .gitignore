@@ -8,7 +8,7 @@ keystore.properties
 local.properties
 
 # Runtime data & media
-data/
+/data/
 logs/
 backups/
 media/
