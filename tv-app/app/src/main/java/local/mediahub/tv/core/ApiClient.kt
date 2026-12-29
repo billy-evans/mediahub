@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -61,6 +62,8 @@ class ApiClient(
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
             val value = sessionCookie ?: return emptyList()
+            val expectedHost = baseUrl.toHttpUrlOrNull()?.host ?: return emptyList()
+            if (!url.host.equals(expectedHost, ignoreCase = true)) return emptyList()
             return listOf(
                 Cookie.Builder()
                     .name(SESSION_COOKIE)

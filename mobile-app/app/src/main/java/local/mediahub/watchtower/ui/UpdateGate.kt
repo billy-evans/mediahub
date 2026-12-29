@@ -41,7 +41,17 @@ fun UpdateGateScreen(update: AppUpdate, onClear: () -> Unit) {
     var phase by remember { mutableStateOf(Phase.READY) }
     var progress by remember { mutableStateOf(0f) }
     var error by remember { mutableStateOf<String?>(null) }
-    val canInstall = remember { context.packageManager.canRequestPackageInstalls() }
+    var canInstall by remember { mutableStateOf(context.packageManager.canRequestPackageInstalls()) }
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                canInstall = context.packageManager.canRequestPackageInstalls()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(obs)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(obs) }
+    }
 
     fun checkAgain() {
         scope.launch {

@@ -20,6 +20,7 @@ data class Destination(
 
 object Routes {
     const val HOME = "home"
+    const val TV_REMOTE = "tvRemote"
     const val AGENTS = "agents"
     const val AGENT_DETAIL = "agent/{id}"
     const val AUTOMATIONS = "automations"

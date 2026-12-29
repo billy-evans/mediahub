@@ -261,6 +261,7 @@ private fun handleDeepLink(nav: NavHostController, uri: Uri) {
 private fun WatchtowerNavHost(nav: NavHostController) {
     NavHost(navController = nav, startDestination = Routes.HOME) {
         composable(Routes.HOME) { HomeScreen(nav) }
+        composable(Routes.TV_REMOTE) { TvRemoteScreen(nav) }
         composable(Routes.MORE) { MoreScreen(nav) }
         composable(Routes.AGENTS) { AgentsScreen(nav) }
         composable(

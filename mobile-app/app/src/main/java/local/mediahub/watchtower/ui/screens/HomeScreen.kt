@@ -44,7 +44,7 @@ fun HomeScreen(nav: NavHostController) {
     val currentServerUrl by Graph.prefs.serverUrl.collectAsState(initial = "")
 
     fun openServerPath(pathSuffix: String) {
-        val base = currentServerUrl.trimEnd('/')
+        val base = Graph.api.baseUrl.ifBlank { currentServerUrl }.trimEnd('/')
         if (base.startsWith("http")) {
             runCatching {
                 context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base$pathSuffix")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -87,13 +87,13 @@ fun HomeScreen(nav: NavHostController) {
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             Button(
-                                onClick = { openServerPath("/tv-control") },
+                                onClick = { nav.navigate(Routes.TV_REMOTE) },
                                 colors = ButtonDefaults.buttonColors(containerColor = WtAccent, contentColor = WtText),
                                 shape = RoundedCornerShape(10.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
-                                Text("TV Studio", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                                Text("TV Remote", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                             }
                             OutlinedButton(
                                 onClick = { openServerPath("/") },

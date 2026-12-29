@@ -82,7 +82,7 @@ fun TvScreen(nav: NavHostController) {
                                 IconButton(onClick = { cmd("""{"command":"stop"}""") }) { Icon(Icons.Filled.Stop, "Stop") }
                                 IconButton(onClick = { cmd("""{"command":"seek","positionSec":${((tv?.positionSec ?: 0.0) - 10).coerceAtLeast(0.0)}}""") }) { Icon(Icons.Filled.Replay10, "Back 10s") }
                                 IconButton(onClick = { cmd("""{"command":"seek","positionSec":${(tv?.positionSec ?: 0.0) + 10}}""") }) { Icon(Icons.Filled.Forward10, "Forward 10s") }
-                                IconButton(onClick = { cmd("""{"command":"setVolume","valueMs":0}""") }) { Icon(Icons.Filled.VolumeMute, "Mute") }
+                                IconButton(onClick = { cmd("""{"command":"mute"}""") }) { Icon(Icons.Filled.VolumeMute, "Mute") }
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -97,7 +97,7 @@ fun TvScreen(nav: NavHostController) {
                             SectionHeader("Search on the TV")
                             OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Query") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                             Spacer(Modifier.height(8.dp))
-                            Button(onClick = { cmd(buildJsonObject { put("command", "search"); put("title", search) }.toString()) }, enabled = search.isNotBlank()) { Text("Send search") }
+                            Button(onClick = { cmd(buildJsonObject { put("command", "search"); put("query", search) }.toString()) }, enabled = search.isNotBlank()) { Text("Send search") }
                         }
                     }
                     if (message != null) item { Text(message!!, style = MaterialTheme.typography.bodySmall, color = WtHealthy) }

@@ -59,7 +59,38 @@ process.on('uncaughtException', (err) => {
     process.exit(1);
   }
 });
-app.use(cors({ origin: true, credentials: true }));
+const ALLOWED_EXTRA_ORIGINS = new Set(
+  String(process.env.CORS_ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean)
+);
+function isAllowedCorsOrigin(origin) {
+  if (!origin) return true; // Native apps, curl, same-origin requests
+  try {
+    const u = new URL(origin);
+    const host = (u.hostname || '').toLowerCase();
+    if (ALLOWED_EXTRA_ORIGINS.has(origin.toLowerCase()) || ALLOWED_EXTRA_ORIGINS.has(host)) return true;
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1') return true;
+    if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(host)) return true;
+    if (host.endsWith('.ts.net') || host.endsWith('.discordsays.com')) return true;
+    const pubOrigin = process.env.PUBLIC_ORIGIN ? new URL(process.env.PUBLIC_ORIGIN).hostname.toLowerCase() : '';
+    if (pubOrigin && (host === pubOrigin || host.endsWith(`.${pubOrigin}`))) return true;
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+app.use(cors({
+  origin: (origin, cb) => cb(null, isAllowedCorsOrigin(origin)),
+  credentials: true
+}));
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
+  next();
+});
 app.use(express.json({ limit: '25mb' }));
 app.use(cookieParser());
 
@@ -2485,6 +2516,7 @@ const tvControl = createTvControlPlane({
 app.use(tvControl.router);
 app.use(createUpdatesRouter().router);
 app.get('/privacy', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
+app.get('/apps', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'apps.html')));
 
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -8816,6 +8848,10 @@ app.get('/api/stream/meta/:infoHash', requireAuthOrShare, async (req, res) => {
     const creditChapter = chapters.find(c =>
       /credit|end\s*credits|outro|closing|ending/i.test(c.title)
     );
+    const introChapter = chapters.find(c => {
+      const dur = (c.endSec || 0) - (c.startSec || 0);
+      return /^(intro|opening|op\b|title\s*sequence|main\s*title|theme)/i.test(String(c.title || '').trim()) && dur >= 10 && dur <= 180;
+    });
 
     const streams = parsed.streams || [];
     const videoStream = streams.find(s => s.codec_type === 'video') || {};
@@ -8848,6 +8884,9 @@ app.get('/api/stream/meta/:infoHash', requireAuthOrShare, async (req, res) => {
     res.json({
       hasCreditsChapter: Boolean(creditChapter),
       creditsStartSec: creditChapter ? creditChapter.startSec : null,
+      hasIntroChapter: Boolean(introChapter),
+      introStartSec: introChapter ? introChapter.startSec : null,
+      introEndSec: introChapter ? introChapter.endSec : null,
       durationSec: formatDur,
       chapters,
       audioTracks,
@@ -9864,6 +9903,10 @@ app.post('/api/tv/remote/state', async (req, res) => {
 });
 
 app.post('/api/tv/remote/heartbeat', async (req, res) => {
+  const user = await tvResolveAuth(req);
+  if (!user && !isPrivateLanRequest(req)) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
   tvRemote.online = true;
   tvRemote.lastSeen = Date.now();
   if (req.body && req.body.flavour) tvRemote.appFlavour = String(req.body.flavour).slice(0, 24);

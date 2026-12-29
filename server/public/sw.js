@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mediahub-shell-v10';
+const CACHE_NAME = 'mediahub-shell-v11';
 // Only precache public static shell assets; never precache auth-gated HTML
 // routes (/admin.html, /account.html, /search.html, /watch.html) that redirect
 // unauthenticated/non-admin users.
@@ -56,12 +56,17 @@ self.addEventListener('fetch', (event) => {
 
   if (
     request.method !== 'GET' ||
+    request.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
     url.pathname.startsWith('/api/') ||
     url.pathname.startsWith('/tv-api/') ||
     request.headers.has('range')
   ) {
     return;
   }
+
+  const isStaticAsset = /\.(css|js|png|jpe?g|webp|svg|ico|woff2?|json)$/i.test(url.pathname);
+  if (!isStaticAsset) return;
 
   event.respondWith(
     fetch(request)

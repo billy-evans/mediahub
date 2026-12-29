@@ -84,7 +84,10 @@
     const pill = $('serverConnPill');
     const txt = $('serverConnText');
     try {
-      const res = await fetch(`${state.serverUrl}/api/updates/manifest`, { cache: 'no-store' });
+      const res = await fetch(`${state.serverUrl}/api/updates/manifest`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.manifest = data;
@@ -174,7 +177,20 @@
     });
     $('launchCinemaPrimaryBtn').addEventListener('click', () => switchView('cinema'));
     $('refreshHubBtn').addEventListener('click', () => {
-      refreshServerManifest();
+      document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings' };
+        if (map[e.key]) {
+          e.preventDefault();
+          switchView(map[e.key]);
+        } else if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          $('refreshHubBtn').click();
+        }
+      }
+    });
+
+    refreshServerManifest();
       if (state.activeView === 'cinema' && $('webview-cinema').reload) $('webview-cinema').reload();
       if (state.activeView === 'tvstudio' && $('webview-tvstudio').reload) $('webview-tvstudio').reload();
       if (state.activeView === 'admin' && $('webview-admin').reload) $('webview-admin').reload();
@@ -215,6 +231,19 @@
         await refreshServerManifest();
       } catch (err) {
         $('settingsSaveMsg').textContent = err.message;
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
+        const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings' };
+        if (map[e.key]) {
+          e.preventDefault();
+          switchView(map[e.key]);
+        } else if (e.key.toLowerCase() === 'r') {
+          e.preventDefault();
+          $('refreshHubBtn').click();
+        }
       }
     });
 

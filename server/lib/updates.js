@@ -20,17 +20,31 @@ function createUpdatesRouter(options = {}) {
   const distDir = options.distDir || process.env.MEDIAHUB_DIST_DIR || path.resolve(__dirname, '..', '..', 'mediahub-dist');
   const githubRepo = options.githubRepo || process.env.MEDIAHUB_GITHUB_REPO || 'mediahub-project/mediahub';
   const shaCache = new Map();
+  const shaPending = new Map();
 
-  function computeSha256Cached(filePath) {
+  async function computeSha256Cached(filePath) {
     try {
-      const st = fs.statSync(filePath);
+      const st = await fs.promises.stat(filePath);
       const key = `${filePath}|${st.size}|${Math.floor(st.mtimeMs)}`;
-      if (shaCache.has(key)) return { sha256: shaCache.get(key), sizeBytes: st.size, mtimeIso: new Date(st.mtimeMs).toISOString() };
-      const hash = crypto.createHash('sha256');
-      hash.update(fs.readFileSync(filePath));
-      const digest = hash.digest('hex');
-      if (shaCache.size > 64) shaCache.clear();
-      shaCache.set(key, digest);
+      if (shaCache.has(key)) {
+        return { sha256: shaCache.get(key), sizeBytes: st.size, mtimeIso: new Date(st.mtimeMs).toISOString() };
+      }
+      if (!shaPending.has(key)) {
+        const p = new Promise((resolve, reject) => {
+          const hash = crypto.createHash('sha256');
+          const stream = fs.createReadStream(filePath);
+          stream.on('data', (chunk) => hash.update(chunk));
+          stream.on('end', () => {
+            const digest = hash.digest('hex');
+            if (shaCache.size > 64) shaCache.clear();
+            shaCache.set(key, digest);
+            resolve(digest);
+          });
+          stream.on('error', reject);
+        }).finally(() => shaPending.delete(key));
+        shaPending.set(key, p);
+      }
+      const digest = await shaPending.get(key);
       return { sha256: digest, sizeBytes: st.size, mtimeIso: new Date(st.mtimeMs).toISOString() };
     } catch (_) {
       return null;
@@ -46,7 +60,7 @@ function createUpdatesRouter(options = {}) {
     }
   }
 
-  function resolveTvRelease() {
+  async function resolveTvRelease() {
     const builds = safeReadJson(path.join(distDir, 'builds.json'));
     const latest = Array.isArray(builds) && builds.length > 0 ? builds[0] : null;
     let filePath = null;
@@ -67,7 +81,7 @@ function createUpdatesRouter(options = {}) {
       }
     }
 
-    const meta = filePath ? computeSha256Cached(filePath) : null;
+    const meta = filePath ? await computeSha256Cached(filePath) : null;
     return {
       channel: 'tv',
       available: Boolean(filePath && meta),
@@ -84,7 +98,7 @@ function createUpdatesRouter(options = {}) {
     };
   }
 
-  function resolveMobileRelease() {
+  async function resolveMobileRelease() {
     const mobileDir = path.join(distDir, 'mobile');
     const info = safeReadJson(path.join(mobileDir, 'update.json'));
     let filePath = null;
@@ -107,7 +121,7 @@ function createUpdatesRouter(options = {}) {
       }
     }
 
-    const meta = filePath ? computeSha256Cached(filePath) : null;
+    const meta = filePath ? await computeSha256Cached(filePath) : null;
     return {
       channel: 'mobile',
       available: Boolean(filePath && meta),
@@ -124,7 +138,7 @@ function createUpdatesRouter(options = {}) {
     };
   }
 
-  function resolveDesktopRelease() {
+  async function resolveDesktopRelease() {
     const desktopDir = path.join(distDir, 'desktop');
     const info = safeReadJson(path.join(desktopDir, 'update.json'));
     let filePath = null;
@@ -136,7 +150,7 @@ function createUpdatesRouter(options = {}) {
         fileName = path.basename(candidate);
       }
     }
-    const meta = filePath ? computeSha256Cached(filePath) : null;
+    const meta = filePath ? await computeSha256Cached(filePath) : null;
     return {
       channel: 'desktop',
       available: Boolean(filePath && meta),
@@ -158,10 +172,12 @@ function createUpdatesRouter(options = {}) {
     return pub;
   }
 
-  router.get('/api/updates/manifest', (_req, res) => {
-    const tv = resolveTvRelease();
-    const mobile = resolveMobileRelease();
-    const desktop = resolveDesktopRelease();
+  router.get('/api/updates/manifest', async (_req, res) => {
+    const [tv, mobile, desktop] = await Promise.all([
+      resolveTvRelease(),
+      resolveMobileRelease(),
+      resolveDesktopRelease()
+    ]);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       ok: true,
@@ -175,14 +191,14 @@ function createUpdatesRouter(options = {}) {
     });
   });
 
-  router.get('/api/updates/download/:channel', (req, res) => {
+  router.get('/api/updates/download/:channel', async (req, res) => {
     const channel = String(req.params.channel || '').trim().toLowerCase();
     const entry = channel === 'tv'
-      ? resolveTvRelease()
+      ? await resolveTvRelease()
       : channel === 'mobile'
-        ? resolveMobileRelease()
+        ? await resolveMobileRelease()
         : channel === 'desktop'
-          ? resolveDesktopRelease()
+          ? await resolveDesktopRelease()
           : null;
 
     if (!entry) {

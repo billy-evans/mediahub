@@ -8,6 +8,34 @@ import local.mediahub.watchtower.domain.*
 
 @Serializable data class Ack(val success: Boolean = false, val message: String? = null)
 
+@Serializable data class TvDeviceLastState(
+    val currentTab: String = "",
+    val currentScreen: String = "",
+    val playbackState: String = "",
+    val title: String = "",
+    val isPlaying: Boolean = false,
+    val heapUsedMb: Double? = null,
+    val heapMaxMb: Double? = null,
+    val rttMs: Double? = null,
+    val playerEngine: String = "",
+    val videoResolution: String = ""
+)
+
+@Serializable data class TvFleetDevice(
+    val deviceId: String = "",
+    val friendlyName: String = "",
+    val modelName: String = "",
+    val appVersion: String = "",
+    val buildCode: Int = 0,
+    val online: Boolean = false,
+    val adbTarget: String = "",
+    val lastState: TvDeviceLastState = TvDeviceLastState()
+)
+
+@Serializable data class TvFleetResponse(
+    val devices: List<TvFleetDevice> = emptyList()
+)
+
 @Serializable data class AlertsResponse(val items: List<Alert> = emptyList(), val health: Health = Health())
 
 @Serializable data class NotificationsResponse(val items: List<PushNotification> = emptyList(), val unread: Int = 0)
@@ -150,6 +178,17 @@ class WatchtowerRepository(
     suspend fun streams(): NetResult<StreamsResponse> = read("/api/mobile/streams", "streams")
     suspend fun catalogue(query: String): NetResult<LookupResponse> = read("/api/mobile/catalogue/lookup?query=${enc(query)}", "lookup_${query.hashCode()}")
     suspend fun env(): NetResult<EnvInfo> = read("/api/mobile/env", "env")
+
+    suspend fun tvControlDevices(): NetResult<TvFleetResponse> =
+        read("/api/tv/control/devices", "tv_control_devices")
+
+    suspend fun sendTvControlCommand(deviceId: String, payloadJson: String): NetResult<Ack> =
+        try {
+            api.raw("POST", "/api/tv/control/devices/${enc(deviceId)}/command", payloadJson)
+            NetResult.Ok(Ack(success = true, message = "Sent"))
+        } catch (e: Exception) {
+            err("POST", "/api/tv/control/devices/$deviceId/command", e)
+        }
 
     suspend fun downloads(q: String? = null, state: String? = null, sort: String? = null): NetResult<DownloadsResponse> {
         val qs = buildList {

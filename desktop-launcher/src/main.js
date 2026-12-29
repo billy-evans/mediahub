@@ -36,13 +36,22 @@ function loadConfig() {
   return cachedConfig;
 }
 
-function saveConfig(patch) {
+let saveTimer = null;
+function saveConfig(patch, { debounceMs = 0 } = {}) {
   const next = { ...loadConfig(), ...patch };
   cachedConfig = next;
-  try {
-    fs.mkdirSync(path.dirname(configPath()), { recursive: true });
-    fs.writeFileSync(configPath(), JSON.stringify(next, null, 2));
-  } catch (_) {}
+  const writeNow = () => {
+    fs.promises.mkdir(path.dirname(configPath()), { recursive: true })
+      .then(() => fs.promises.writeFile(configPath(), JSON.stringify(cachedConfig, null, 2)))
+      .catch(() => {});
+  };
+  if (debounceMs > 0) {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(writeNow, debounceMs);
+  } else {
+    clearTimeout(saveTimer);
+    writeNow();
+  }
   return next;
 }
 
@@ -112,7 +121,7 @@ function createWindow() {
   mainWindow.on('resize', () => {
     if (!mainWindow || mainWindow.isMaximized()) return;
     const [width, height] = mainWindow.getSize();
-    saveConfig({ windowBounds: { width, height }, maximized: false });
+    saveConfig({ windowBounds: { width, height }, maximized: false }, { debounceMs: 300 });
   });
   mainWindow.on('maximize', () => saveConfig({ maximized: true }));
   mainWindow.on('unmaximize', () => saveConfig({ maximized: false }));

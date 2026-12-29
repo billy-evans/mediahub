@@ -1,0 +1,290 @@
+package local.mediahub.watchtower.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import local.mediahub.watchtower.data.NetResult
+import local.mediahub.watchtower.data.TvFleetDevice
+import local.mediahub.watchtower.di.Graph
+import local.mediahub.watchtower.ui.theme.*
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun TvRemoteScreen(nav: NavHostController) {
+    val repo = Graph.repo
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val serverUrl by Graph.prefs.serverUrl.collectAsState(initial = "")
+
+    var devices by remember { mutableStateOf<List<TvFleetDevice>>(emptyList()) }
+    var selectedId by remember { mutableStateOf("all") }
+    var statusBanner by remember { mutableStateOf<String?>(null) }
+    var loading by remember { mutableStateOf(true) }
+
+    fun refreshFleet() {
+        scope.launch {
+            loading = true
+            when (val r = repo.tvControlDevices()) {
+                is NetResult.Ok -> {
+                    devices = r.value.devices
+                    if (selectedId == "all" && devices.isNotEmpty()) {
+                        selectedId = devices.firstOrNull { it.online }?.deviceId ?: devices.first().deviceId
+                    }
+                }
+                is NetResult.Err -> statusBanner = "Fleet load failed: ${r.message}"
+            }
+            loading = false
+        }
+    }
+
+    fun sendCmd(command: String, extras: Map<String, Any> = emptyMap()) {
+        val target = selectedId.ifBlank { "all" }
+        val body = buildJsonObject {
+            put("command", command)
+            extras.forEach { (k, v) ->
+                when (v) {
+                    is String -> put(k, v)
+                    is Int -> put(k, v)
+                    is Boolean -> put(k, v)
+                }
+            }
+        }.toString()
+        scope.launch {
+            when (val r = repo.sendTvControlCommand(target, body)) {
+                is NetResult.Ok -> statusBanner = "Sent: $command"
+                is NetResult.Err -> statusBanner = "Failed: ${r.message}"
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) { refreshFleet() }
+
+    Scaffold(
+        containerColor = WtBackground,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = WtSurface, titleContentColor = WtText),
+                navigationIcon = {
+                    IconButton(onClick = { nav.popBackStack() }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = WtText)
+                    }
+                },
+                title = { Text("TV Remote & Fleet", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                actions = {
+                    IconButton(onClick = { refreshFleet() }) {
+                        Icon(Icons.Filled.Refresh, "Refresh", tint = WtText)
+                    }
+                }
+            )
+        }
+    ) { pad ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(pad).padding(horizontal = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(vertical = 14.dp)
+        ) {
+            statusBanner?.let { msg ->
+                item {
+                    Surface(
+                        color = WtElevated,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, WtInfo),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(msg, color = WtText, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(10.dp))
+                    }
+                }
+            }
+
+            // Fleet Selector
+            item {
+                Text("CONNECTED TV FLEET", color = WtTextFaint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                Spacer(Modifier.height(6.dp))
+                if (loading && devices.isEmpty()) {
+                    Text("Loading TVs…", color = WtTextMuted, style = MaterialTheme.typography.bodySmall)
+                } else if (devices.isEmpty()) {
+                    Text("No TVs registered yet. Open MediaHub TV to pair automatically.", color = WtTextMuted, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        devices.forEach { dev ->
+                            val isSelected = dev.deviceId == selectedId
+                            val label = dev.friendlyName.ifBlank { dev.modelName.ifBlank { dev.deviceId } }
+                            val ls = dev.lastState
+                            Surface(
+                                color = if (isSelected) WtElevated else WtSurface,
+                                shape = RoundedCornerShape(12.dp),
+                                border = BorderStroke(1.dp, if (isSelected) WtAccent else WtBorder),
+                                modifier = Modifier.fillMaxWidth().clickable { selectedId = dev.deviceId }
+                            ) {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Box(
+                                            Modifier.size(9.dp).clip(CircleShape)
+                                                .background(if (dev.online) WtHealthy else WtTextFaint)
+                                        )
+                                        Text(label, color = WtText, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("Build ${dev.buildCode}", color = WtTextMuted, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    val metaParts = buildList {
+                                        if (ls.currentScreen.isNotBlank()) add(ls.currentScreen)
+                                        if (ls.heapUsedMb != null && ls.heapMaxMb != null) add("RAM ${ls.heapUsedMb.toInt()}/${ls.heapMaxMb.toInt()} MB")
+                                        if (ls.rttMs != null) add("${ls.rttMs.toInt()} ms")
+                                        if (ls.playerEngine.isNotBlank()) add(ls.playerEngine)
+                                        if (ls.videoResolution.isNotBlank()) add(ls.videoResolution)
+                                    }
+                                    if (metaParts.isNotEmpty()) {
+                                        Text(metaParts.joinToString(" · "), color = WtTextMuted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (ls.title.isNotBlank()) {
+                                        Text("Now Playing: ${ls.title}", color = WtInfo, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Native Touch D-Pad
+            item {
+                Surface(
+                    color = WtSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WtBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("VIRTUAL TV D-PAD", color = WtTextFaint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                        DpadKey("▲", Modifier.width(78.dp)) { sendCmd("dpad", mapOf("key" to "up")) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DpadKey("◀", Modifier.width(78.dp)) { sendCmd("dpad", mapOf("key" to "left")) }
+                            Button(
+                                onClick = { sendCmd("dpad", mapOf("key" to "center")) },
+                                colors = ButtonDefaults.buttonColors(containerColor = WtAccent, contentColor = WtText),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.width(78.dp).height(52.dp)
+                            ) { Text("OK", fontWeight = FontWeight.Black) }
+                            DpadKey("▶", Modifier.width(78.dp)) { sendCmd("dpad", mapOf("key" to "right")) }
+                        }
+                        DpadKey("▼", Modifier.width(78.dp)) { sendCmd("dpad", mapOf("key" to "down")) }
+                        Spacer(Modifier.height(4.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ActionChip("Back", Modifier.weight(1f)) { sendCmd("dpad", mapOf("key" to "back")) }
+                            ActionChip("Home", Modifier.weight(1f)) { sendCmd("dpad", mapOf("key" to "home")) }
+                            ActionChip("Menu", Modifier.weight(1f)) { sendCmd("dpad", mapOf("key" to "menu")) }
+                        }
+                    }
+                }
+            }
+
+            // Playback & Subtitles
+            item {
+                Surface(
+                    color = WtSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WtBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("PLAYBACK & SUBTITLES", color = WtTextFaint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ActionChip("Play / Pause", Modifier.weight(1f)) { sendCmd("toggle") }
+                            ActionChip("Stop", Modifier.weight(1f)) { sendCmd("stop") }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ActionChip("Sub -100ms", Modifier.weight(1f)) { sendCmd("subtitleOffset", mapOf("deltaMs" to -100)) }
+                            ActionChip("Sub +100ms", Modifier.weight(1f)) { sendCmd("subtitleOffset", mapOf("deltaMs" to 100)) }
+                        }
+                    }
+                }
+            }
+
+            // Lifecycle, OTA & Studio Link
+            item {
+                Surface(
+                    color = WtSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WtBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("APP LIFECYCLE & OTA UPDATES", color = WtTextFaint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { sendCmd("installUpdate") },
+                                colors = ButtonDefaults.buttonColors(containerColor = WtHealthy, contentColor = WtBackground),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("Push OTA Update", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            ActionChip("Restart TV", Modifier.weight(1f)) { sendCmd("restart", mapOf("mode" to "in-app")) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ActionChip("Clear Cache", Modifier.weight(1f)) { sendCmd("clearImageCache") }
+                            ActionChip("Full Web Studio ↗", Modifier.weight(1f)) {
+                                val base = serverUrl.trimEnd('/')
+                                if (base.startsWith("http")) {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base/tv-control")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DpadKey(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        border = BorderStroke(1.dp, WtBorderStrong),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = WtElevated, contentColor = WtText),
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.height(52.dp)
+    ) {
+        Text(label, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun ActionChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    OutlinedButton(
+        onClick = onClick,
+        border = BorderStroke(1.dp, WtBorderStrong),
+        colors = ButtonDefaults.outlinedButtonColors(containerColor = WtElevated, contentColor = WtText),
+        shape = RoundedCornerShape(10.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+        modifier = modifier
+    ) {
+        Text(label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold)
+    }
+}
