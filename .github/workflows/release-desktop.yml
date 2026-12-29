@@ -33,9 +33,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          PUB_ARGS="-c.publish.provider=github -c.publish.owner=${{ github.repository_owner }} -c.publish.repo=${{ github.event.repository.name }} --publish always"
+          PUB_ARGS="-c.publish.provider=github -c.publish.owner=${{ github.repository_owner }} -c.publish.repo=${{ github.event.repository.name }} -c.publish.releaseType=release --publish always"
           if [ "${{ runner.os }}" = "Linux" ]; then
-            npx electron-builder --linux AppImage deb $PUB_ARGS
+            npx electron-builder --linux AppImage $PUB_ARGS
           elif [ "${{ runner.os }}" = "Windows" ]; then
             npx electron-builder --win nsis $PUB_ARGS
           else
