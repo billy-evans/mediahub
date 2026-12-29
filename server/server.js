@@ -91,6 +91,27 @@ app.use((_req, res, next) => {
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
   next();
 });
+app.use((req, res, next) => {
+  const accept = String(req.headers['accept-encoding'] || '');
+  if (!accept.includes('gzip') || req.method !== 'GET') return next();
+  const p = req.path || '';
+  if (p.startsWith('/api/stream/') || p.startsWith('/api/updates/download/') || p.includes('/events')) return next();
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const raw = Buffer.from(JSON.stringify(body));
+    if (raw.length < 1024) return origJson(body);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    zlib.gzip(raw, (err, gz) => {
+      if (err) return origJson(body);
+      res.setHeader('Content-Length', String(gz.length));
+      res.end(gz);
+    });
+    return res;
+  };
+  next();
+});
 app.use(express.json({ limit: '25mb' }));
 app.use(cookieParser());
 
@@ -2518,7 +2539,15 @@ app.use(createUpdatesRouter().router);
 app.get('/privacy', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
 app.get('/apps', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'apps.html')));
 
-app.use(express.static(path.join(__dirname, 'public')));
+app.use(express.static(path.join(__dirname, 'public'), {
+  setHeaders(res, filePath) {
+    if (/\.(png|jpe?g|webp|ico|svg|woff2?)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+    } else if (/\.(html|js|css)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache');
+    }
+  }
+}));
 
 // ============================================================================
 // GOOGLE TV / ANDROID TV APP (served on the same origin as the web app)

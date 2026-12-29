@@ -13,6 +13,7 @@ try {
 
 const DEFAULT_CONFIG = {
   serverUrl: process.env.MEDIAHUB_SERVER_URL || 'http://localhost:3000',
+  fallbackServerUrl: process.env.MEDIAHUB_FALLBACK_SERVER_URL || '',
   windowBounds: { width: 1380, height: 860 },
   maximized: false
 };
@@ -132,9 +133,12 @@ function createWindow() {
   });
 }
 
+// Minimal crisp 16x16 dark-red MediaHub play badge PNG (never invisible in tray)
+const TRAY_ICON_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWElEQVR42mP4z8DwnwEHDAMGoAEYqYGRgYHhP6aYMQOG/0g8BgZ0w+A0shgjAyMDFoAkgKwB2QCQATgNGD4A3QBqGMDAwIArgGoGI0M2AGQANQxgoIYBAB5YFRH3y2x3AAAAAElFTkSuQmCC';
+
 function setupTray() {
   try {
-    const icon = nativeImage.createEmpty();
+    const icon = nativeImage.createFromDataURL(TRAY_ICON_DATA_URL);
     tray = new Tray(icon);
     tray.setToolTip('MediaHub Launcher');
     tray.setContextMenu(Menu.buildFromTemplate([
@@ -155,6 +159,24 @@ ipcMain.handle('config:get', () => ({
   arch: process.arch,
   isPackaged: app.isPackaged
 }));
+
+ipcMain.handle('config:setServerUrls', (_ev, { serverUrl, fallbackServerUrl } = {}) => {
+  const clean = String(serverUrl || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/.+/i.test(clean)) {
+    throw new Error('Primary Server URL must start with http:// or https://');
+  }
+  const cleanFb = String(fallbackServerUrl || '').trim().replace(/\/+$/, '');
+  if (cleanFb && !/^https?:\/\/.+/i.test(cleanFb)) {
+    throw new Error('Fallback Server URL must start with http:// or https://');
+  }
+  return saveConfig({ serverUrl: clean, fallbackServerUrl: cleanFb });
+});
+
+ipcMain.handle('window:toggleFullscreen', () => {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.setFullScreen(!mainWindow.isFullScreen());
+  }
+});
 
 ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
   const clean = String(rawUrl || '').trim().replace(/\/+$/, '');

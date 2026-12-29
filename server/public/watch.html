@@ -664,6 +664,8 @@
           <button type="button" class="btn btn-primary" onclick="resumePartyPlayback()">Click to watch in sync</button>
         </div>
 
+        <button type="button" id="skipIntroBtn" class="btn-primary hidden" style="position:absolute;right:24px;bottom:108px;z-index:35;padding:0.55rem 1.05rem;border-radius:8px;font-weight:800;font-size:0.86rem;border:1px solid rgba(255,255,255,0.24);background:rgba(15,18,25,0.92);color:#F8FAFC;cursor:pointer;" onclick="event.stopPropagation(); skipActiveIntro();">Skip Intro →</button>
+
         <div id="nextEpisodePrompt" class="next-ep-prompt hidden" onclick="event.stopPropagation()">
           <div id="nextEpCountdownText" style="font-size: clamp(0.84rem, 1.6vw, 0.98rem); color: var(--text-muted); font-weight: 500;">
             Next episode ready
@@ -1972,8 +1974,26 @@
       });
     }
 
-    // --- NEXT EPISODE LOGIC ---
+    function skipActiveIntro() {
+      if (!chapterMeta || !chapterMeta.hasIntroChapter || !chapterMeta.introEndSec) return;
+      seekToEffectiveTime(chapterMeta.introEndSec);
+      const btn = document.getElementById('skipIntroBtn');
+      if (btn) btn.classList.add('hidden');
+    }
+
+    // --- NEXT EPISODE & INTRO SKIP LOGIC ---
     function evaluateTvCreditsOrThreshold() {
+      const introBtn = document.getElementById('skipIntroBtn');
+      const curNow = getEffectiveCurrentTime();
+      if (introBtn) {
+        const inIntro = Boolean(
+          chapterMeta && chapterMeta.hasIntroChapter &&
+          chapterMeta.introEndSec > chapterMeta.introStartSec &&
+          curNow >= chapterMeta.introStartSec &&
+          curNow < chapterMeta.introEndSec - 1
+        );
+        introBtn.classList.toggle('hidden', !inIntro);
+      }
       if (!activePlaySession || activePlaySession.mediaType !== 'tv') return;
       if (partyGuestMode) return; // guests follow the host to the next episode instead of advancing on their own
       const cur = getEffectiveCurrentTime();

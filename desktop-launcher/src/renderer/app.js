@@ -6,7 +6,9 @@
 
   const state = {
     serverUrl: 'http://localhost:3000',
-    appVersion: '1.5.0',
+    fallbackServerUrl: '',
+    activeServerUrl: 'http://localhost:3000',
+    appVersion: '1.7.0',
     activeView: 'hub',
     updaterStatus: 'idle',
     updaterVersion: null,
@@ -43,13 +45,13 @@
     $('stageTitle').textContent = VIEW_TITLES[viewId];
 
     if (viewId === 'cinema' && !state.loadedEmbeds.cinema) {
-      $('webview-cinema').src = state.serverUrl;
+      $('webview-cinema').src = state.activeServerUrl;
       state.loadedEmbeds.cinema = true;
     } else if (viewId === 'tvstudio' && !state.loadedEmbeds.tvstudio) {
-      $('webview-tvstudio').src = `${state.serverUrl}/tv-control`;
+      $('webview-tvstudio').src = `${state.activeServerUrl}/tv-control`;
       state.loadedEmbeds.tvstudio = true;
     } else if (viewId === 'admin' && !state.loadedEmbeds.admin) {
-      $('webview-admin').src = `${state.serverUrl}/admin.html`;
+      $('webview-admin').src = `${state.activeServerUrl}/admin.html`;
       state.loadedEmbeds.admin = true;
     }
   }
@@ -80,39 +82,54 @@
     $('updatesChannelsDetail').innerHTML = html;
   }
 
+  async function tryFetchManifest(baseUrl) {
+    const res = await fetch(`${baseUrl}/api/updates/manifest`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
   async function refreshServerManifest() {
     const pill = $('serverConnPill');
     const txt = $('serverConnText');
-    try {
-      const res = await fetch(`${state.serverUrl}/api/updates/manifest`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout ? AbortSignal.timeout(8000) : undefined
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json();
-      state.manifest = data;
-      pill.className = 'conn-pill ok';
-      txt.textContent = 'Server Online';
-      $('stageServerBadge').textContent = state.serverUrl.replace(/^https?:\/\//, '');
-      $('stageServerBadge').className = 'badge badge-ok';
-      $('hubServerStatus').textContent = 'Online';
-      $('manifestStatusBadge').textContent = 'Live';
-      $('manifestStatusBadge').className = 'badge badge-ok';
+    const candidates = [state.serverUrl, state.fallbackServerUrl].filter(Boolean);
+    let lastErr = null;
+    for (const candidate of candidates) {
+      try {
+        const data = await tryFetchManifest(candidate);
+        if (state.activeServerUrl !== candidate) {
+          state.activeServerUrl = candidate;
+          state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false };
+        }
+        state.manifest = data;
+        const usedFallback = candidate !== state.serverUrl;
+        pill.className = 'conn-pill ok';
+        txt.textContent = usedFallback ? 'Online (Remote)' : 'Server Online';
+        $('stageServerBadge').textContent = candidate.replace(/^https?:\/\//, '');
+        $('stageServerBadge').className = 'badge badge-ok';
+        $('hubServerStatus').textContent = usedFallback ? 'Remote OK' : 'Online';
+        $('manifestStatusBadge').textContent = 'Live';
+        $('manifestStatusBadge').className = 'badge badge-ok';
 
-      const tv = data.channels && data.channels.tv;
-      const mob = data.channels && data.channels.mobile;
-      $('hubTvBuild').textContent = tv && tv.buildCode ? `Build ${tv.buildCode}` : 'GitHub';
-      $('hubMobileBuild').textContent = mob && mob.buildCode ? `v${mob.versionName}` : 'GitHub';
-      renderChannels(data.channels);
-    } catch (err) {
-      pill.className = 'conn-pill err';
-      txt.textContent = 'Server Unreachable';
-      $('stageServerBadge').textContent = 'Offline';
-      $('stageServerBadge').className = 'badge badge-red';
-      $('hubServerStatus').textContent = 'Offline';
-      $('manifestStatusBadge').textContent = 'Offline';
-      $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(err.message)}). Check Tailscale or Launcher Settings.</p>`;
+        const tv = data.channels && data.channels.tv;
+        const mob = data.channels && data.channels.mobile;
+        $('hubTvBuild').textContent = tv && tv.buildCode ? `Build ${tv.buildCode}` : 'GitHub';
+        $('hubMobileBuild').textContent = mob && mob.buildCode ? `v${mob.versionName}` : 'GitHub';
+        renderChannels(data.channels);
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
     }
+    pill.className = 'conn-pill err';
+    txt.textContent = 'Server Unreachable';
+    $('stageServerBadge').textContent = 'Offline';
+    $('stageServerBadge').className = 'badge badge-red';
+    $('hubServerStatus').textContent = 'Offline';
+    $('manifestStatusBadge').textContent = 'Offline';
+    $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(lastErr && lastErr.message || 'offline')}). Check Tailscale or Launcher Settings.</p>`;
   }
 
   function handleUpdaterEvent(ev) {
@@ -162,10 +179,13 @@
     if (api) {
       const cfg = await api.getConfig();
       state.serverUrl = cfg.serverUrl || state.serverUrl;
+      state.fallbackServerUrl = cfg.fallbackServerUrl || '';
+      state.activeServerUrl = state.serverUrl;
       state.appVersion = cfg.appVersion || state.appVersion;
       $('versionLabel').textContent = `Launcher v${state.appVersion}`;
       $('hubDesktopVer').textContent = `v${state.appVersion}`;
       $('serverUrlInput').value = state.serverUrl;
+      if ($('fallbackUrlInput')) $('fallbackUrlInput').value = state.fallbackServerUrl;
       api.onUpdateEvent(handleUpdaterEvent);
     }
 
@@ -223,9 +243,14 @@
       e.preventDefault();
       if (!api) return;
       const nextUrl = $('serverUrlInput').value.trim();
+      const nextFb = $('fallbackUrlInput') ? $('fallbackUrlInput').value.trim() : '';
       try {
-        const updated = await api.setServerUrl(nextUrl);
+        const updated = api.setServerUrls
+          ? await api.setServerUrls({ serverUrl: nextUrl, fallbackServerUrl: nextFb })
+          : await api.setServerUrl(nextUrl);
         state.serverUrl = updated.serverUrl;
+        state.fallbackServerUrl = updated.fallbackServerUrl || '';
+        state.activeServerUrl = state.serverUrl;
         state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false };
         $('settingsSaveMsg').textContent = 'Saved! Reconnecting…';
         await refreshServerManifest();
@@ -235,6 +260,11 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'F11' && api && api.toggleFullscreen) {
+        e.preventDefault();
+        api.toggleFullscreen();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
         const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings' };
         if (map[e.key]) {

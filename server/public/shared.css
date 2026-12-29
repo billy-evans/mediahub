@@ -145,6 +145,7 @@
   justify-content: center;
   padding: 1.25rem;
   background: rgba(4, 5, 8, 0.82);
+  -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
 }
 .mh-prompt {
@@ -302,7 +303,7 @@
 /* ==============================================================================
  * COMMAND PALETTE (Ctrl/Cmd+K, "/")
  * ============================================================================== */
-#mhPalette { position: fixed; inset: 0; z-index: 10080; display: none; align-items: flex-start; justify-content: center; padding: 12vh 1.1rem 1.1rem; background: rgba(4, 5, 8, 0.72); backdrop-filter: blur(9px); }
+#mhPalette { position: fixed; inset: 0; z-index: 10080; display: none; align-items: flex-start; justify-content: center; padding: 12vh 1.1rem 1.1rem; background: rgba(4, 5, 8, 0.72); -webkit-backdrop-filter: blur(9px); backdrop-filter: blur(9px); }
 #mhPalette.open { display: flex; }
 .mh-palette-panel { width: min(46rem, 96vw); max-height: 68vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; background: linear-gradient(180deg, rgba(23, 28, 40, 0.98), rgba(15, 18, 25, 0.99)); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 40px 120px rgba(0, 0, 0, 0.8); }
 .mh-palette-input-row { display: flex; align-items: center; gap: 0.7rem; padding: 0.95rem 1.1rem; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
@@ -328,7 +329,7 @@
 /* ==============================================================================
  * TV COMPANION REMOTE (Google TV Streamer 4K live bridge)
  * ============================================================================== */
-#mhTvBar { position: fixed; right: 1.1rem; bottom: 1.1rem; z-index: 9000; width: min(24rem, 92vw); border-radius: 16px; padding: 0.75rem 0.85rem; background: var(--bg-glass); backdrop-filter: blur(16px) saturate(1.25); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 26px 70px rgba(0, 0, 0, 0.66); color: #f8fafc; transform: translateY(14px); opacity: 0; visibility: hidden; pointer-events: none; transition: transform 0.24s ease, opacity 0.24s ease, visibility 0.24s; }
+#mhTvBar { position: fixed; right: 1.1rem; bottom: 1.1rem; z-index: 9000; width: min(24rem, 92vw); border-radius: 16px; padding: 0.75rem 0.85rem; background: var(--bg-glass); -webkit-backdrop-filter: blur(16px) saturate(1.25); backdrop-filter: blur(16px) saturate(1.25); border: 1px solid rgba(255, 255, 255, 0.12); box-shadow: 0 26px 70px rgba(0, 0, 0, 0.66); color: #f8fafc; transform: translateY(14px); opacity: 0; visibility: hidden; pointer-events: none; transition: transform 0.24s ease, opacity 0.24s ease, visibility 0.24s; }
 #mhTvBar.is-online { transform: translateY(0); opacity: 1; visibility: visible; pointer-events: auto; }
 #mhTvBar .mh-tv-head { display: flex; align-items: center; gap: 0.55rem; margin-bottom: 0.45rem; }
 #mhTvBar .mh-tv-dot { width: 9px; height: 9px; border-radius: 50%; background: #10b981; box-shadow: 0 0 12px #10b981; flex-shrink: 0; }

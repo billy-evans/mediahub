@@ -5,6 +5,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('mediahubLauncher', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   setServerUrl: (url) => ipcRenderer.invoke('config:setServerUrl', url),
+  setServerUrls: (urls) => ipcRenderer.invoke('config:setServerUrls', urls),
+  toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
   checkUpdates: () => ipcRenderer.invoke('updater:check'),
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),

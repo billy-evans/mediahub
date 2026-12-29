@@ -288,6 +288,23 @@ fun PlayerScreen(
     var audioDelayPanelOpen by remember { mutableStateOf(false) }
     var statsPanelOpen by remember { mutableStateOf(false) }
     var playerMenuOpen by remember { mutableStateOf(false) }
+    var playbackSpeed by remember { mutableStateOf(1.0f) }
+    var sleepRemainingSec by remember { mutableStateOf(0) }
+
+    LaunchedEffect(sleepRemainingSec > 0) {
+        if (sleepRemainingSec <= 0) return@LaunchedEffect
+        while (sleepRemainingSec > 0) {
+            delay(1_000L)
+            sleepRemainingSec = (sleepRemainingSec - 1).coerceAtLeast(0)
+            if (sleepRemainingSec == 0) {
+                if (engine == Engine.Exo) exoPlayer?.pause() else vlcPlayer?.pause()
+                isPlaying = false
+                vm.toasts.info("Sleep timer finished — playback paused")
+                onClose()
+                break
+            }
+        }
+    }
     // The remote's mic is heard once, globally, by VoiceSearchHost. The
     // player's part is only this: a voice search pauses the film where it is,
     // and a cancelled one carries on from the same frame.
@@ -2055,9 +2072,23 @@ fun PlayerScreen(
     }
 
     if (playerMenuOpen) {
+        val speedSteps = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+        val sleepStepsSec = listOf(0, 15 * 60, 30 * 60, 60 * 60)
         TvActionMenu(
             title = "Playback options",
             actions = listOf(
+                "Speed: ${if (playbackSpeed == 1.0f) "1.0× (Normal)" else "${playbackSpeed}×"}" to {
+                    val curIdx = speedSteps.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.01f }.coerceAtLeast(1)
+                    val nextSpeed = speedSteps[(curIdx + 1) % speedSteps.size]
+                    playbackSpeed = nextSpeed
+                    if (engine == Engine.Exo) exoPlayer?.setPlaybackSpeed(nextSpeed) else vlcPlayer?.rate = nextSpeed
+                    vm.toasts.info("Playback speed: ${nextSpeed}×")
+                },
+                "Sleep timer: ${if (sleepRemainingSec <= 0) "Off" else "${(sleepRemainingSec + 59) / 60}m left"}" to {
+                    val nextSec = sleepStepsSec.firstOrNull { it > sleepRemainingSec } ?: 0
+                    sleepRemainingSec = nextSec
+                    vm.toasts.info(if (nextSec == 0) "Sleep timer off" else "Sleep timer set for ${nextSec / 60} minutes")
+                },
                 "Audio sync" to {
                     playerMenuOpen = false
                     audioDelayPanelOpen = true
