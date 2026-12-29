@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -16,7 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.KeyEventType
@@ -731,6 +734,26 @@ private fun MainShell(vm: AppViewModel) {
         VoiceSearchHost(vm = vm)
 
         ToastHost(vm.toasts)
+
+        // 1-Click OTA Update Banner on Home whenever a newer build is ready or downloading
+        val pendingUpdate = vm.availableUpdate
+        if ((pendingUpdate != null || vm.updateDownloading) && vm.stack.isEmpty() && vm.tab == "home" && !vm.showWelcome && !vm.showProfileGate) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 40.dp, bottom = 28.dp)
+            ) {
+                local.mediahub.tv.ui.components.TvButton(
+                    text = if (vm.updateDownloading) {
+                        "Updating… ${vm.updateProgress}%"
+                    } else {
+                        "Update Ready (Build ${pendingUpdate?.buildCode ?: ""}) · Press OK"
+                    },
+                    style = local.mediahub.tv.ui.components.TvButtonStyle.Primary,
+                    onClick = { vm.installAvailableUpdate() }
+                )
+            }
+        }
 
         if (exitConfirm) {
             TvActionMenu(

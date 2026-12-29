@@ -1,6 +1,7 @@
 {
   "name": "mediahub-launcher",
-  "version": "1.5.0",
+  "version": "1.5.1",
+  "author": "MediaHub Contributors",
   "description": "MediaHub Desktop Launcher — Steam/Epic-grade self-updating cinema hub for Windows, macOS, and Linux",
   "main": "src/main.js",
   "scripts": {

@@ -1735,6 +1735,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 toasts.info("Ping received from Control Panel")
                 controlClient.sendHeartbeatNow()
             }
+
+            "checkUpdate" -> {
+                checkForUpdates(manual = true)
+            }
+
+            "installUpdate" -> {
+                installAvailableUpdate()
+            }
         }
     }
 

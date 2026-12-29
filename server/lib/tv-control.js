@@ -1430,7 +1430,9 @@ const TV_CONTROL_COMMANDS = new Set([
   'ping',
   'setVolume',
   'mute',
-  'dpad'
+  'dpad',
+  'checkUpdate',
+  'installUpdate'
 ]);
 
 function cloneDefaultDesignConfig() {
