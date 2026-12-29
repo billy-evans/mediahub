@@ -84,53 +84,79 @@ fun UpdateGateScreen(update: AppUpdate, onClear: () -> Unit) {
         }
     }
 
-    Column(
-        Modifier.fillMaxSize().background(WtBackground).padding(28.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+    Box(
+        Modifier.fillMaxSize().background(WtBackground).padding(24.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Icon(Icons.Filled.SystemUpdate, null, tint = WtAccent, modifier = Modifier.size(56.dp))
-        Spacer(Modifier.height(16.dp))
-        Text("Update required", style = MaterialTheme.typography.headlineSmall, color = WtText)
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Watchtower ${update.versionName.ifBlank { update.versionCode.toString() }} " +
-                "(build ${update.versionCode}) is available. This build is ${BuildConfig.VERSION_CODE}.",
-            style = MaterialTheme.typography.bodyMedium, color = WtTextMuted, textAlign = TextAlign.Center
-        )
-        if (update.notes.isNotBlank()) {
-            Spacer(Modifier.height(12.dp))
-            Text(update.notes, style = MaterialTheme.typography.bodySmall, color = WtTextMuted, textAlign = TextAlign.Center)
-        }
-        Spacer(Modifier.height(20.dp))
-
-        when (phase) {
-            Phase.DOWNLOADING -> {
-                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        Surface(
+            color = WtSurface,
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, WtBorder),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                Modifier.fillMaxWidth().padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(Icons.Filled.SystemUpdate, null, tint = WtAccent, modifier = Modifier.size(52.dp))
+                Spacer(Modifier.height(14.dp))
+                Text("MediaHub Update Ready", style = MaterialTheme.typography.headlineSmall, color = WtText)
                 Spacer(Modifier.height(8.dp))
-                Text("Downloading… ${(progress * 100).toInt()}%", color = WtTextMuted, style = MaterialTheme.typography.bodySmall)
-            }
-            Phase.INSTALLING -> {
-                Text("Finish the install in the system dialog, then reopen Watchtower.",
-                    color = WtTextMuted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(10.dp))
-                Button(onClick = { install() }) { Text("Reopen installer") }
-            }
-            else -> {
-                Button(onClick = { install() }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (canInstall) "Download & install" else "Allow installs, then retry")
+                Text(
+                    "Version ${update.versionName.ifBlank { update.versionCode.toString() }} " +
+                        "(Build ${update.versionCode}) is ready. Currently on Build ${BuildConfig.VERSION_CODE}.",
+                    style = MaterialTheme.typography.bodyMedium, color = WtTextMuted, textAlign = TextAlign.Center
+                )
+                if (update.notes.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(update.notes, style = MaterialTheme.typography.bodySmall, color = WtTextMuted, textAlign = TextAlign.Center)
+                }
+                Spacer(Modifier.height(20.dp))
+
+                when (phase) {
+                    Phase.DOWNLOADING -> {
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            color = WtAccent,
+                            trackColor = WtElevated,
+                            modifier = Modifier.fillMaxWidth().height(8.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text("Downloading & verifying SHA-256… ${(progress * 100).toInt()}%", color = WtTextMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Phase.INSTALLING -> {
+                        Text(
+                            "Tap Install in the system prompt to finish updating.",
+                            color = WtTextMuted, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = { install() },
+                            colors = ButtonDefaults.buttonColors(containerColor = WtAccent, contentColor = WtText)
+                        ) { Text("Reopen Installer") }
+                    }
+                    else -> {
+                        Button(
+                            onClick = { install() },
+                            colors = ButtonDefaults.buttonColors(containerColor = WtAccent, contentColor = WtText),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (canInstall) "Update Now (1-Click)" else "Allow Installs, Then Retry")
+                        }
+                    }
+                }
+
+                error?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(it, color = WtDanger, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+                }
+
+                Spacer(Modifier.height(12.dp))
+                TextButton(onClick = { checkAgain() }, enabled = phase != Phase.CHECKING) {
+                    Text(if (phase == Phase.CHECKING) "Checking…" else "Check again", color = WtTextFaint)
                 }
             }
-        }
-
-        error?.let {
-            Spacer(Modifier.height(10.dp))
-            Text(it, color = WtDanger, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-        }
-
-        Spacer(Modifier.height(14.dp))
-        TextButton(onClick = { checkAgain() }, enabled = phase != Phase.CHECKING) {
-            Text(if (phase == Phase.CHECKING) "Checking…" else "Check again", color = WtTextFaint)
         }
     }
 }

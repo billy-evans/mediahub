@@ -1,6 +1,9 @@
 package local.mediahub.watchtower.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -13,6 +16,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -35,6 +40,17 @@ fun HomeScreen(nav: NavHostController) {
     val tl by timeline.state.collectAsState()
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val currentServerUrl by Graph.prefs.serverUrl.collectAsState(initial = "")
+
+    fun openServerPath(pathSuffix: String) {
+        val base = currentServerUrl.trimEnd('/')
+        if (base.startsWith("http")) {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("$base$pathSuffix")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         overview.load(); timeline.load()
@@ -67,6 +83,37 @@ fun HomeScreen(nav: NavHostController) {
                     }
                     if (s.offline) {
                         item { OfflineBanner(s.staleAgeMs) { scope.launch { overview.load() } } }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            Button(
+                                onClick = { openServerPath("/tv-control") },
+                                colors = ButtonDefaults.buttonColors(containerColor = WtAccent, contentColor = WtText),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("TV Studio", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { openServerPath("/") },
+                                border = androidx.compose.foundation.BorderStroke(1.dp, WtBorderStrong),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Cinema", color = WtText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(
+                                onClick = { nav.navigate(Routes.SERVICES) },
+                                border = androidx.compose.foundation.BorderStroke(1.dp, WtBorderStrong),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text("Services", color = WtText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     item { AiHeroCard(o, nav) }
                     item { HealthRing(o.health.state, o.health.alertCount, o.health.reason) }

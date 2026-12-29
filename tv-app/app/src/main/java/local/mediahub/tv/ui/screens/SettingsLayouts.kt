@@ -94,7 +94,9 @@ internal data class SettingsUiModel(
     val pinnedTrack: String,
     val lastPlayed: String,
     val deviceName: String,
-    val activeProfileName: String
+    val activeProfileName: String,
+    val updateLabel: String = "Check updates",
+    val updateStatusText: String = "Up to date"
 )
 
 internal data class SettingsUiCallbacks(
@@ -109,6 +111,7 @@ internal data class SettingsUiCallbacks(
     val onManageProfiles: () -> Unit,
     val onClearImageCache: () -> Unit = {},
     val onRestartApp: () -> Unit = {},
+    val onCheckOrInstallUpdate: () -> Unit = {},
     val onClose: () -> Unit
 )
 
@@ -1219,18 +1222,18 @@ private fun TelemetryPanel(
         TelemetryLine("Device", model.deviceName.ifBlank { "Android TV" })
         TelemetryLine("Profile", model.activeProfileName.ifBlank { "Default" })
         TelemetryLine("Memory", "$heapUsedMb / $heapMaxMb MB JVM Heap")
+        TelemetryLine("Updates", model.updateStatusText)
         TelemetryLine("Server", model.url.ifBlank { "Not configured" })
         if (focusableManage) {
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvButton(
-                    text = "Manage profiles",
-                    icon = Icons.Rounded.Group,
+                    text = model.updateLabel,
                     style = TvButtonStyle.Primary,
                     focusRequester = firstFocus,
                     modifier = Modifier
                         .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                        .strictRowEdges(index = 0, count = 3, blockDown = true)
+                        .strictRowEdges(index = 0, count = 4, blockDown = true)
                         .onPreviewKeyEvent { ev ->
                             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when {
@@ -1239,6 +1242,20 @@ private fun TelemetryPanel(
                                 else -> false
                             }
                         },
+                    onClick = callbacks.onCheckOrInstallUpdate
+                )
+                TvButton(
+                    text = "Manage profiles",
+                    icon = Icons.Rounded.Group,
+                    style = TvButtonStyle.Secondary,
+                    modifier = Modifier
+                        .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
+                        .strictRowEdges(index = 1, count = 4, blockDown = true)
+                        .onPreviewKeyEvent { ev ->
+                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
+                                onNavigateUp(); true
+                            } else false
+                        },
                     onClick = callbacks.onManageProfiles
                 )
                 TvButton(
@@ -1246,7 +1263,7 @@ private fun TelemetryPanel(
                     style = TvButtonStyle.Secondary,
                     modifier = Modifier
                         .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                        .strictRowEdges(index = 1, count = 3, blockDown = true)
+                        .strictRowEdges(index = 2, count = 4, blockDown = true)
                         .onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
                                 onNavigateUp(); true
@@ -1259,7 +1276,7 @@ private fun TelemetryPanel(
                     style = TvButtonStyle.Secondary,
                     modifier = Modifier
                         .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                        .strictRowEdges(index = 2, count = 3, blockDown = true)
+                        .strictRowEdges(index = 3, count = 4, blockDown = true)
                         .onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
                                 onNavigateUp(); true

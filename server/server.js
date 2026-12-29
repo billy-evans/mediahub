@@ -21,6 +21,7 @@ const { envValue: discordEnvValue } = require('./lib/discord-notifier');
 const { pickBestMatch, parseLetterboxdHtml } = require('./lib/letterboxd-match');
 const { parseTvInfo, parseEpisodeFile, fileMatchesEpisode } = require('./lib/tv-parse');
 const { createTvControlPlane } = require('./lib/tv-control');
+const { createUpdatesRouter } = require('./lib/updates');
 const { createDownloadProbe, getRemuxCandidatePath, matchDriveForPath } = require('./lib/download-probe');
 
 const app = express();
@@ -2482,6 +2483,8 @@ const tvControl = createTvControlPlane({
   publicDir: path.join(__dirname, 'public')
 });
 app.use(tvControl.router);
+app.use(createUpdatesRouter().router);
+app.get('/privacy', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
 
 app.use(express.static(path.join(__dirname, 'public')));
 

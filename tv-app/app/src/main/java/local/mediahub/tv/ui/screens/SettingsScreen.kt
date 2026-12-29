@@ -188,7 +188,18 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     pinnedTrack = pinnedTrack,
                     lastPlayed = lastPlayed,
                     deviceName = vm.deviceName,
-                    activeProfileName = activeProfileName
+                    activeProfileName = activeProfileName,
+                    updateLabel = when {
+                        vm.updateDownloading -> "Downloading ${vm.updateProgress}%"
+                        vm.updateChecking -> "Checking…"
+                        vm.availableUpdate != null -> "Update to Build ${vm.availableUpdate!!.buildCode}"
+                        else -> "Check updates"
+                    },
+                    updateStatusText = when {
+                        vm.updateDownloading -> "Downloading Build ${vm.availableUpdate?.buildCode ?: ""} (${vm.updateProgress}%)"
+                        vm.availableUpdate != null -> "Update ready: v${vm.availableUpdate!!.versionName} (Build ${vm.availableUpdate!!.buildCode})"
+                        else -> "Up to date (Build ${BuildConfig.VERSION_CODE})"
+                    }
                 ),
                 callbacks = SettingsUiCallbacks(
                     onUrlChange = { url = it },
@@ -238,6 +249,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     },
                     onClearImageCache = { vm.clearImageCacheNow() },
                     onRestartApp = { vm.requestAppRestart() },
+                    onCheckOrInstallUpdate = { vm.installAvailableUpdate() },
                     onClose = onClose
                 )
             )
@@ -633,7 +645,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             focusRequester = saveFocus,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(0, 2, blockDown = true)
+                                .strictRowEdges(0, 3, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = {
                                 busy = true
@@ -650,11 +662,25 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             }
                         )
                         TvButton(
+                            text = when {
+                                vm.updateDownloading -> "Downloading ${vm.updateProgress}%"
+                                vm.updateChecking -> "Checking…"
+                                vm.availableUpdate != null -> "Update (Build ${vm.availableUpdate!!.buildCode})"
+                                else -> "Check updates"
+                            },
+                            style = TvButtonStyle.Secondary,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                                .strictRowEdges(1, 3, blockDown = true)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
+                            onClick = { vm.installAvailableUpdate() }
+                        )
+                        TvButton(
                             text = "Back",
                             style = TvButtonStyle.Secondary,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(1, 2, blockDown = true)
+                                .strictRowEdges(2, 3, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = onClose
                         )

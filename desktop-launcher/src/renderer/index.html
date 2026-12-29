@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MediaHub Launcher</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="launcher-shell">
+    <!-- LEFT STEAM/EPIC-STYLE RAIL -->
+    <aside class="rail" aria-label="Launcher navigation">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">▶</span>
+        <div class="brand-copy">
+          <span class="brand-name">MEDIAHUB</span>
+          <span id="versionLabel" class="brand-ver">Launcher v1.5.0</span>
+        </div>
+      </div>
+
+      <nav class="rail-nav">
+        <button type="button" class="rail-item active" data-view="hub">
+          <span class="rail-icon">◈</span>
+          <span>Hub Home</span>
+        </button>
+        <button type="button" class="rail-item" data-view="cinema">
+          <span class="rail-icon">▶</span>
+          <span>Cinema Player</span>
+        </button>
+        <button type="button" class="rail-item" data-view="tvstudio">
+          <span class="rail-icon">⊞</span>
+          <span>TV Control Studio</span>
+        </button>
+        <button type="button" class="rail-item" data-view="admin">
+          <span class="rail-icon">⚙</span>
+          <span>Server Admin</span>
+        </button>
+        <button type="button" class="rail-item" data-view="updates">
+          <span class="rail-icon">↻</span>
+          <span>Update Center</span>
+          <span id="railUpdateDot" class="rail-dot hidden"></span>
+        </button>
+        <button type="button" class="rail-item" data-view="settings">
+          <span class="rail-icon">☰</span>
+          <span>Launcher Settings</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <div class="conn-pill" id="serverConnPill">
+          <span class="conn-dot"></span>
+          <span id="serverConnText">Checking server…</span>
+        </div>
+        <button type="button" id="openExternalBtn" class="btn btn-ghost btn-sm" style="width:100%;">Open in Browser ↗</button>
+      </div>
+    </aside>
+
+    <!-- MAIN STAGE -->
+    <div class="stage">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="stageTitle" class="stage-title">MediaHub Command Hub</h1>
+          <span id="stageServerBadge" class="badge">Connecting…</span>
+        </div>
+        <div class="topbar-right">
+          <button type="button" id="topUpdateBtn" class="btn btn-primary btn-sm hidden">Update Ready</button>
+          <button type="button" id="refreshHubBtn" class="btn btn-sm">Refresh</button>
+          <button type="button" id="launchCinemaPrimaryBtn" class="btn btn-primary btn-sm">▶ Launch Cinema</button>
+        </div>
+      </header>
+
+      <!-- HUB HOME VIEW -->
+      <section id="view-hub" class="view active">
+        <div class="hero-card">
+          <div class="hero-copy">
+            <span class="badge badge-red">UNIFIED DESKTOP LAUNCHER</span>
+            <h2>Stream 4K Cinema. Control Every TV. Stay Auto-Updated.</h2>
+            <p>One dark-cinema hub for watching your library, inspecting live TV screens &amp; logs, and keeping every MediaHub device updated with a single click.</p>
+            <div class="hero-actions">
+              <button type="button" class="btn btn-primary" data-jump="cinema">▶ Launch MediaHub Cinema</button>
+              <button type="button" class="btn btn-blue" data-jump="tvstudio">Open TV Control Studio</button>
+              <button type="button" class="btn" data-jump="updates">Check All Device Updates</button>
+            </div>
+          </div>
+          <div class="hero-status">
+            <div class="stat-tile">
+              <span class="stat-label">Server Status</span>
+              <strong id="hubServerStatus" class="stat-val">—</strong>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">TV Channel</span>
+              <strong id="hubTvBuild" class="stat-val">—</strong>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Mobile Channel</span>
+              <strong id="hubMobileBuild" class="stat-val">—</strong>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-label">Launcher</span>
+              <strong id="hubDesktopVer" class="stat-val">v1.5.0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          <article class="panel-card">
+            <div class="panel-head">
+              <h3>Quick Destinations</h3>
+              <span class="badge badge-blue">Instant Embed</span>
+            </div>
+            <div class="quick-grid">
+              <button type="button" class="quick-tile" data-jump="cinema">
+                <strong>MediaHub Cinema</strong>
+                <span>4K movies, TV shows &amp; instant streaming</span>
+              </button>
+              <button type="button" class="quick-tile" data-jump="tvstudio">
+                <strong>TV Control Studio</strong>
+                <span>20 screens, 104 layouts, D-Pad &amp; live TV screen</span>
+              </button>
+              <button type="button" class="quick-tile" data-jump="admin">
+                <strong>Server Admin</strong>
+                <span>Users, storage drives, backups &amp; diagnostics</span>
+              </button>
+              <button type="button" class="quick-tile" data-jump="updates">
+                <strong>Update Center</strong>
+                <span>1-click auto-updater for Desktop, TV &amp; Mobile</span>
+              </button>
+            </div>
+          </article>
+
+          <article class="panel-card">
+            <div class="panel-head">
+              <h3>Release Channels (Live Manifest)</h3>
+              <span id="manifestStatusBadge" class="badge">Syncing…</span>
+            </div>
+            <div id="channelsList" class="channels-list">
+              <p class="muted">Fetching latest versions from MediaHub server…</p>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- EMBEDDED WEBVIEW CONTAINERS -->
+      <section id="view-cinema" class="view view-embed">
+        <webview id="webview-cinema" class="embed-frame" allowpopups></webview>
+      </section>
+      <section id="view-tvstudio" class="view view-embed">
+        <webview id="webview-tvstudio" class="embed-frame" allowpopups></webview>
+      </section>
+      <section id="view-admin" class="view view-embed">
+        <webview id="webview-admin" class="embed-frame" allowpopups></webview>
+      </section>
+
+      <!-- UPDATE CENTER VIEW -->
+      <section id="view-updates" class="view">
+        <div class="panel-card">
+          <div class="panel-head">
+            <div>
+              <h3>Desktop Launcher Auto-Updater</h3>
+              <p class="muted">Checks GitHub Releases automatically and updates with one click.</p>
+            </div>
+            <button type="button" id="checkUpdatesBtn" class="btn btn-blue btn-sm">Check for Updates</button>
+          </div>
+          <div class="update-box">
+            <div class="update-row">
+              <strong id="updaterStateText">Ready — click Check for Updates</strong>
+              <button type="button" id="updaterActionBtn" class="btn btn-primary btn-sm hidden">Download &amp; Install</button>
+            </div>
+            <div id="updaterProgressWrap" class="progress-track hidden">
+              <div id="updaterProgressBar" class="progress-fill" style="width:0%"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-top:1rem;">
+          <div class="panel-head">
+            <h3>Server OTA Channels (TV, Mobile &amp; Desktop)</h3>
+            <span class="badge badge-ok">SHA-256 Verified</span>
+          </div>
+          <div id="updatesChannelsDetail" class="channels-list"></div>
+        </div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section id="view-settings" class="view">
+        <div class="panel-card" style="max-width:640px;">
+          <div class="panel-head">
+            <h3>Server Connection</h3>
+            <span class="badge">Saved Locally</span>
+          </div>
+          <form id="serverSettingsForm" class="settings-form">
+            <label for="serverUrlInput">MediaHub Server URL (LAN or Tailscale HTTPS)</label>
+            <input type="url" id="serverUrlInput" class="input" placeholder="https://direct.mediahub.example" required />
+            <p class="muted">Tip: Use your Tailscale HTTPS URL while away from home so Cinema, TV Control Studio, and Updates all work seamlessly.</p>
+            <div style="display:flex;gap:0.6rem;align-items:center;">
+              <button type="submit" class="btn btn-primary btn-sm">Save &amp; Reconnect</button>
+              <span id="settingsSaveMsg" class="muted"></span>
+            </div>
+          </form>
+        </div>
+      </section>
+    </div>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

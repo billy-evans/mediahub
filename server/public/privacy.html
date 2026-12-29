@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07080C" />
+  <title>MediaHub — Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #07080C;
+      --surface: #0F1219;
+      --elevated: #171C28;
+      --accent: #E50914;
+      --blue: #3B82F6;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --dim: #64748B;
+      --border: rgba(255, 255, 255, 0.09);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2.5rem 1.25rem 4rem;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.65;
+    }
+    main {
+      max-width: 780px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 2rem 2.25rem;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--accent);
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      font-size: 0.9rem;
+      text-decoration: none;
+      margin-bottom: 1rem;
+    }
+    h1 { margin: 0 0 0.4rem; font-size: 1.75rem; }
+    .updated { color: var(--dim); font-size: 0.85rem; margin: 0 0 1.75rem; }
+    h2 { margin: 1.6rem 0 0.5rem; font-size: 1.1rem; color: var(--text); }
+    p, li { color: var(--muted); font-size: 0.95rem; }
+    ul { padding-left: 1.25rem; }
+    a { color: var(--blue); }
+    @media (max-width: 600px) {
+      main { padding: 1.4rem 1.2rem; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="brand" href="/">MEDIAHUB</a>
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated: December 2026</p>
+
+    <p>MediaHub is a self-hosted personal media server and companion client suite (Web, Android TV, Android Mobile, and Desktop). Your data stays strictly on the server you control.</p>
+
+    <h2>1. Data Collected &amp; Where It Is Stored</h2>
+    <ul>
+      <li><strong>Account &amp; Profile Data:</strong> Usernames, hashed passwords, watch progress, and preferences are stored solely in your self-hosted MediaHub server database.</li>
+      <li><strong>Device Telemetry (Optional Fleet Control):</strong> Connected TV and companion apps report device model, app build number, active screen, and memory/cache diagnostics exclusively to your own MediaHub server so you can manage your devices.</li>
+      <li><strong>Zero Third-Party Tracking:</strong> MediaHub contains no advertising SDKs, no third-party analytics trackers, and never sells or shares user data.</li>
+    </ul>
+
+    <h2>2. Permissions Used by Client Apps</h2>
+    <ul>
+      <li><strong>Network / Internet:</strong> Required to connect to your self-hosted MediaHub server and fetch artwork/metadata.</li>
+      <li><strong>Install Unknown Apps (Direct OTA Updates):</strong> Used only when you explicitly click "Update Now" in-app to install a verified MediaHub release package.</li>
+      <li><strong>Notifications (Mobile):</strong> Used only to display server alerts and update notifications you enable.</li>
+    </ul>
+
+    <h2>3. Data Deletion &amp; Control</h2>
+    <p>Because MediaHub is self-hosted, the server administrator has full control to export, modify, or permanently delete any user account, profile, or device telemetry record at any time directly from the server or Admin Panel.</p>
+
+    <h2>4. Open-Source Transparency</h2>
+    <p>MediaHub is an open-source, self-hosted personal media server. You can audit the full source code in the project repository.</p>
+  </main>
+</body>
+</html>

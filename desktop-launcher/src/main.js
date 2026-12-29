@@ -1,0 +1,196 @@
+'use strict';
+
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require('electron');
+const fs = require('fs');
+const path = require('path');
+
+let autoUpdater = null;
+try {
+  ({ autoUpdater } = require('electron-updater'));
+} catch (_) {
+  // Running in dev/check environment without electron-updater installed
+}
+
+const DEFAULT_CONFIG = {
+  serverUrl: process.env.MEDIAHUB_SERVER_URL || 'http://localhost:3000',
+  windowBounds: { width: 1380, height: 860 },
+  maximized: false
+};
+
+let mainWindow = null;
+let tray = null;
+let cachedConfig = null;
+
+function configPath() {
+  return path.join(app.getPath('userData'), 'launcher-config.json');
+}
+
+function loadConfig() {
+  if (cachedConfig) return cachedConfig;
+  try {
+    const raw = fs.readFileSync(configPath(), 'utf8');
+    cachedConfig = { ...DEFAULT_CONFIG, ...JSON.parse(raw) };
+  } catch (_) {
+    cachedConfig = { ...DEFAULT_CONFIG };
+  }
+  return cachedConfig;
+}
+
+function saveConfig(patch) {
+  const next = { ...loadConfig(), ...patch };
+  cachedConfig = next;
+  try {
+    fs.mkdirSync(path.dirname(configPath()), { recursive: true });
+    fs.writeFileSync(configPath(), JSON.stringify(next, null, 2));
+  } catch (_) {}
+  return next;
+}
+
+function sendUpdaterEvent(payload) {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('updater:event', payload);
+  }
+}
+
+function setupAutoUpdater() {
+  if (!autoUpdater || !app.isPackaged) return;
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+
+  autoUpdater.on('checking-for-update', () => {
+    sendUpdaterEvent({ status: 'checking' });
+  });
+  autoUpdater.on('update-available', (info) => {
+    sendUpdaterEvent({
+      status: 'available',
+      version: info.version,
+      releaseNotes: typeof info.releaseNotes === 'string' ? info.releaseNotes : ''
+    });
+  });
+  autoUpdater.on('update-not-available', (info) => {
+    sendUpdaterEvent({ status: 'up-to-date', version: info?.version || app.getVersion() });
+  });
+  autoUpdater.on('download-progress', (p) => {
+    sendUpdaterEvent({ status: 'downloading', percent: Math.round(p.percent || 0) });
+  });
+  autoUpdater.on('update-downloaded', (info) => {
+    sendUpdaterEvent({ status: 'downloaded', version: info.version });
+  });
+  autoUpdater.on('error', (err) => {
+    sendUpdaterEvent({ status: 'error', message: err?.message || 'Update check failed' });
+  });
+
+  setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 3500);
+  setInterval(() => autoUpdater.checkForUpdates().catch(() => {}), 4 * 60 * 60 * 1000);
+}
+
+function createWindow() {
+  const cfg = loadConfig();
+  const bounds = cfg.windowBounds || DEFAULT_CONFIG.windowBounds;
+
+  mainWindow = new BrowserWindow({
+    width: Math.max(1024, Number(bounds.width) || 1380),
+    height: Math.max(640, Number(bounds.height) || 860),
+    minWidth: 1024,
+    minHeight: 640,
+    backgroundColor: '#07080C',
+    title: 'MediaHub Launcher',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: true,
+      sandbox: false
+    }
+  });
+
+  if (cfg.maximized) mainWindow.maximize();
+
+  mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+
+  mainWindow.on('resize', () => {
+    if (!mainWindow || mainWindow.isMaximized()) return;
+    const [width, height] = mainWindow.getSize();
+    saveConfig({ windowBounds: { width, height }, maximized: false });
+  });
+  mainWindow.on('maximize', () => saveConfig({ maximized: true }));
+  mainWindow.on('unmaximize', () => saveConfig({ maximized: false }));
+
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+function setupTray() {
+  try {
+    const icon = nativeImage.createEmpty();
+    tray = new Tray(icon);
+    tray.setToolTip('MediaHub Launcher');
+    tray.setContextMenu(Menu.buildFromTemplate([
+      { label: 'Open MediaHub Launcher', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } } },
+      { label: 'Check for Updates', click: () => { if (autoUpdater && app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); } },
+      { type: 'separator' },
+      { label: 'Quit', click: () => app.quit() }
+    ]));
+  } catch (_) {
+    // Headless Linux without tray support is fine
+  }
+}
+
+ipcMain.handle('config:get', () => ({
+  ...loadConfig(),
+  appVersion: app.getVersion(),
+  platform: process.platform,
+  arch: process.arch,
+  isPackaged: app.isPackaged
+}));
+
+ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
+  const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/.+/i.test(clean)) {
+    throw new Error('Server URL must start with http:// or https://');
+  }
+  return saveConfig({ serverUrl: clean });
+});
+
+ipcMain.handle('updater:check', async () => {
+  if (!autoUpdater || !app.isPackaged) {
+    return { status: 'dev-mode', version: app.getVersion(), message: 'Auto-updates run automatically in packaged releases.' };
+  }
+  await autoUpdater.checkForUpdates();
+  return { status: 'checking' };
+});
+
+ipcMain.handle('updater:download', async () => {
+  if (!autoUpdater || !app.isPackaged) return { ok: false };
+  await autoUpdater.downloadUpdate();
+  return { ok: true };
+});
+
+ipcMain.handle('updater:install', () => {
+  if (autoUpdater && app.isPackaged) {
+    autoUpdater.quitAndInstall(false, true);
+  }
+});
+
+ipcMain.handle('shell:openExternal', (_ev, url) => {
+  if (/^https?:\/\//i.test(String(url || ''))) {
+    return shell.openExternal(String(url));
+  }
+});
+
+app.whenReady().then(() => {
+  createWindow();
+  setupTray();
+  setupAutoUpdater();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});

@@ -423,6 +423,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var controlConnected by mutableStateOf(false)
         private set
+    var availableUpdate by mutableStateOf<local.mediahub.tv.core.AppUpdateInfo?>(null)
+        private set
+    var updateChecking by mutableStateOf(false)
+        private set
+    var updateDownloading by mutableStateOf(false)
+        private set
+    var updateProgress by mutableIntStateOf(0)
+        private set
     var remotePlaybackAction by mutableStateOf<Pair<Long, JsonObject>?>(null)
         private set
     var openSettingsTick by mutableIntStateOf(0)
@@ -1309,6 +1317,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             )
         }
         controlClient.start(deviceId)
+        checkForUpdates(manual = false)
     }
 
     private suspend fun loadTvControlConfig(deviceId: String) {
@@ -1379,6 +1388,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun requestAppRestart() {
         toasts.info("Restarting MediaHub…")
         onRestartRequested?.invoke()
+    }
+
+    fun checkForUpdates(manual: Boolean = true) {
+        if (updateChecking || updateDownloading) return
+        viewModelScope.launch {
+            updateChecking = true
+            try {
+                val found = local.mediahub.tv.core.AppUpdater.checkForUpdate(api)
+                availableUpdate = found
+                if (found != null) {
+                    toasts.info("Update ready: v${found.versionName} (Build ${found.buildCode})")
+                } else if (manual) {
+                    toasts.success("MediaHub TV is up to date (Build ${local.mediahub.tv.BuildConfig.VERSION_CODE})")
+                }
+            } catch (e: Exception) {
+                if (manual) toasts.error(e.message ?: "Update check failed")
+            } finally {
+                updateChecking = false
+            }
+        }
+    }
+
+    fun installAvailableUpdate() {
+        val info = availableUpdate
+        if (info == null) {
+            checkForUpdates(manual = true)
+            return
+        }
+        if (updateDownloading) return
+        viewModelScope.launch {
+            updateDownloading = true
+            updateProgress = 0
+            try {
+                toasts.info("Downloading MediaHub v${info.versionName} (Build ${info.buildCode})…")
+                val app = getApplication<Application>()
+                val apkFile = local.mediahub.tv.core.AppUpdater.downloadAndVerify(
+                    api = api,
+                    context = app,
+                    info = info,
+                    onProgress = { pct -> updateProgress = pct }
+                )
+                val launched = local.mediahub.tv.core.AppUpdater.launchInstaller(app, apkFile)
+                if (!launched) {
+                    toasts.info("Allow installs from MediaHub, then press Update again")
+                }
+            } catch (e: Exception) {
+                toasts.error(e.message ?: "Update failed")
+            } finally {
+                updateDownloading = false
+            }
+        }
     }
 
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
