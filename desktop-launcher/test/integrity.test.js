@@ -132,6 +132,22 @@ test('Window bounds clamping, zoom controls, and placeholder version fallback ar
   assert.match(INDEX_HTML, /id="hubDesktopVer"[^>]*>v—</);
 });
 
+test('Auto-Reconnecting Resilience Overlay polls /health with manifest fallback and ignores -3 ERR_ABORTED', () => {
+  assert.match(INDEX_HTML, /id="reconnectOverlay"/);
+  assert.match(INDEX_HTML, /id="reconnectStatusText"/);
+  assert.match(INDEX_HTML, /id="reconnectCountdownText"/);
+  assert.match(INDEX_HTML, /id="reconnectRetryBtn"/);
+  assert.match(STYLES_CSS, /\.reconnect-overlay\b/);
+  assert.match(STYLES_CSS, /\.badge-warn\b/);
+  assert.match(APP_JS, /did-fail-load/);
+  assert.match(APP_JS, /e\.errorCode === -3/);
+  assert.match(APP_JS, /\/health/);
+  assert.match(APP_JS, /\/api\/updates\/manifest/);
+  assert.match(APP_JS, /Reconnecting in /);
+  assert.match(APP_JS, /attemptReconnect/);
+  assert.match(APP_JS, /dismissReconnectOverlay/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

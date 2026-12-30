@@ -70,6 +70,7 @@
         </div>
       </header>
 
+      <div class="stage-views">
       <!-- HUB HOME VIEW -->
       <section id="view-hub" class="view active">
         <div class="hero-card">
@@ -228,6 +229,20 @@
           </div>
         </div>
       </section>
+
+      <!-- AUTO-RECONNECT RESILIENCE OVERLAY -->
+      <div id="reconnectOverlay" class="reconnect-overlay hidden" role="status" aria-live="polite">
+        <div class="reconnect-card">
+          <span class="badge badge-warn">SERVER RECONNECTING</span>
+          <strong id="reconnectStatusText" class="reconnect-status">Connection lost — waiting for server</strong>
+          <span id="reconnectCountdownText" class="reconnect-countdown">Reconnecting in 3s…</span>
+          <div class="reconnect-actions">
+            <button type="button" id="reconnectRetryBtn" class="btn btn-primary btn-sm">Retry Now</button>
+            <button type="button" id="reconnectSettingsBtn" class="btn btn-ghost btn-sm">Server Settings</button>
+          </div>
+        </div>
+      </div>
+      </div>
     </div>
   </div>
 

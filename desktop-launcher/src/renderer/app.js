@@ -18,8 +18,17 @@
     manifest: null,
     latencyMs: null,
     shortcutsOpen: false,
-    loadedEmbeds: { cinema: false, tvstudio: false, admin: false }
+    loadedEmbeds: { cinema: false, tvstudio: false, admin: false },
+    reconnect: {
+      active: false,
+      affectedViews: new Set(),
+      countdownSec: 3,
+      timerId: null,
+      checking: false
+    }
   };
+
+  const EMBED_VIEWS = ['cinema', 'tvstudio', 'admin'];
 
   const VIEW_TITLES = {
     hub: 'MediaHub Command Hub',
@@ -52,6 +61,8 @@
     if (api && api.setKeepAwake) {
       api.setKeepAwake(viewId === 'cinema' && !document.hidden);
     }
+
+    syncReconnectOverlayVisibility();
 
     if (viewId === 'cinema' && !state.loadedEmbeds.cinema) {
       $('webview-cinema').src = state.activeServerUrl;
@@ -151,18 +162,116 @@
     return [primary, fallback].filter(Boolean);
   }
 
-  function reloadActiveEmbeds() {
+  function reloadActiveEmbeds(onlyViews = null) {
     const routes = {
       cinema: state.activeServerUrl,
       tvstudio: `${state.activeServerUrl}/tv-control`,
       admin: `${state.activeServerUrl}/admin.html`
     };
-    Object.keys(routes).forEach((key) => {
-      if (state.loadedEmbeds[key]) {
+    const targets = onlyViews ? Array.from(onlyViews) : Object.keys(routes);
+    targets.forEach((key) => {
+      if (!routes[key]) return;
+      if (state.loadedEmbeds[key] || (onlyViews && onlyViews.has(key))) {
         const wv = $(`webview-${key}`);
-        if (wv) wv.src = routes[key];
+        if (wv) {
+          state.loadedEmbeds[key] = true;
+          wv.src = routes[key];
+        }
       }
     });
+  }
+
+  function syncReconnectOverlayVisibility() {
+    const overlay = $('reconnectOverlay');
+    if (!overlay) return;
+    const shouldShow = state.reconnect.active && EMBED_VIEWS.includes(state.activeView);
+    overlay.classList.toggle('hidden', !shouldShow);
+  }
+
+  function dismissReconnectOverlay({ reloadAffected = false } = {}) {
+    if (state.reconnect.timerId) {
+      clearInterval(state.reconnect.timerId);
+      state.reconnect.timerId = null;
+    }
+    const toReload = reloadAffected ? new Set(state.reconnect.affectedViews) : null;
+    state.reconnect.active = false;
+    state.reconnect.checking = false;
+    state.reconnect.affectedViews.clear();
+    const retryBtn = $('reconnectRetryBtn');
+    if (retryBtn) retryBtn.disabled = false;
+    syncReconnectOverlayVisibility();
+    if (toReload && toReload.size > 0) {
+      reloadActiveEmbeds(toReload);
+    }
+  }
+
+  async function probeServerHealth(baseUrl) {
+    try {
+      const res = await fetch(`${baseUrl}/health`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+      });
+      if (res.ok) return true;
+      if (res.status === 404 || res.status === 405) {
+        const fallbackRes = await fetch(`${baseUrl}/api/updates/manifest`, {
+          cache: 'no-store',
+          signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+        });
+        return fallbackRes.ok;
+      }
+      return false;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function attemptReconnect() {
+    if (!state.reconnect.active || state.reconnect.checking) return;
+    state.reconnect.checking = true;
+    const countdownEl = $('reconnectCountdownText');
+    const retryBtn = $('reconnectRetryBtn');
+    if (countdownEl) countdownEl.textContent = 'Checking server…';
+    if (retryBtn) retryBtn.disabled = true;
+
+    const candidates = getOrderedCandidates();
+    for (const candidate of candidates) {
+      const healthy = await probeServerHealth(candidate);
+      if (healthy) {
+        state.activeServerUrl = candidate;
+        dismissReconnectOverlay({ reloadAffected: true });
+        refreshServerManifest();
+        return;
+      }
+    }
+
+    state.reconnect.checking = false;
+    state.reconnect.countdownSec = 3;
+    if (retryBtn) retryBtn.disabled = false;
+    if (countdownEl) countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
+  }
+
+  function showReconnectOverlay(viewKey, reasonText) {
+    if (EMBED_VIEWS.includes(viewKey)) {
+      state.reconnect.affectedViews.add(viewKey);
+    }
+    state.reconnect.active = true;
+    const statusEl = $('reconnectStatusText');
+    const countdownEl = $('reconnectCountdownText');
+    if (statusEl && reasonText) statusEl.textContent = reasonText;
+    if (!state.reconnect.timerId) {
+      state.reconnect.countdownSec = 3;
+      if (countdownEl) countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
+      state.reconnect.timerId = setInterval(() => {
+        if (!state.reconnect.active || state.reconnect.checking) return;
+        state.reconnect.countdownSec -= 1;
+        if (state.reconnect.countdownSec <= 0) {
+          attemptReconnect();
+        } else if (countdownEl) {
+          countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
+        }
+      }, 1000);
+    }
+    syncReconnectOverlayVisibility();
   }
 
   function updateRoutePill({ online, usedFallback = false, rttMs = null }) {
@@ -228,6 +337,9 @@
         $('hubTvBuild').textContent = tv && tv.buildCode ? `Build ${tv.buildCode}` : 'GitHub';
         $('hubMobileBuild').textContent = mob && mob.buildCode ? `v${mob.versionName}` : 'GitHub';
         renderChannels(data.channels);
+        if (state.reconnect.active) {
+          dismissReconnectOverlay({ reloadAffected: true });
+        }
         return;
       } catch (err) {
         lastErr = err;
@@ -242,6 +354,9 @@
     updateDiagnosticsDisplay();
     $('manifestStatusBadge').textContent = 'Offline';
     $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(lastErr && lastErr.message || 'offline')}). Check Tailscale or Launcher Settings.</p>`;
+    if (EMBED_VIEWS.includes(state.activeView)) {
+      showReconnectOverlay(state.activeView, 'Server unreachable — waiting to reconnect');
+    }
   }
 
   function handleUpdaterEvent(ev) {
@@ -336,6 +451,22 @@
     $('closeShortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(false));
     $('shortcutsModal').addEventListener('click', (e) => {
       if (e.target === $('shortcutsModal')) setShortcutsModalOpen(false);
+    });
+    $('reconnectRetryBtn').addEventListener('click', () => attemptReconnect());
+    $('reconnectSettingsBtn').addEventListener('click', () => switchView('settings'));
+    EMBED_VIEWS.forEach((viewKey) => {
+      const wv = $(`webview-${viewKey}`);
+      if (!wv) return;
+      wv.addEventListener('did-fail-load', (e) => {
+        if (e && (e.errorCode === -3 || e.isMainFrame === false)) return;
+        showReconnectOverlay(viewKey, 'Connection lost — waiting for server');
+      });
+      wv.addEventListener('did-finish-load', () => {
+        state.reconnect.affectedViews.delete(viewKey);
+        if (state.reconnect.affectedViews.size === 0 && state.reconnect.active) {
+          dismissReconnectOverlay();
+        }
+      });
     });
     $('refreshHubBtn').addEventListener('click', () => {
       refreshServerManifest();

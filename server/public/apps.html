@@ -363,7 +363,7 @@
           const ghUrl = (ch.desktop && ch.desktop.githubReleasesUrl) || '';
           if (ghUrl) $('desktopReleasesBtn').href = ghUrl;
           const repoMatch = ghUrl.match(/github\.com\/([^/]+\/[^/]+)/i);
-          if (repoMatch) {
+          if (repoMatch && repoMatch[1].toLowerCase() !== 'mediahub-project/mediahub') {
             try {
               const ghRes = await fetch(`https://api.github.com/repos/${repoMatch[1]}/releases/latest`, {
                 headers: { Accept: 'application/vnd.github+json' }

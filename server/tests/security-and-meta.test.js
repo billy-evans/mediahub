@@ -38,4 +38,13 @@ const webkitCount = (sharedCss.match(/-webkit-backdrop-filter:/g) || []).length;
 assert.strictEqual(bfCount, webkitCount, `Expected every backdrop-filter (${bfCount}) to have -webkit-backdrop-filter (${webkitCount})`);
 console.log(`PASS  shared.css pairs all ${bfCount} backdrop-filter rules with -webkit-backdrop-filter`);
 
-console.log('\n6/6 security, compression & cross-browser hygiene checks passed.');
+// 7. Verify title_credits TEXT widening is guarded so prod restarts don't rebuild the 3.5M-row GIN index
+assert.ok(!serverSrc.includes('ALTER TABLE title_credits ALTER COLUMN name TYPE TEXT;'), 'Unconditional ALTER COLUMN name TYPE TEXT causes ~110s cold-start index rebuild');
+assert.ok(serverSrc.includes("table_name = 'title_credits'") && serverSrc.includes("data_type <> 'text'"), 'title_credits widening must be guarded via information_schema.columns');
+console.log('PASS  server.js guards title_credits TEXT widening via information_schema.columns');
+
+// 8. Verify lightweight unauthenticated GET /health endpoint with no-store & DB probe
+assert.ok(serverSrc.includes("app.get('/health'") && serverSrc.includes("Cache-Control', 'no-store'") && serverSrc.includes("pool.query('SELECT 1')"), 'Missing lightweight GET /health endpoint');
+console.log('PASS  server.js exposes lightweight GET /health with Cache-Control: no-store & DB check');
+
+console.log('\n8/8 security, cold-start, health & cross-browser hygiene checks passed.');

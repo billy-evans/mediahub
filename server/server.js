@@ -574,12 +574,25 @@ async function initDatabaseSchema() {
         billing_order INTEGER DEFAULT 9999
       );
       -- A person can hold several roles on a series, and their joined names can
-      -- run past the old 500-character cap. Widening is free; truncating threw
-      -- the whole credit set away, which killed the hydrator's credits job.
-      ALTER TABLE title_credits ALTER COLUMN character TYPE TEXT;
-      ALTER TABLE title_credits ALTER COLUMN job TYPE TEXT;
-      ALTER TABLE title_credits ALTER COLUMN department TYPE TEXT;
-      ALTER TABLE title_credits ALTER COLUMN name TYPE TEXT;
+      -- run past the old 500-character cap. Guard via information_schema so
+      -- already-TEXT columns never trigger a 3.5M-row GIN index rebuild on boot.
+      DO $$
+      DECLARE
+        col text;
+      BEGIN
+        FOREACH col IN ARRAY ARRAY['character', 'job', 'department', 'name'] LOOP
+          IF EXISTS (
+            SELECT 1
+              FROM information_schema.columns
+             WHERE table_schema = 'public'
+               AND table_name = 'title_credits'
+               AND column_name = col
+               AND data_type <> 'text'
+          ) THEN
+            EXECUTE format('ALTER TABLE title_credits ALTER COLUMN %I TYPE TEXT', col);
+          END IF;
+        END LOOP;
+      END $$;
       CREATE UNIQUE INDEX IF NOT EXISTS idx_title_credits_pk
         ON title_credits (media_type, tmdb_id, person_id, kind);
       CREATE INDEX IF NOT EXISTS idx_title_credits_person
@@ -2538,6 +2551,26 @@ const tvControl = createTvControlPlane({
 });
 app.use(tvControl.router);
 app.use(createUpdatesRouter().router);
+app.get('/health', async (_req, res) => {
+  const uptimeSec = Math.round(process.uptime());
+  res.setHeader('Cache-Control', 'no-store');
+  let dbOk = false;
+  let timer = null;
+  try {
+    await Promise.race([
+      pool.query('SELECT 1'),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('DB health timeout')), 2000);
+      })
+    ]);
+    dbOk = true;
+  } catch (_) {
+    dbOk = false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  return res.status(dbOk ? 200 : 503).json({ ok: dbOk, uptimeSec, dbOk });
+});
 app.get('/privacy', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'privacy.html')));
 app.get('/apps', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'apps.html')));
 

@@ -163,6 +163,13 @@ html, body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.stage-views {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
 
 .view {
   display: none;
@@ -218,6 +225,7 @@ html, body {
 .badge-red { background: rgba(229, 9, 20, 0.18); border-color: rgba(229, 9, 20, 0.5); color: var(--text); }
 .badge-blue { background: rgba(59, 130, 246, 0.18); border-color: rgba(59, 130, 246, 0.5); color: var(--text); }
 .badge-ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: var(--text); }
+.badge-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.45); color: var(--text); }
 .route-pill {
   font-family: inherit;
   font-variant-numeric: tabular-nums;
@@ -408,6 +416,54 @@ html, body {
   align-items: center;
   gap: 0.65rem;
   flex-wrap: wrap;
+}
+
+/* Auto-Reconnect Resilience Overlay */
+.reconnect-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background: rgba(7, 8, 12, 0.86);
+  backdrop-filter: blur(6px);
+}
+.reconnect-card {
+  width: 100%;
+  max-width: 420px;
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 1.4rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.6rem;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+.reconnect-status {
+  font-size: 0.96rem;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.reconnect-countdown {
+  font-size: 0.82rem;
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.reconnect-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  margin-top: 0.35rem;
 }
 
 /* Keyboard Shortcuts Modal */
