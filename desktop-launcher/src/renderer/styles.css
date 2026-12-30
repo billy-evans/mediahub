@@ -338,6 +338,19 @@ html, body {
 .quick-tile:hover { background: var(--hover); border-color: var(--blue); }
 .quick-tile strong { font-size: 0.88rem; }
 .quick-tile span { font-size: 0.76rem; color: var(--muted); }
+.quick-tile-wide {
+  grid-column: 1 / -1;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.quick-tile-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+}
 
 .channels-list { display: flex; flex-direction: column; gap: 0.6rem; }
 .channel-row {
@@ -423,6 +436,19 @@ html, body {
 .update-row { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
 .progress-track { height: 8px; border-radius: 999px; background: var(--elevated); overflow: hidden; }
 .progress-fill { height: 100%; background: var(--accent); transition: width 160ms ease; }
+.release-notes-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow-y: auto;
+}
 
 .settings-form { display: flex; flex-direction: column; gap: 0.7rem; }
 .settings-form label { font-size: 0.82rem; font-weight: 700; color: var(--text); }

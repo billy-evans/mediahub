@@ -489,6 +489,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         quickPlay(item.mediaType, item.tmdbId, season, episode)
     }
 
+    fun queueTitle(
+        mediaType: String,
+        tmdbId: Int,
+        title: String,
+        season: Int? = null,
+        episode: Int? = null
+    ) {
+        if (tmdbId <= 0 || title.isBlank()) return
+        viewModelScope.launch {
+            try {
+                val updated = api.addSharedQueueItem(mediaType, tmdbId, title, season, episode)
+                sharedQueue = SharedQueueShelfPolicy.visibleItems(updated)
+                toasts.show("Added to Shared Queue")
+            } catch (e: local.mediahub.tv.core.ApiException) {
+                val msg = if (e.status == 403 || e.status == 401) {
+                    "Admin access required for Shared Queue"
+                } else {
+                    e.message ?: "Could not add to Shared Queue"
+                }
+                toasts.error(msg)
+            } catch (e: Exception) {
+                toasts.error(e.message ?: "Could not add to Shared Queue")
+            }
+        }
+    }
+
     init {
         // Resolve the intro preference up front so the shell can decide whether
         // to hold on black for it. A read failure defaults to "play it".

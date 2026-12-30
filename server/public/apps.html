@@ -209,7 +209,9 @@
       <span>MEDIAHUB APPS</span>
     </a>
     <nav class="nav-links" aria-label="Navigation">
+      <span id="serverHealthPill" class="badge" style="white-space: nowrap;">Checking server…</span>
       <a href="/tv-control" class="btn btn-blue btn-sm">TV Control Studio</a>
+      <a href="/inbox" class="btn btn-sm">Inbox</a>
       <a href="/admin.html" class="btn btn-sm">Admin</a>
       <a href="/" class="btn btn-sm">Cinema Home</a>
     </nav>
@@ -395,13 +397,42 @@
         }
       }
 
-      $('refreshBtn').addEventListener('click', loadManifest);
+      async function loadServerHealth() {
+        const pill = $('serverHealthPill');
+        if (!pill) return;
+        try {
+          const res = await fetch('/health', { cache: 'no-store' });
+          if (res.status === 404 || res.status === 405) {
+            pill.textContent = 'Server Online';
+            pill.className = 'badge badge-ok';
+            return;
+          }
+          const data = await res.json().catch(() => ({}));
+          if (res.ok && data.ok && data.dbOk) {
+            pill.textContent = 'Server Online · DB OK';
+            pill.className = 'badge badge-ok';
+          } else if (res.ok && data.ok) {
+            pill.textContent = 'Server Online';
+            pill.className = 'badge badge-ok';
+          } else {
+            pill.textContent = 'Server Degraded';
+            pill.className = 'badge badge-red';
+          }
+        } catch (_) {
+          pill.textContent = 'Offline';
+          pill.className = 'badge badge-red';
+        }
+      }
+
+      $('refreshBtn').addEventListener('click', () => { loadManifest(); loadServerHealth(); });
       $('tvCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/tv`, 'TV APK link'));
       $('tvShaBtn').addEventListener('click', () => copyText(state.tvSha, 'TV SHA-256'));
       $('mobileCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/mobile`, 'Mobile APK link'));
       $('mobileShaBtn').addEventListener('click', () => copyText(state.mobileSha, 'Mobile SHA-256'));
 
       loadManifest();
+      loadServerHealth();
+      setInterval(loadServerHealth, 30000);
     })();
   </script>
 </body>

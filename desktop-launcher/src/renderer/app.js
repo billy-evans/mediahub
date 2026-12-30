@@ -15,6 +15,7 @@
     activeView: 'hub',
     updaterStatus: 'idle',
     updaterVersion: null,
+    updaterReleaseNotes: '',
     manifest: null,
     latencyMs: null,
     serverHealth: null,
@@ -190,6 +191,61 @@
     }
   }
 
+  function sanitizeReleaseNotesText(raw) {
+    if (!raw) return '';
+    return String(raw)
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:p|li|div|h[1-6])>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '• ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  function renderReleaseNotes({ version = '', notes = '', source = 'Latest', ready = false } = {}) {
+    const box = $('updaterReleaseNotes');
+    const badge = $('releaseNotesVersionBadge');
+    if (!box || !badge) return;
+    const clean = sanitizeReleaseNotesText(notes);
+    if (!clean) {
+      box.innerHTML = '<p class="muted">Release notes will appear here when an update or manifest summary is available.</p>';
+      badge.textContent = version ? `v${version}` : source;
+      badge.className = 'badge';
+      return;
+    }
+    badge.textContent = version ? `v${version}` : source;
+    badge.className = ready ? 'badge badge-ok' : 'badge badge-blue';
+    box.innerHTML = `<div>${esc(clean)}</div>`;
+  }
+
+  function updateHubInboxTile({ status, openNeeds = 0, unansweredQuestions = 0 } = {}) {
+    const summaryEl = $('hubInboxSummary');
+    const badgeEl = $('hubInboxBadge');
+    if (!summaryEl || !badgeEl) return;
+    if (status === 'ok') {
+      if (openNeeds > 0 || unansweredQuestions > 0) {
+        const parts = [];
+        if (openNeeds > 0) parts.push(`${openNeeds} ${openNeeds === 1 ? 'need' : 'needs'}`);
+        if (unansweredQuestions > 0) parts.push(`${unansweredQuestions} ${unansweredQuestions === 1 ? 'question' : 'questions'}`);
+        summaryEl.textContent = parts.join(' · ');
+        badgeEl.textContent = `${openNeeds + unansweredQuestions} open`;
+        badgeEl.className = 'badge badge-red';
+      } else {
+        summaryEl.textContent = 'All caught up ✓';
+        badgeEl.textContent = 'Up to date';
+        badgeEl.className = 'badge badge-ok';
+      }
+    } else if (status === 'auth') {
+      summaryEl.textContent = 'Sign in via Ops Inbox to review updates';
+      badgeEl.textContent = 'Sign In';
+      badgeEl.className = 'badge';
+    } else {
+      summaryEl.textContent = 'Server offline — syncs when online';
+      badgeEl.textContent = 'Offline';
+      badgeEl.className = 'badge badge-red';
+    }
+  }
+
   async function refreshInboxBadge() {
     const dot = $('railInboxDot');
     if (!dot) return;
@@ -199,8 +255,14 @@
         credentials: 'include',
         signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
       });
+      if (res.status === 401 || res.status === 403) {
+        dot.classList.add('hidden');
+        updateHubInboxTile({ status: 'auth' });
+        return;
+      }
       if (!res.ok) {
         dot.classList.add('hidden');
+        updateHubInboxTile({ status: 'offline' });
         return;
       }
       const data = await res.json();
@@ -208,8 +270,10 @@
       const openNeeds = Number(summary && summary.openNeeds) || 0;
       const unansweredQuestions = Number(summary && summary.unansweredQuestions) || 0;
       dot.classList.toggle('hidden', !(openNeeds > 0 || unansweredQuestions > 0));
+      updateHubInboxTile({ status: 'ok', openNeeds, unansweredQuestions });
     } catch (_) {
       dot.classList.add('hidden');
+      updateHubInboxTile({ status: 'offline' });
     }
   }
 
@@ -503,9 +567,28 @@
 
         const tv = data.channels && data.channels.tv;
         const mob = data.channels && data.channels.mobile;
+        const desk = data.channels && data.channels.desktop;
         $('hubTvBuild').textContent = tv && tv.buildCode ? `Build ${tv.buildCode}` : 'GitHub';
         $('hubMobileBuild').textContent = mob && mob.buildCode ? `v${mob.versionName}` : 'GitHub';
         renderChannels(data.channels);
+        if (!state.updaterReleaseNotes) {
+          const manifestNotes = (desk && (desk.releaseNotes || desk.notes))
+            || (tv && (tv.releaseNotes || tv.notes))
+            || (mob && (mob.releaseNotes || mob.notes))
+            || data.releaseNotes
+            || [
+              desk && desk.available ? `Desktop: v${desk.versionName}` : null,
+              tv && tv.available ? `Android TV: v${tv.versionName} (Build ${tv.buildCode})` : null,
+              mob && mob.available ? `Mobile: v${mob.versionName} (Build ${mob.buildCode})` : null
+            ].filter(Boolean).join('\n');
+          if (manifestNotes) {
+            renderReleaseNotes({
+              version: (desk && desk.versionName) || state.appVersion,
+              notes: manifestNotes,
+              source: 'Live Manifest'
+            });
+          }
+        }
         refreshHubQueue();
         refreshInboxBadge();
         refreshServerHealth();
@@ -529,6 +612,7 @@
     $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(lastErr && lastErr.message || 'offline')}). Check Tailscale or Launcher Settings.</p>`;
     refreshHubQueue();
     if ($('railInboxDot')) $('railInboxDot').classList.add('hidden');
+    updateHubInboxTile({ status: 'offline' });
     if (EMBED_VIEWS.includes(state.activeView)) {
       showReconnectOverlay(state.activeView, 'Server unreachable — waiting to reconnect');
     }
@@ -552,6 +636,10 @@
       dot.classList.add('hidden');
     } else if (ev.status === 'available') {
       state.updaterVersion = ev.version;
+      if (ev.releaseNotes) {
+        state.updaterReleaseNotes = ev.releaseNotes;
+        renderReleaseNotes({ version: ev.version, notes: ev.releaseNotes, source: 'GitHub Release' });
+      }
       text.textContent = `Update available: v${ev.version}`;
       btn.textContent = `Download & Install v${ev.version}`;
       btn.classList.remove('hidden');
@@ -570,6 +658,9 @@
       dot.classList.remove('hidden');
     } else if (ev.status === 'downloaded') {
       const ver = ev.version || state.updaterVersion || '';
+      if (ev.releaseNotes || state.updaterReleaseNotes) {
+        renderReleaseNotes({ version: ver, notes: ev.releaseNotes || state.updaterReleaseNotes, source: 'Ready to Install', ready: true });
+      }
       text.textContent = `${ver ? `v${ver} ` : ''}downloaded — ready to install & relaunch!`;
       progWrap.classList.add('hidden');
       progBar.style.width = '100%';

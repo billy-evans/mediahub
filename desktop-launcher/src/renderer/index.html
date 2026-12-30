@@ -133,6 +133,13 @@
                 <strong>Update Center</strong>
                 <span>1-click auto-updater for Desktop, TV &amp; Mobile</span>
               </button>
+              <button type="button" class="quick-tile quick-tile-wide" data-jump="inbox">
+                <div class="quick-tile-copy">
+                  <strong>Ops Inbox</strong>
+                  <span id="hubInboxSummary">Checking needs &amp; questions…</span>
+                </div>
+                <span id="hubInboxBadge" class="badge">Syncing…</span>
+              </button>
             </div>
           </article>
 
@@ -197,6 +204,16 @@
             <div id="updaterProgressWrap" class="progress-track hidden">
               <div id="updaterProgressBar" class="progress-fill" style="width:0%"></div>
             </div>
+          </div>
+        </div>
+
+        <div class="panel-card" style="margin-top:1rem;">
+          <div class="panel-head">
+            <h3>What's New (Release Notes)</h3>
+            <span id="releaseNotesVersionBadge" class="badge">Latest</span>
+          </div>
+          <div id="updaterReleaseNotes" class="release-notes-box">
+            <p class="muted">Release notes will appear here when an update or manifest summary is available.</p>
           </div>
         </div>
 

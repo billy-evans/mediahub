@@ -204,6 +204,21 @@ test('Live /health diagnostics row and secret-free Copy Diagnostics action are w
   assert.match(APP_JS, /Copied ✓/);
 });
 
+test('Hub Home Ops Inbox quick-tile and Update Center release notes card are wired', () => {
+  assert.match(INDEX_HTML, /data-jump="inbox"/);
+  assert.match(INDEX_HTML, /id="hubInboxSummary"/);
+  assert.match(INDEX_HTML, /id="hubInboxBadge"/);
+  assert.match(INDEX_HTML, /id="updaterReleaseNotes"/);
+  assert.match(INDEX_HTML, /id="releaseNotesVersionBadge"/);
+  assert.match(STYLES_CSS, /\.quick-tile-wide\b/);
+  assert.match(STYLES_CSS, /\.release-notes-box\b/);
+  assert.match(APP_JS, /function updateHubInboxTile\(/);
+  assert.match(APP_JS, /All caught up ✓/);
+  assert.match(APP_JS, /function sanitizeReleaseNotesText\(/);
+  assert.match(APP_JS, /function renderReleaseNotes\(/);
+  assert.match(APP_JS, /ev\.releaseNotes/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

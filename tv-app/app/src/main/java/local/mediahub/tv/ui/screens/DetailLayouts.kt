@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Storage
@@ -146,6 +147,7 @@ internal data class DetailLayoutCallbacks(
     val onPlay: () -> Unit,
     val onStartOver: () -> Unit,
     val onToggleWatchlist: () -> Unit,
+    val onAddToQueue: () -> Unit = {},
     val onSources: () -> Unit,
     val onTrailer: () -> Unit,
     val onSelectSeason: (Int) -> Unit,
@@ -592,6 +594,7 @@ private fun SplitDossierDetailLayout(
                         onPlay = callbacks.onPlay,
                         onStartOver = callbacks.onStartOver,
                         onToggleWatchlist = callbacks.onToggleWatchlist,
+                        onAddToQueue = callbacks.onAddToQueue,
                         onSources = callbacks.onSources,
                         onTrailer = callbacks.onTrailer,
                         onDownFromActions = onDownFromActions
@@ -676,6 +679,7 @@ private fun CompactActionsFirstDetailLayout(
                 onPlay = callbacks.onPlay,
                 onStartOver = callbacks.onStartOver,
                 onToggleWatchlist = callbacks.onToggleWatchlist,
+                onAddToQueue = callbacks.onAddToQueue,
                 onSources = callbacks.onSources,
                 onTrailer = callbacks.onTrailer,
                 onDownFromActions = onDownFromActions
@@ -779,6 +783,7 @@ private fun TabbedDeckDetailLayout(
                 onPlay = callbacks.onPlay,
                 onStartOver = callbacks.onStartOver,
                 onToggleWatchlist = callbacks.onToggleWatchlist,
+                onAddToQueue = callbacks.onAddToQueue,
                 onSources = callbacks.onSources,
                 onTrailer = callbacks.onTrailer
             )
@@ -961,6 +966,14 @@ private fun FloatingGlassCardDetailLayout(
                                 style = if (model.inWatchlist) TvButtonStyle.Blue else TvButtonStyle.Secondary,
                                 enabled = !model.busyWatchlist,
                                 onClick = callbacks.onToggleWatchlist
+                            )
+                        )
+                        add(
+                            GlassAction(
+                                label = "+ Queue",
+                                icon = Icons.Rounded.QueuePlayNext,
+                                style = TvButtonStyle.Secondary,
+                                onClick = callbacks.onAddToQueue
                             )
                         )
                         add(

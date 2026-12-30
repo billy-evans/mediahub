@@ -54,6 +54,15 @@ data class SharedQueueConsumeResponseDto(
     val consumed: Boolean = false
 )
 
+@Serializable
+private data class SharedQueueAddRequest(
+    val mediaType: String,
+    val tmdbId: Int,
+    val title: String,
+    val season: Int? = null,
+    val episode: Int? = null
+)
+
 /**
  * Thin, typed wrapper over the MediaHub HTTP API.
  *
@@ -63,7 +72,7 @@ data class SharedQueueConsumeResponseDto(
  * switching all "just work" without bespoke token plumbing.
  */
 class ApiClient(
-    private val settings: SettingsStore,
+    private val settings: SettingsStore?,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 ) {
 
@@ -89,7 +98,7 @@ class ApiClient(
                 return
             }
             sessionCookie = session.value
-            scope.launch { settings.setSessionCookie(session.value) }
+            scope.launch { settings?.setSessionCookie(session.value) }
         }
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
@@ -124,9 +133,9 @@ class ApiClient(
         .build()
 
     suspend fun initialise() {
-        baseUrl = settings.serverUrlOnce()
-        fallbackBaseUrl = settings.fallbackServerUrlOnce()
-        sessionCookie = settings.sessionCookieOnce()
+        baseUrl = settings?.serverUrlOnce() ?: BuildConfig.DEFAULT_SERVER_URL
+        fallbackBaseUrl = settings?.fallbackServerUrlOnce() ?: ""
+        sessionCookie = settings?.sessionCookieOnce()
     }
 
     fun currentBaseUrl(): String = baseUrl
@@ -134,7 +143,7 @@ class ApiClient(
     suspend fun setBaseUrl(url: String) {
         val clean = SettingsStore.normaliseServerUrl(url)
         baseUrl = clean
-        settings.setServerUrl(clean)
+        settings?.setServerUrl(clean)
     }
 
     fun currentFallbackBaseUrl(): String = fallbackBaseUrl
@@ -143,14 +152,14 @@ class ApiClient(
         val trimmed = url.trim()
         val clean = if (trimmed.isEmpty()) "" else SettingsStore.normaliseServerUrl(trimmed)
         fallbackBaseUrl = clean
-        settings.setFallbackServerUrl(clean)
+        settings?.setFallbackServerUrl(clean)
     }
 
     fun hasSession(): Boolean = !sessionCookie.isNullOrBlank()
 
     suspend fun clearSession() {
         sessionCookie = null
-        settings.setSessionCookie(null)
+        settings?.setSessionCookie(null)
     }
 
     fun absolute(path: String): String = if (path.startsWith("http")) path else baseUrl + path
@@ -214,6 +223,24 @@ class ApiClient(
         return postAs<SharedQueueConsumeResponseDto>("/api/tv/control/queue/consume", body).consumed
     }
 
+    suspend fun addSharedQueueItem(
+        mediaType: String,
+        tmdbId: Int,
+        title: String,
+        season: Int? = null,
+        episode: Int? = null
+    ): List<SharedQueueItemDto> {
+        val isTv = mediaType.equals("tv", ignoreCase = true)
+        val payload = SharedQueueAddRequest(
+            mediaType = if (isTv) "tv" else "movie",
+            tmdbId = tmdbId,
+            title = title.trim(),
+            season = if (isTv) season?.takeIf { it > 0 } else null,
+            episode = if (isTv) episode?.takeIf { it > 0 } else null
+        )
+        return postAs<SharedQueueResponseDto>("/api/tv/control/queue", MediaHubJson.encodeToString(payload)).queue
+    }
+
     suspend fun probeServerHealth(url: String): ServerProbeResult =
         ServerProbe.probeServerHealth(url)
 
@@ -237,8 +264,8 @@ class ApiClient(
         fallbackBaseUrl = previousPrimary
         scope.launch {
             runCatching {
-                settings.setServerUrl(newPrimary)
-                settings.setFallbackServerUrl(previousPrimary)
+                settings?.setServerUrl(newPrimary)
+                settings?.setFallbackServerUrl(previousPrimary)
             }
         }
     }

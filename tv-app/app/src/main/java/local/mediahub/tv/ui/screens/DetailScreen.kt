@@ -43,6 +43,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.QueuePlayNext
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material.icons.rounded.Storage
@@ -836,6 +837,15 @@ fun DetailScreen(
                         onPlay = { startPlayback(fromStart = false) },
                         onStartOver = { startPlayback(fromStart = true) },
                         onToggleWatchlist = toggleWatchlistAction,
+                        onAddToQueue = {
+                            vm.queueTitle(
+                                mediaType = route.mediaType,
+                                tmdbId = route.tmdbId,
+                                title = title,
+                                season = if (route.mediaType == "tv") playTarget.season else null,
+                                episode = if (route.mediaType == "tv") playTarget.episode else null
+                            )
+                        },
                         onSources = { onOpenSources(playTarget.season, playTarget.episode) },
                         onTrailer = trailerAction,
                         onSelectSeason = { seasonNum ->
@@ -1097,6 +1107,15 @@ fun DetailScreen(
                                             busyWatchlist = false
                                         }
                                     }
+                                },
+                                onAddToQueue = {
+                                    vm.queueTitle(
+                                        mediaType = route.mediaType,
+                                        tmdbId = route.tmdbId,
+                                        title = title,
+                                        season = if (route.mediaType == "tv") playTarget.season else null,
+                                        episode = if (route.mediaType == "tv") playTarget.episode else null
+                                    )
                                 },
                                 onSources = { onOpenSources(playTarget.season, playTarget.episode) },
                                 onTrailer = {
@@ -1664,12 +1683,13 @@ internal fun DetailActionRow(
     onPlay: () -> Unit,
     onStartOver: () -> Unit,
     onToggleWatchlist: () -> Unit,
+    onAddToQueue: () -> Unit = {},
     onSources: () -> Unit,
     onTrailer: () -> Unit,
     onDownFromActions: (() -> Unit)? = null
 ) {
     val label = formatDetailPlayLabel(playTarget, mediaType, resolving)
-    val totalActions = 3 + (if (playTarget.canResume) 1 else 0) + (if (trailerKey.isNotBlank()) 1 else 0)
+    val totalActions = 4 + (if (playTarget.canResume) 1 else 0) + (if (trailerKey.isNotBlank()) 1 else 0)
     fun actionNav(index: Int): Modifier = Modifier
         .onFocusChanged { if (it.hasFocus) onHeroFocus() }
         .strictRowEdges(index = index, count = totalActions)
@@ -1749,6 +1769,15 @@ internal fun DetailActionRow(
             enabled = !busyWatchlist,
             modifier = actionNav(watchlistIdx).rememberRowItem("detail-actions", watchlistIdx),
             onClick = onToggleWatchlist
+        )
+
+        val queueIdx = nextIdx++
+        TvButton(
+            text = "+ Queue",
+            icon = Icons.Rounded.QueuePlayNext,
+            style = TvButtonStyle.Secondary,
+            modifier = actionNav(queueIdx).rememberRowItem("detail-actions", queueIdx),
+            onClick = onAddToQueue
         )
 
         val sourcesIdx = nextIdx++
