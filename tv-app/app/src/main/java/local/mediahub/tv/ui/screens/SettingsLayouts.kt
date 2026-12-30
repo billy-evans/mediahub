@@ -82,11 +82,13 @@ import local.mediahub.tv.ui.theme.TvDimens
 
 internal data class SettingsUiModel(
     val url: String,
+    val fallbackUrl: String = "",
     val message: String?,
     val busy: Boolean,
     val prefs: SubPrefsDto,
     val savingPrefs: Boolean,
     val editingServer: Boolean,
+    val editingFallback: Boolean = false,
     val introOn: Boolean,
     val introId: String,
     val tracksStatus: String,
@@ -101,7 +103,9 @@ internal data class SettingsUiModel(
 
 internal data class SettingsUiCallbacks(
     val onUrlChange: (String) -> Unit,
+    val onFallbackUrlChange: (String) -> Unit = {},
     val onSetEditingServer: (Boolean) -> Unit,
+    val onSetEditingFallback: (Boolean) -> Unit = {},
     val onSaveServer: () -> Unit,
     val onPersistPrefs: (SubPrefsDto) -> Unit,
     val onToggleIntro: (Boolean) -> Unit,
@@ -1088,11 +1092,19 @@ private fun ServerControlsSection(
     onLeftEdge: (() -> Unit)? = null,
     isBottomBlock: Boolean = false
 ) {
+    val localPrimaryFocus = remember { FocusRequester() }
+    val primaryFocus = firstFocus ?: localPrimaryFocus
+    val fallbackFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
     SectionHeader(
         icon = Icons.Rounded.Storage,
         title = "Server",
         subtitle = "Where this TV looks for your MediaHub library."
+    )
+    Text(
+        text = "Primary server URL",
+        color = MediaHubColors.TextMuted,
+        style = MaterialTheme.typography.bodySmall
     )
     OutlinedTextField(
         value = model.url,
@@ -1111,7 +1123,10 @@ private fun ServerControlsSection(
         modifier = Modifier
             .fillMaxWidth()
             .tvVerticalScrollItem(scrollController, isTopItem = onNavigateUp != null)
-            .then(if (firstFocus != null) Modifier.focusRequester(firstFocus) else Modifier)
+            .focusRequester(primaryFocus)
+            .onFocusChanged {
+                if (!it.hasFocus && model.editingServer) callbacks.onSetEditingServer(false)
+            }
             .blockDpadEdges(left = !model.editingServer && onLeftEdge == null, right = !model.editingServer)
             .onPreviewKeyEvent { ev ->
                 if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -1120,16 +1135,79 @@ private fun ServerControlsSection(
                         onLeftEdge(); true
                     } else false
                     Key.DirectionUp -> if (onNavigateUp != null) {
+                        if (model.editingServer) callbacks.onSetEditingServer(false)
                         onNavigateUp(); true
                     } else false
                     Key.DirectionDown -> {
                         if (model.editingServer) callbacks.onSetEditingServer(false)
-                        runCatching { saveFocus.requestFocus() }
+                        runCatching { fallbackFocus.requestFocus() }
                         true
                     }
                     Key.DirectionCenter, Key.Enter -> {
                         if (!model.editingServer) {
                             callbacks.onSetEditingServer(true)
+                            true
+                        } else false
+                    }
+                    else -> false
+                }
+            }
+    )
+    Text(
+        text = "Fallback server URL (off-LAN / Tailscale)",
+        color = MediaHubColors.TextMuted,
+        style = MaterialTheme.typography.bodySmall
+    )
+    OutlinedTextField(
+        value = model.fallbackUrl,
+        onValueChange = callbacks.onFallbackUrlChange,
+        singleLine = true,
+        readOnly = !model.editingFallback,
+        placeholder = {
+            Text(
+                text = "Optional — e.g. https://hub.tailnet.ts.net",
+                color = MediaHubColors.TextDim,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedTextColor = MediaHubColors.TextPrimary,
+            unfocusedTextColor = MediaHubColors.TextPrimary,
+            focusedBorderColor = MediaHubColors.TextPrimary,
+            unfocusedBorderColor = MediaHubColors.Border,
+            cursorColor = MediaHubColors.Accent,
+            focusedContainerColor = MediaHubColors.Elevated,
+            unfocusedContainerColor = MediaHubColors.Elevated
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .tvVerticalScrollItem(scrollController)
+            .focusRequester(fallbackFocus)
+            .onFocusChanged {
+                if (!it.hasFocus && model.editingFallback) callbacks.onSetEditingFallback(false)
+            }
+            .blockDpadEdges(left = !model.editingFallback && onLeftEdge == null, right = !model.editingFallback)
+            .onPreviewKeyEvent { ev ->
+                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (ev.key) {
+                    Key.DirectionLeft -> if (!model.editingFallback && onLeftEdge != null) {
+                        onLeftEdge(); true
+                    } else false
+                    Key.DirectionUp -> {
+                        if (model.editingFallback) callbacks.onSetEditingFallback(false)
+                        runCatching { primaryFocus.requestFocus() }
+                        true
+                    }
+                    Key.DirectionDown -> {
+                        if (model.editingFallback) callbacks.onSetEditingFallback(false)
+                        runCatching { saveFocus.requestFocus() }
+                        true
+                    }
+                    Key.DirectionCenter, Key.Enter -> {
+                        if (!model.editingFallback) {
+                            callbacks.onSetEditingFallback(true)
                             true
                         } else false
                     }
@@ -1224,6 +1302,9 @@ private fun TelemetryPanel(
         TelemetryLine("Memory", "$heapUsedMb / $heapMaxMb MB JVM Heap")
         TelemetryLine("Updates", model.updateStatusText)
         TelemetryLine("Server", model.url.ifBlank { "Not configured" })
+        if (model.fallbackUrl.isNotBlank()) {
+            TelemetryLine("Fallback", model.fallbackUrl)
+        }
         if (focusableManage) {
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, session } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -210,6 +210,11 @@ ipcMain.handle('shell:openExternal', (_ev, url) => {
   if (/^https?:\/\//i.test(String(url || ''))) {
     return shell.openExternal(String(url));
   }
+});
+
+ipcMain.handle('session:clearCache', async () => {
+  await session.defaultSession.clearCache();
+  return { ok: true };
 });
 
 app.whenReady().then(() => {

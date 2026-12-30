@@ -9,8 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -51,6 +53,31 @@ fun TvRemoteScreen(nav: NavHostController) {
     var loading by remember { mutableStateOf(true) }
     var screenBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var capturingScreen by remember { mutableStateOf(false) }
+    var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
+    var loadingLogs by remember { mutableStateOf(false) }
+    var logFilter by remember { mutableStateOf("") }
+
+    fun fetchLogs() {
+        val target = selectedId.takeIf { it.isNotBlank() && it != "all" }
+            ?: devices.firstOrNull { it.adbTarget.isNotBlank() }?.deviceId
+            ?: devices.firstOrNull()?.deviceId
+        if (target.isNullOrBlank()) {
+            statusBanner = "No TV available to fetch logs."
+            return
+        }
+        scope.launch {
+            loadingLogs = true
+            statusBanner = "Fetching live TV logcat…"
+            when (val r = repo.tvLogcat(target, 100)) {
+                is NetResult.Ok -> {
+                    logLines = r.value.lines
+                    statusBanner = "Fetched ${r.value.lines.size} logcat lines"
+                }
+                is NetResult.Err -> statusBanner = "Logcat failed: ${r.message}"
+            }
+            loadingLogs = false
+        }
+    }
 
     fun captureScreen() {
         val target = selectedId.takeIf { it.isNotBlank() && it != "all" }
@@ -295,6 +322,100 @@ fun TvRemoteScreen(nav: NavHostController) {
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(WtBackground)
                             )
+                        }
+                    }
+                }
+            }
+
+            // Live TV Logcat Card
+            item {
+                Surface(
+                    color = WtSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WtBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "LIVE TV LOGCAT",
+                                color = WtTextMuted,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Black
+                            )
+                            Button(
+                                onClick = { fetchLogs() },
+                                enabled = !loadingLogs,
+                                colors = ButtonDefaults.buttonColors(containerColor = WtInfo, contentColor = WtText),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(if (loadingLogs) "Fetching…" else "Fetch Logs", maxLines = 1, softWrap = false)
+                            }
+                        }
+                        if (logLines.isNotEmpty()) {
+                            val filteredLines = remember(logLines, logFilter) {
+                                val q = logFilter.trim()
+                                if (q.isEmpty()) logLines else logLines.filter { it.contains(q, ignoreCase = true) }
+                            }
+                            OutlinedTextField(
+                                value = logFilter,
+                                onValueChange = { logFilter = it },
+                                singleLine = true,
+                                placeholder = {
+                                    Text(
+                                        "Filter logs (e.g. MediaHub, Error)…",
+                                        color = WtTextMuted,
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                },
+                                textStyle = MaterialTheme.typography.bodySmall.copy(color = WtText),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = WtInfo,
+                                    unfocusedBorderColor = WtBorder,
+                                    focusedContainerColor = WtBackground,
+                                    unfocusedContainerColor = WtBackground,
+                                    cursorColor = WtAccent,
+                                    focusedTextColor = WtText,
+                                    unfocusedTextColor = WtText
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Surface(
+                                color = WtBackground,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, WtBorder),
+                                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)
+                            ) {
+                                val logScroll = rememberScrollState()
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(logScroll)
+                                        .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    if (filteredLines.isEmpty()) {
+                                        Text(
+                                            "No log lines match \"$logFilter\".",
+                                            style = MonoSmall,
+                                            color = WtTextMuted
+                                        )
+                                    } else {
+                                        filteredLines.forEach { line ->
+                                            Text(
+                                                text = line,
+                                                style = MonoSmall,
+                                                color = WtText
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

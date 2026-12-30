@@ -363,6 +363,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var serverUrl by mutableStateOf("")
         private set
+    var fallbackServerUrl by mutableStateOf("")
+        private set
     var showProfileGate by mutableStateOf(false)
         private set
 
@@ -482,6 +484,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             introId = runCatching { container.settings.introIdOnce() }
                 .getOrDefault(local.mediahub.tv.intro.IntroCatalogue.CLASSIC_ID)
                 .let { local.mediahub.tv.intro.IntroCatalogue.byId(it).id }
+            fallbackServerUrl = runCatching { container.settings.fallbackServerUrlOnce() }.getOrDefault("")
         }
     }
 
@@ -515,6 +518,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             bootError = null
             api.initialise()
             serverUrl = api.currentBaseUrl()
+            fallbackServerUrl = api.currentFallbackBaseUrl()
             try {
                 // One second chance for a transient 401: a server restart or a
                 // session row being refreshed can answer the first call before
@@ -1069,6 +1073,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             throw e
         } catch (e: Exception) {
             e.message
+        }
+    }
+
+    suspend fun updateFallbackServerUrl(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isNotEmpty() &&
+            !trimmed.startsWith("http://", ignoreCase = true) &&
+            !trimmed.startsWith("https://", ignoreCase = true)
+        ) {
+            return "Fallback server URL must start with http:// or https://"
+        }
+        return try {
+            val clean = trimmed.trimEnd('/')
+            container.settings.setFallbackServerUrl(clean)
+            api.setFallbackBaseUrl(clean)
+            fallbackServerUrl = api.currentFallbackBaseUrl()
+            null
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: "Could not save fallback server URL"
         }
     }
 

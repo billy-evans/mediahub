@@ -42,12 +42,45 @@ import local.mediahub.tv.ui.components.LocalTvDesignConfig
 import local.mediahub.tv.ui.components.ScreenAtmosphere
 import local.mediahub.tv.ui.components.SortBar
 import local.mediahub.tv.ui.components.SortOrder
-import local.mediahub.tv.ui.components.blockDpadEdges
+import local.mediahub.tv.ui.components.TvChip
 import local.mediahub.tv.ui.components.sortedFor
+import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.upToNavBar
 import local.mediahub.tv.ui.theme.MediaHubColors
 import local.mediahub.tv.ui.theme.Motion
 import local.mediahub.tv.ui.theme.TvDimens
+
+enum class DownloadsFilter(val label: String) {
+    All("All"),
+    Uhd4k("4K"),
+    Hd1080("1080p"),
+    Pinned("Pinned"),
+    Unpinned("Unpinned")
+}
+
+internal fun isUhd4kDownload(item: MediaItemDto): Boolean {
+    val specs = item.downloadMeta?.specs ?: return false
+    return specs.height >= 2000 ||
+        specs.width >= 3800 ||
+        specs.resolutionLabel.contains("4K", ignoreCase = true) ||
+        specs.resolutionLabel.contains("2160", ignoreCase = true)
+}
+
+internal fun isHd1080Download(item: MediaItemDto): Boolean {
+    if (isUhd4kDownload(item)) return false
+    val specs = item.downloadMeta?.specs ?: return false
+    return specs.height >= 1000 ||
+        specs.width >= 1900 ||
+        specs.resolutionLabel.contains("1080", ignoreCase = true)
+}
+
+fun List<MediaItemDto>.filteredFor(filter: DownloadsFilter): List<MediaItemDto> = when (filter) {
+    DownloadsFilter.All -> this
+    DownloadsFilter.Uhd4k -> filter(::isUhd4kDownload)
+    DownloadsFilter.Hd1080 -> filter(::isHd1080Download)
+    DownloadsFilter.Pinned -> filter { it.downloadMeta?.isPermanent == true }
+    DownloadsFilter.Unpinned -> filter { it.downloadMeta?.isPermanent != true }
+}
 
 /**
  * Titles that are genuinely on the drive right now — completed torrents whose
@@ -69,12 +102,14 @@ fun DownloadsScreen(
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var sortOrder by remember { mutableStateOf(SortOrder.RecentlyAdded) }
+    var selectedFilter by remember { mutableStateOf(DownloadsFilter.All) }
     var layoutFocusTick by remember { mutableIntStateOf(0) }
     var pinBusyHashes by remember { mutableStateOf<Set<String>>(emptySet()) }
     var deleteTarget by remember { mutableStateOf<MediaItemDto?>(null) }
     var deleting by remember { mutableStateOf(false) }
 
     val sortFocus = remember { FocusRequester() }
+    val filterFocusRequesters = remember { List(DownloadsFilter.entries.size) { FocusRequester() } }
     val scope = rememberCoroutineScope()
     val artDensity = LocalDensity.current.density
     val designConfig = LocalTvDesignConfig.current
@@ -98,15 +133,21 @@ fun DownloadsScreen(
         }
     }
 
+    val sortedItems = remember(items, sortOrder) { items.sortedFor(sortOrder) }
+    val filteredItems = remember(sortedItems, selectedFilter) { sortedItems.filteredFor(selectedFilter) }
+
     LaunchedEffect(Unit) { refresh() }
     LaunchedEffect(vm.refreshTick) { if (vm.refreshTick > 0) refresh(silent = items.isNotEmpty()) }
     LaunchedEffect(focusTick) {
-        if (focusTick > 0 && items.isEmpty() && !loading) {
-            runCatching { sortFocus.requestFocus() }
+        if (focusTick > 0 && filteredItems.isEmpty() && !loading) {
+            val target = if (items.isNotEmpty()) {
+                filterFocusRequesters[selectedFilter.ordinal]
+            } else {
+                sortFocus
+            }
+            runCatching { target.requestFocus() }
         }
     }
-
-    val sortedItems = remember(items, sortOrder) { items.sortedFor(sortOrder) }
     val totalFootprint = remember(items) { totalDownloadsFootprintBytes(items) }
     val breakdown = remember(items) {
         var count4k = 0
@@ -182,7 +223,7 @@ fun DownloadsScreen(
             },
             onItemMenu = onItemMenu,
             isPinBusy = { item -> itemInfoHash(item).lowercase() in pinBusyHashes },
-            onNavigateUp = { runCatching { sortFocus.requestFocus() } }
+            onNavigateUp = { runCatching { filterFocusRequesters[selectedFilter.ordinal].requestFocus() } }
         )
     }
 
@@ -236,19 +277,57 @@ fun DownloadsScreen(
                     ),
                     modifier = Modifier
                         .upToNavBar(onNavigateUp)
-                        .blockDpadEdges(down = sortedItems.isEmpty())
                         .onPreviewKeyEvent { event ->
                             if (event.type == KeyEventType.KeyDown &&
-                                event.key == Key.DirectionDown &&
-                                sortedItems.isNotEmpty()
+                                event.key == Key.DirectionDown
                             ) {
-                                layoutFocusTick++
+                                runCatching { filterFocusRequesters[selectedFilter.ordinal].requestFocus() }
                                 true
                             } else {
                                 false
                             }
                         }
                 )
+            }
+
+            // Quick filter chips row: SortBar -> FilterRow -> DownloadsLayout
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = TvDimens.ScreenPaddingH, end = TvDimens.ScreenPaddingH, top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DownloadsFilter.entries.forEachIndexed { index, filter ->
+                    TvChip(
+                        text = filter.label,
+                        selected = filter == selectedFilter,
+                        focusRequester = filterFocusRequesters[index],
+                        modifier = Modifier
+                            .strictRowEdges(
+                                index = index,
+                                count = DownloadsFilter.entries.size,
+                                blockDown = filteredItems.isEmpty()
+                            )
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionUp -> {
+                                        runCatching { sortFocus.requestFocus() }
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        if (filteredItems.isNotEmpty()) {
+                                            layoutFocusTick++
+                                        }
+                                        true
+                                    }
+                                    else -> false
+                                }
+                            },
+                        onClick = { selectedFilter = filter }
+                    )
+                }
             }
 
             if (drives.isNotEmpty()) {
@@ -269,10 +348,17 @@ fun DownloadsScreen(
                         scope.launch { refresh() }
                     }
                     loading && items.isEmpty() -> LoadingState("Checking the drive…")
-                    sortedItems.isEmpty() -> EmptyState(
-                        "Nothing downloaded yet",
-                        "Titles show up here once a torrent has finished and its file is on the drive."
-                    )
+                    filteredItems.isEmpty() -> if (items.isNotEmpty()) {
+                        EmptyState(
+                            "No ${selectedFilter.label} downloads",
+                            "Select another filter above to view your ${items.size} downloaded titles."
+                        )
+                    } else {
+                        EmptyState(
+                            "Nothing downloaded yet",
+                            "Titles show up here once a torrent has finished and its file is on the drive."
+                        )
+                    }
                     else -> {
                         val effectiveFocusTick = focusTick + layoutFocusTick
                         Crossfade(
@@ -282,42 +368,42 @@ fun DownloadsScreen(
                         ) { layoutId ->
                             when (layoutId) {
                                 "poster-inline-drawer" -> PosterInlineDrawerDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )
                                 "split-inspector" -> SplitInspectorDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )
                                 "cinematic-banners" -> CinematicBannersDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )
                                 "grouped-rails" -> GroupedRailsDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )
                                 "technical-ledger" -> TechnicalLedgerDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )
                                 "spotlight-filmstrip" -> SpotlightFilmstripDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )
                                 "grid-slide-inspector" -> GridSlideInspectorDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )
                                 else -> AccordionExpandDownloadsLayout(
-                                    items = sortedItems,
+                                    items = filteredItems,
                                     focusTick = effectiveFocusTick,
                                     actions = actionCallbacks
                                 )

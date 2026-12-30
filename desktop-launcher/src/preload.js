@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('mediahubLauncher', {
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
+  clearCache: () => ipcRenderer.invoke('session:clearCache'),
   onUpdateEvent: (handler) => {
     const listener = (_event, payload) => handler(payload);
     ipcRenderer.on('updater:event', listener);

@@ -1,0 +1,107 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { execFileSync } = require('node:child_process');
+
+const ROOT = path.resolve(__dirname, '..');
+const MAIN_JS = fs.readFileSync(path.join(ROOT, 'src/main.js'), 'utf8');
+const PRELOAD_JS = fs.readFileSync(path.join(ROOT, 'src/preload.js'), 'utf8');
+const INDEX_HTML = fs.readFileSync(path.join(ROOT, 'src/renderer/index.html'), 'utf8');
+const STYLES_CSS = fs.readFileSync(path.join(ROOT, 'src/renderer/styles.css'), 'utf8');
+const APP_JS = fs.readFileSync(path.join(ROOT, 'src/renderer/app.js'), 'utf8');
+const PACKAGE_JSON = fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8');
+
+test('JS syntax passes node --check for all source files', () => {
+  for (const rel of ['src/main.js', 'src/preload.js', 'src/renderer/app.js']) {
+    execFileSync(process.execPath, ['--check', path.join(ROOT, rel)], { stdio: 'pipe' });
+  }
+});
+
+test('HTML contains every DOM element ID referenced via $(...) in app.js', () => {
+  const htmlIds = new Set([...INDEX_HTML.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]));
+  const jsIds = [...new Set([...APP_JS.matchAll(/\$\(['"]([^'"]+)['"]\)/g)].map((m) => m[1]))];
+  assert.ok(jsIds.length > 0, 'Expected app.js to reference DOM IDs');
+  const missing = jsIds.filter((id) => !htmlIds.has(id));
+  assert.deepEqual(missing, [], `Missing HTML IDs referenced in app.js: ${missing.join(', ')}`);
+});
+
+test('Preload IPC invokes match ipcMain.handle registrations in main.js', () => {
+  const invoked = [...new Set([...PRELOAD_JS.matchAll(/ipcRenderer\.invoke\(['"]([^'"]+)['"]/g)].map((m) => m[1]))];
+  const handled = new Set([...MAIN_JS.matchAll(/ipcMain\.handle\(['"]([^'"]+)['"]/g)].map((m) => m[1]));
+  assert.ok(invoked.length > 0, 'Expected preload.js to invoke IPC channels');
+  const missing = invoked.filter((ch) => !handled.has(ch));
+  assert.deepEqual(missing, [], `IPC channels invoked in preload.js without main.js handler: ${missing.join(', ')}`);
+});
+
+test('MediaHubColors design palette is strictly preserved in styles.css and main.js', () => {
+  const palette = [
+    '#07080C', '#0F1219', '#171C28', '#1F2534',
+    '#E50914', '#3B82F6', '#F8FAFC', '#94A3B8',
+    '#64748B', '#10B981', '#F59E0B', '#EF4444'
+  ];
+  for (const hex of palette) {
+    assert.ok(
+      STYLES_CSS.toUpperCase().includes(hex),
+      `Missing MediaHubColors token ${hex} in src/renderer/styles.css`
+    );
+  }
+  assert.ok(MAIN_JS.includes('#07080C'), 'main.js BrowserWindow backgroundColor must be #07080C');
+});
+
+test('Keyboard Shortcuts Cheat Sheet modal is wired cleanly', () => {
+  assert.match(INDEX_HTML, /id="shortcutsModal"/);
+  assert.match(INDEX_HTML, /id="shortcutsBtn"/);
+  assert.match(INDEX_HTML, /id="closeShortcutsBtn"/);
+  assert.match(INDEX_HTML, /F11/);
+  assert.match(INDEX_HTML, /Esc/);
+  assert.match(APP_JS, /e\.key === '\?'/);
+  assert.match(APP_JS, /e\.key === 'Escape'/);
+  const keydownListeners = [...APP_JS.matchAll(/addEventListener\(['"]keydown['"]/g)];
+  assert.equal(keydownListeners.length, 1, 'Expected exactly one keydown listener in app.js');
+});
+
+test('Live Server Health RTT latency mini-stat is wired to manifest fetch', () => {
+  assert.match(INDEX_HTML, /id="hubServerLatency"/);
+  assert.match(APP_JS, /\/api\/updates\/manifest/);
+  assert.match(APP_JS, /performance\.now/);
+  assert.match(APP_JS, /updateLatencyDisplay/);
+  assert.match(APP_JS, /RTT:/);
+});
+
+test('session:clearCache IPC and Launcher Diagnostics & Cache controls are wired cleanly', () => {
+  assert.match(MAIN_JS, /\bsession\b/);
+  assert.match(MAIN_JS, /ipcMain\.handle\(['"]session:clearCache['"]/);
+  assert.match(MAIN_JS, /session\.defaultSession\.clearCache\(\)/);
+  assert.match(PRELOAD_JS, /clearCache:\s*\(\)\s*=>\s*ipcRenderer\.invoke\(['"]session:clearCache['"]\)/);
+  assert.match(INDEX_HTML, /id="diagPlatformArch"/);
+  assert.match(INDEX_HTML, /id="diagActiveServer"/);
+  assert.match(INDEX_HTML, /id="diagFallbackStatus"/);
+  assert.match(INDEX_HTML, /id="clearCacheBtn"/);
+  assert.match(INDEX_HTML, /id="clearCacheMsg"/);
+  assert.match(APP_JS, /updateDiagnosticsDisplay/);
+  assert.match(APP_JS, /api\.clearCache/);
+});
+
+test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
+  const files = [
+    ['src/main.js', MAIN_JS],
+    ['src/preload.js', PRELOAD_JS],
+    ['src/renderer/index.html', INDEX_HTML],
+    ['src/renderer/styles.css', STYLES_CSS],
+    ['src/renderer/app.js', APP_JS],
+    ['package.json', PACKAGE_JSON]
+  ];
+  const forbidden = [
+    /\.ts\.net\b/i,
+    /\/home\/[a-z0-9_-]+/i,
+    /\b100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}\b/
+  ];
+  for (const [name, content] of files) {
+    for (const re of forbidden) {
+      assert.doesNotMatch(content, re, `Potential personal leak (${re}) in ${name}`);
+    }
+  }
+});

@@ -11,6 +11,7 @@ const ONLINE_TIMEOUT_MS = 45_000;
 const KEEP_ALIVE_DEVICE_MS = 20_000;
 const KEEP_ALIVE_WEB_MS = 25_000;
 const MAX_HISTORY_ENTRIES = 20;
+const MAX_SHARED_QUEUE_ITEMS = 50;
 const DEFAULT_ADB_PACKAGE = process.env.TV_ADB_PACKAGE || 'local.mediahub.tv';
 
 const DEFAULT_DESIGN_METRICS = Object.freeze({
@@ -1433,7 +1434,8 @@ const TV_CONTROL_COMMANDS = new Set([
   'dpad',
   'checkUpdate',
   'installUpdate',
-  'togglePerfHud'
+  'togglePerfHud',
+  'playNextQueued'
 ]);
 
 function cloneDefaultDesignConfig() {
@@ -1678,6 +1680,12 @@ function createTvControlPlane(deps = {}) {
        VALUES ('tv_control_presets', '[]'::jsonb)
        ON CONFLICT (key) DO NOTHING`
     );
+
+    await clientOrPool.query(
+      `INSERT INTO system_settings (key, value)
+       VALUES ('tv_control_shared_queue', '[]'::jsonb)
+       ON CONFLICT (key) DO NOTHING`
+    );
   }
 
   async function getGlobalDesignState() {
@@ -1736,6 +1744,68 @@ function createTvControlPlane(deps = {}) {
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
       [JSON.stringify(presets)]
     );
+  }
+
+  function sanitizeQueueItemId(raw) {
+    return String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 64);
+  }
+
+  function normalizeQueueItem(raw, fallbackAddedBy = 'Admin') {
+    if (!raw || typeof raw !== 'object') return null;
+    const title = typeof raw.title === 'string' ? raw.title.trim().slice(0, 200) : '';
+    const tmdbNum = Number(raw.tmdbId);
+    const tmdbId = Number.isInteger(tmdbNum) && tmdbNum > 0 ? tmdbNum : null;
+    if (!title || !tmdbId) return null;
+    const mediaType = String(raw.mediaType || '').trim().toLowerCase() === 'tv' ? 'tv' : 'movie';
+    const season = mediaType === 'tv' ? Math.max(0, Math.trunc(cleanNum(raw.season, 0))) : 0;
+    const episode = mediaType === 'tv' ? Math.max(0, Math.trunc(cleanNum(raw.episode, 0))) : 0;
+    const id = sanitizeQueueItemId(raw.id) || `q-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    return {
+      id,
+      tmdbId,
+      mediaType,
+      title,
+      ...(season > 0 ? { season } : {}),
+      ...(episode > 0 ? { episode } : {}),
+      addedBy: typeof raw.addedBy === 'string' && raw.addedBy.trim()
+        ? raw.addedBy.trim().slice(0, 64)
+        : String(fallbackAddedBy || 'Admin').slice(0, 64),
+      addedAt: typeof raw.addedAt === 'string' && raw.addedAt ? raw.addedAt : new Date().toISOString()
+    };
+  }
+
+  async function getSharedQueue() {
+    if (!pool) return [];
+    try {
+      const { rows } = await pool.query(
+        "SELECT value FROM system_settings WHERE key = 'tv_control_shared_queue' LIMIT 1"
+      );
+      const raw = rows[0]?.value;
+      if (!Array.isArray(raw)) return [];
+      return raw
+        .map((item) => normalizeQueueItem(item, item?.addedBy || 'Admin'))
+        .filter(Boolean)
+        .slice(0, MAX_SHARED_QUEUE_ITEMS);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  async function persistSharedQueue(queue) {
+    const clean = (Array.isArray(queue) ? queue : []).slice(0, MAX_SHARED_QUEUE_ITEMS);
+    await pool.query(
+      `INSERT INTO system_settings (key, value, updated_at)
+       VALUES ('tv_control_shared_queue', $1::jsonb, CURRENT_TIMESTAMP)
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = CURRENT_TIMESTAMP`,
+      [JSON.stringify(clean)]
+    );
+    broadcastWeb({ type: 'queue-update', queue: clean, serverTime: Date.now() });
+    return clean;
   }
 
   async function saveGlobalDesign(designInput, savedBy = 'Admin') {
@@ -2149,6 +2219,109 @@ function createTvControlPlane(deps = {}) {
       await persistSavedPresets(nextPresets);
       await logAuditEvent(req, 'TV_CONTROL_PRESET_DELETE', `Deleted TV design preset "${targetId}"`).catch(() => {});
       res.json({ ok: true, presets: nextPresets });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Multi-TV Shared Up-Next Queue (persisted in system_settings)
+  router.get('/api/tv/control/queue', requireTvOrWebAuth, async (_req, res) => {
+    try {
+      const queue = await getSharedQueue();
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ queue });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post('/api/tv/control/queue', requireAdmin, async (req, res) => {
+    try {
+      const b = req.body || {};
+      const existing = await getSharedQueue();
+
+      // Reorder existing queue items by id list
+      if (Array.isArray(b.order)) {
+        const byId = new Map(existing.map((item) => [item.id, item]));
+        const reordered = [];
+        const seen = new Set();
+        for (const rawId of b.order) {
+          const id = sanitizeQueueItemId(rawId);
+          if (id && byId.has(id) && !seen.has(id)) {
+            reordered.push(byId.get(id));
+            seen.add(id);
+          }
+        }
+        for (const item of existing) {
+          if (!seen.has(item.id)) reordered.push(item);
+        }
+        const saved = await persistSharedQueue(reordered);
+        await logAuditEvent(req, 'TV_CONTROL_QUEUE_REORDER', `Reordered Multi-TV Shared Queue (${saved.length} items)`).catch(() => {});
+        return res.json({ ok: true, queue: saved });
+      }
+
+      const item = normalizeQueueItem(
+        {
+          id: b.id,
+          tmdbId: b.tmdbId,
+          mediaType: b.mediaType,
+          title: b.title,
+          season: b.season,
+          episode: b.episode,
+          addedBy: req.user?.username || 'Admin',
+          addedAt: new Date().toISOString()
+        },
+        req.user?.username || 'Admin'
+      );
+      if (!item) {
+        return res.status(400).json({ error: 'Valid positive integer tmdbId and non-empty title are required' });
+      }
+
+      const nextQueue = b.prepend ? [item, ...existing] : [...existing, item];
+      const saved = await persistSharedQueue(nextQueue);
+      await logAuditEvent(req, 'TV_CONTROL_QUEUE_ADD', `Queued "${item.title}" (${item.mediaType} #${item.tmdbId})`).catch(() => {});
+      res.json({ ok: true, item, queue: saved });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.delete('/api/tv/control/queue', requireAdmin, async (req, res) => {
+    try {
+      const targetId = sanitizeQueueItemId(req.query.id);
+      if (targetId) {
+        const existing = await getSharedQueue();
+        const nextQueue = existing.filter((item) => item.id !== targetId);
+        if (nextQueue.length === existing.length) {
+          return res.status(404).json({ error: 'Queue item not found' });
+        }
+        const saved = await persistSharedQueue(nextQueue);
+        await logAuditEvent(req, 'TV_CONTROL_QUEUE_REMOVE', `Removed item "${targetId}" from Multi-TV Shared Queue`).catch(() => {});
+        return res.json({ ok: true, removedId: targetId, queue: saved });
+      }
+
+      const saved = await persistSharedQueue([]);
+      await logAuditEvent(req, 'TV_CONTROL_QUEUE_CLEAR', 'Cleared Multi-TV Shared Queue').catch(() => {});
+      res.json({ ok: true, queue: saved });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.delete('/api/tv/control/queue/:id', requireAdmin, async (req, res) => {
+    try {
+      const targetId = sanitizeQueueItemId(req.params.id);
+      if (!targetId) {
+        return res.status(400).json({ error: 'Invalid queue item id' });
+      }
+      const existing = await getSharedQueue();
+      const nextQueue = existing.filter((item) => item.id !== targetId);
+      if (nextQueue.length === existing.length) {
+        return res.status(404).json({ error: 'Queue item not found' });
+      }
+      const saved = await persistSharedQueue(nextQueue);
+      await logAuditEvent(req, 'TV_CONTROL_QUEUE_REMOVE', `Removed item "${targetId}" from Multi-TV Shared Queue`).catch(() => {});
+      res.json({ ok: true, removedId: targetId, queue: saved });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
@@ -2609,8 +2782,40 @@ function createTvControlPlane(deps = {}) {
         return res.status(400).json({ error: `Unsupported TV control command: ${command || '(empty)'}` });
       }
 
-      const payload = sanitizeCommandPayload(command, b);
-      const envelope = { type: 'tv-command', issuedAt: Date.now(), ...payload };
+      let payload;
+      let envelope;
+      let playedQueueItem = null;
+      let remainingQueue = null;
+      let stateCommand = command;
+
+      if (command === 'playNextQueued') {
+        const currentQueue = await getSharedQueue();
+        if (!currentQueue.length) {
+          return res.status(400).json({ error: 'Shared Up-Next Queue is empty' });
+        }
+        playedQueueItem = currentQueue[0];
+        const nextQueue = b.keepInQueue ? currentQueue : currentQueue.slice(1);
+        remainingQueue = b.keepInQueue ? currentQueue : await persistSharedQueue(nextQueue);
+        const playPayload = sanitizeCommandPayload('play', {
+          tmdbId: playedQueueItem.tmdbId,
+          mediaType: playedQueueItem.mediaType,
+          title: playedQueueItem.title,
+          ...(playedQueueItem.season ? { season: playedQueueItem.season } : {}),
+          ...(playedQueueItem.episode ? { episode: playedQueueItem.episode } : {}),
+          positionSec: 0
+        });
+        payload = {
+          ...playPayload,
+          command: 'playNextQueued',
+          queueItemId: playedQueueItem.id,
+          remainingCount: remainingQueue.length
+        };
+        envelope = { type: 'tv-command', issuedAt: Date.now(), ...playPayload };
+        stateCommand = 'play';
+      } else {
+        payload = sanitizeCommandPayload(command, b);
+        envelope = { type: 'tv-command', issuedAt: Date.now(), ...payload };
+      }
 
       let delivered = 0;
       let adbFallbackUsed = false;
@@ -2640,9 +2845,9 @@ function createTvControlPlane(deps = {}) {
         const deviceRow = devRes.rows[0] || null;
         if (deviceRow) {
           targetDeviceName = deviceRow.friendly_name || deviceRow.model_name || deviceId;
-          nextState = applyCommandToLastState(deviceRow.last_state, command, payload);
+          nextState = applyCommandToLastState(deviceRow.last_state, stateCommand, payload);
         } else {
-          nextState = applyCommandToLastState({}, command, payload);
+          nextState = applyCommandToLastState({}, stateCommand, payload);
         }
 
         if (!(command === 'restart' && b.mode === 'adb')) {
@@ -2714,6 +2919,7 @@ function createTvControlPlane(deps = {}) {
         adbFallbackUsed,
         command,
         deviceId,
+        ...(playedQueueItem ? { played: playedQueueItem, queue: remainingQueue } : {}),
         state: nextState
       });
     } catch (err) {

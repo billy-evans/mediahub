@@ -84,6 +84,17 @@ function createMockPool() {
           }
           return { rows: [], rowCount: 1 };
         }
+        if (/VALUES \('tv_control_shared_queue'/i.test(s)) {
+          const val = params[0] ? JSON.parse(params[0]) : [];
+          if (/ON CONFLICT .* DO NOTHING/i.test(s)) {
+            if (!settings.has('tv_control_shared_queue')) {
+              settings.set('tv_control_shared_queue', { value: val, updated_at: new Date().toISOString() });
+            }
+          } else {
+            settings.set('tv_control_shared_queue', { value: val, updated_at: new Date().toISOString() });
+          }
+          return { rows: [], rowCount: 1 };
+        }
       }
 
       if (/SELECT .* FROM system_settings WHERE key = 'tv_control_global_design'/i.test(s)) {
@@ -96,6 +107,10 @@ function createMockPool() {
       }
       if (/SELECT .* FROM system_settings WHERE key = 'tv_control_presets'/i.test(s)) {
         const hit = settings.get('tv_control_presets');
+        return { rows: hit ? [hit] : [] };
+      }
+      if (/SELECT .* FROM system_settings WHERE key = 'tv_control_shared_queue'/i.test(s)) {
+        const hit = settings.get('tv_control_shared_queue');
         return { rows: hit ? [hit] : [] };
       }
 
@@ -580,6 +595,122 @@ function openSse(port, reqPath, roleHeader) {
       assert.strictEqual(del.status, 200);
       assert.strictEqual(del.json.ok, true);
       assert.strictEqual(del.json.presets.length, 0);
+    });
+
+    await check('Multi-TV Shared Up-Next Queue CRUD, reorder, and playNextQueued broadcast work end-to-end', async () => {
+      // Auth gating
+      const anonGet = await httpRequest(port, 'GET', '/api/tv/control/queue');
+      assert.strictEqual(anonGet.status, 401);
+      const userGet = await httpRequest(port, 'GET', '/api/tv/control/queue', { roleHeader: 'user' });
+      assert.strictEqual(userGet.status, 200);
+      assert.deepStrictEqual(userGet.json.queue, []);
+      const userPost = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'user',
+        body: { tmdbId: 693134, mediaType: 'movie', title: 'Dune: Part Two' }
+      });
+      assert.strictEqual(userPost.status, 403);
+      const userDel = await httpRequest(port, 'DELETE', '/api/tv/control/queue', { roleHeader: 'user' });
+      assert.strictEqual(userDel.status, 403);
+
+      // Validation rejects invalid payloads
+      const badTitle = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { tmdbId: 693134, mediaType: 'movie', title: '   ' }
+      });
+      assert.strictEqual(badTitle.status, 400);
+      const badId = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { tmdbId: -5, mediaType: 'movie', title: 'Bad ID' }
+      });
+      assert.strictEqual(badId.status, 400);
+
+      // Empty queue playNextQueued returns 400
+      const emptyPlay = await httpRequest(port, 'POST', '/api/tv/control/devices/all/command', {
+        roleHeader: 'admin',
+        body: { command: 'playNextQueued' }
+      });
+      assert.strictEqual(emptyPlay.status, 400);
+
+      // Add movie + TV show
+      const add1 = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { tmdbId: 693134, mediaType: 'movie', title: 'Dune: Part Two' }
+      });
+      assert.strictEqual(add1.status, 200);
+      assert.strictEqual(add1.json.ok, true);
+      assert.strictEqual(add1.json.queue.length, 1);
+      const id1 = add1.json.item.id;
+
+      const add2 = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { tmdbId: 1396, mediaType: 'tv', title: 'Breaking Bad', season: 1, episode: 2 }
+      });
+      assert.strictEqual(add2.status, 200);
+      assert.strictEqual(add2.json.queue.length, 2);
+      const id2 = add2.json.item.id;
+      assert.strictEqual(add2.json.item.season, 1);
+      assert.strictEqual(add2.json.item.episode, 2);
+
+      // Reorder so Breaking Bad is #1
+      const reorder = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { order: [id2, id1] }
+      });
+      assert.strictEqual(reorder.status, 200);
+      assert.deepStrictEqual(reorder.json.queue.map((q) => q.id), [id2, id1]);
+
+      // Connect TV + Web SSE and broadcast playNextQueued
+      const devSse = await openSse(port, '/api/tv/control/events?role=device&deviceId=queue-test-tv', 'user');
+      await devSse.waitFor((e) => e.type === 'tv-hello');
+      const webSse = await openSse(port, '/api/tv/control/events?role=web', 'admin');
+      await webSse.waitFor((e) => e.type === 'control-snapshot');
+
+      const playTop = await httpRequest(port, 'POST', '/api/tv/control/devices/all/command', {
+        roleHeader: 'admin',
+        body: { command: 'playNextQueued' }
+      });
+      assert.strictEqual(playTop.status, 200);
+      assert.strictEqual(playTop.json.ok, true);
+      assert.strictEqual(playTop.json.delivered, 1);
+      assert.strictEqual(playTop.json.played.id, id2);
+      assert.strictEqual(playTop.json.queue.length, 1);
+      assert.strictEqual(playTop.json.queue[0].id, id1);
+
+      const playEvt = await devSse.waitFor(
+        (e) => e.type === 'tv-command' && e.command === 'play' && e.tmdbId === 1396
+      );
+      assert.strictEqual(playEvt.mediaType, 'tv');
+      assert.strictEqual(playEvt.title, 'Breaking Bad');
+      assert.strictEqual(playEvt.season, 1);
+      assert.strictEqual(playEvt.episode, 2);
+
+      const qUpdate = await webSse.waitFor((e) => e.type === 'queue-update' && e.queue.length === 1);
+      assert.strictEqual(qUpdate.queue[0].id, id1);
+
+      devSse.close();
+      webSse.close();
+      await new Promise((r) => setTimeout(r, 30));
+
+      // Remove nonexistent item -> 404
+      const missingDel = await httpRequest(port, 'DELETE', '/api/tv/control/queue/no-such-item', { roleHeader: 'admin' });
+      assert.strictEqual(missingDel.status, 404);
+
+      // Remove single item by id
+      const delOne = await httpRequest(port, 'DELETE', `/api/tv/control/queue/${encodeURIComponent(id1)}`, { roleHeader: 'admin' });
+      assert.strictEqual(delOne.status, 200);
+      assert.strictEqual(delOne.json.queue.length, 0);
+
+      // Add another and clear all via DELETE /api/tv/control/queue
+      await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { tmdbId: 27205, mediaType: 'movie', title: 'Inception' }
+      });
+      const clearAll = await httpRequest(port, 'DELETE', '/api/tv/control/queue', { roleHeader: 'admin' });
+      assert.strictEqual(clearAll.status, 200);
+      assert.deepStrictEqual(clearAll.json.queue, []);
+
+      // Clean up temporary test device so subsequent device-count assertions remain intact
+      await httpRequest(port, 'DELETE', '/api/tv/control/devices/queue-test-tv', { roleHeader: 'admin' });
     });
 
     await check('Heartbeat registers device and persists live state', async () => {

@@ -1212,6 +1212,103 @@
       min-width: 0;
     }
 
+    /* Shared Up-Next Queue */
+    .queue-section-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+    .queue-add-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.4fr) minmax(88px, 0.7fr) minmax(92px, 0.7fr) auto;
+      gap: 0.4rem;
+      align-items: center;
+    }
+    @media (max-width: 560px) {
+      .queue-add-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .queue-add-grid > .queue-title-input {
+        grid-column: 1 / -1;
+      }
+      .queue-add-grid > .queue-submit-btn {
+        grid-column: 1 / -1;
+      }
+    }
+    .queue-tv-extra {
+      display: flex;
+      gap: 0.4rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .queue-tv-extra .input {
+      flex: 1 1 90px;
+      min-width: 0;
+    }
+    .queue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.38rem;
+      max-height: 225px;
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+      padding-right: 2px;
+    }
+    .queue-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.48rem 0.6rem;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      min-width: 0;
+    }
+    .queue-item.is-top {
+      border-color: rgba(229, 9, 20, 0.45);
+      background: linear-gradient(90deg, rgba(229, 9, 20, 0.10), var(--bg));
+    }
+    .queue-item-main {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .queue-item-info {
+      display: flex;
+      flex-direction: column;
+      gap: 0.14rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .queue-item-title {
+      font-size: 0.81rem;
+      font-weight: 700;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .queue-item-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.32rem;
+      flex-wrap: wrap;
+      font-size: 0.7rem;
+      color: var(--text-muted);
+    }
+    .queue-item-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.24rem;
+      flex-shrink: 0;
+    }
+
     /* -------------------------------------------------- Activity / Command Log */
     .log-list {
       display: flex;
@@ -1860,6 +1957,7 @@
                 <button type="button" id="captureScreenBtn" class="btn btn-blue btn-sm">Capture TV Screen</button>
                 <button type="button" id="viewLogcatBtn" class="btn btn-sm">View TV Logs</button>
                 <button type="button" class="btn btn-sm" data-cmd="togglePerfHud">Toggle Perf HUD</button>
+                <button type="button" id="storageCleanupBtn" class="btn btn-warn btn-sm">Storage Cleanup</button>
                 <button type="button" class="btn btn-success btn-sm" data-cmd="installUpdate">Push OTA Update</button>
               </div>
             </div>
@@ -1980,6 +2078,39 @@
                 </div>
               </div>
             </div>
+
+            <!-- Multi-TV Shared Up-Next Queue -->
+            <div class="remote-section">
+              <h3 class="remote-section-title">
+                <span>Shared Up-Next Queue</span>
+                <span id="sharedQueueCountBadge" class="badge">0 queued</span>
+              </h3>
+
+              <div class="queue-section-actions">
+                <button type="button" id="playTopQueueBtn" class="btn btn-primary btn-sm" disabled>▶ Play Top on TV</button>
+                <button type="button" id="clearQueueBtn" class="btn btn-danger btn-xs hidden">Clear Queue</button>
+              </div>
+
+              <form id="sharedQueueAddForm" style="display:flex;flex-direction:column;gap:0.4rem;">
+                <div class="queue-add-grid">
+                  <input type="text" id="queueTitleInput" class="input queue-title-input" placeholder="Title (e.g. Dune: Part Two)" maxlength="200" required />
+                  <input type="number" id="queueTmdbIdInput" class="input" placeholder="TMDB ID" min="1" step="1" required />
+                  <select id="queueMediaTypeSelect" class="select" aria-label="Media type">
+                    <option value="movie">Movie</option>
+                    <option value="tv">TV Show</option>
+                  </select>
+                  <button type="submit" class="btn btn-blue btn-sm queue-submit-btn">Add</button>
+                </div>
+                <div id="queueTvExtraRow" class="queue-tv-extra hidden">
+                  <input type="number" id="queueSeasonInput" class="input" placeholder="Season (opt.)" min="1" step="1" />
+                  <input type="number" id="queueEpisodeInput" class="input" placeholder="Episode (opt.)" min="1" step="1" />
+                </div>
+              </form>
+
+              <div id="sharedQueueList" class="queue-list" aria-live="polite">
+                <div class="panel-sub" style="padding:0.25rem 0;">Queue is empty. Add a title by TMDB ID to play next across TVs.</div>
+              </div>
+            </div>
           </div>
         </section>
 
@@ -2040,6 +2171,21 @@
       </div>
       <p class="panel-sub" style="margin:0;">Every global or per-device design push is automatically snapshotted (last 25). Click Restore to roll back live over SSE.</p>
       <div id="historyList" class="history-list"></div>
+    </div>
+  </div>
+
+  <!-- SMART STORAGE CLEANUP MODAL (UNPINNED ONLY) -->
+  <div id="storageCleanupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="storageCleanupTitle">
+    <div class="modal-panel" style="max-width:680px;">
+      <div class="modal-head">
+        <h2 id="storageCleanupTitle">Smart Storage Cleanup (Unpinned Only)</h2>
+        <div style="display:flex;gap:0.45rem;align-items:center;">
+          <span id="storageReclaimBadge" class="badge badge-warn">0 GB reclaimable</span>
+          <button type="button" id="closeStorageCleanupBtn" class="btn btn-xs">Close</button>
+        </div>
+      </div>
+      <p class="panel-sub" style="margin:0;">Lists oldest <strong>unpinned</strong> completed downloads only. Pinned / Permanent titles are strictly protected and never shown here.</p>
+      <div id="storageCleanupList" class="history-list"></div>
     </div>
   </div>
 
@@ -2451,6 +2597,7 @@
         recentLogs: [],
         profiles: [],
         savedPresets: [],
+        sharedQueue: [],
         selectedTarget: 'global',
         activeGroup: 'core',
         activeTab: 'homeLayout',
@@ -4295,6 +4442,58 @@
         sel.innerHTML = opts.join('');
         if (prevVal) sel.value = prevVal;
         else if (activeDev && activeDev.activeProfileId) sel.value = String(activeDev.activeProfileId);
+
+        renderSharedQueue();
+      }
+
+      function renderSharedQueue() {
+        const list = $('sharedQueueList');
+        const badge = $('sharedQueueCountBadge');
+        const playBtn = $('playTopQueueBtn');
+        const clearBtn = $('clearQueueBtn');
+        if (!list || !badge || !playBtn || !clearBtn) return;
+
+        const queue = Array.isArray(state.sharedQueue) ? state.sharedQueue : [];
+        badge.textContent = `${queue.length} queued`;
+        badge.className = queue.length > 0 ? 'badge badge-blue' : 'badge';
+        playBtn.disabled = queue.length === 0;
+        clearBtn.classList.toggle('hidden', queue.length === 0);
+
+        if (!queue.length) {
+          list.innerHTML = '<div class="panel-sub" style="padding:0.25rem 0;">Queue is empty. Add a title by TMDB ID to play next across TVs.</div>';
+          return;
+        }
+
+        list.innerHTML = queue.map((item, idx) => {
+          const isTop = idx === 0;
+          const posBadge = isTop
+            ? '<span class="badge badge-red">Up Next</span>'
+            : `<span class="badge">#${idx + 1}</span>`;
+          const typeLabel = item.mediaType === 'tv' ? 'TV' : 'MOVIE';
+          const epTag = item.mediaType === 'tv' && (item.season || item.episode)
+            ? `<span class="badge">S${esc(item.season || 1)}E${esc(item.episode || 1)}</span>`
+            : '';
+          return `
+            <div class="queue-item${isTop ? ' is-top' : ''}">
+              <div class="queue-item-main">
+                ${posBadge}
+                <div class="queue-item-info">
+                  <div class="queue-item-title" title="${esc(item.title)}">${esc(item.title)}</div>
+                  <div class="queue-item-meta">
+                    <span class="badge ${item.mediaType === 'tv' ? 'badge-blue' : ''}">${typeLabel}</span>
+                    <span>TMDB #${esc(item.tmdbId)}</span>
+                    ${epTag}
+                  </div>
+                </div>
+              </div>
+              <div class="queue-item-actions">
+                <button type="button" class="icon-btn" data-queue-move="up" data-queue-id="${esc(item.id)}" aria-label="Move up" title="Move up"${idx === 0 ? ' disabled' : ''}>↑</button>
+                <button type="button" class="icon-btn" data-queue-move="down" data-queue-id="${esc(item.id)}" aria-label="Move down" title="Move down"${idx === queue.length - 1 ? ' disabled' : ''}>↓</button>
+                <button type="button" class="icon-btn" data-queue-remove="${esc(item.id)}" aria-label="Remove from queue" title="Remove">✕</button>
+              </div>
+            </div>
+          `;
+        }).join('');
       }
 
       function renderLogs() {
@@ -4475,7 +4674,7 @@
         }
       }
 
-      /* -------------------------------------------------- Presets API */
+      /* -------------------------------------------------- Presets & Shared Queue API */
       async function refreshSavedPresets() {
         try {
           const res = await api('/api/tv/control/presets');
@@ -4484,6 +4683,18 @@
           }
         } catch (_) {
           // Non-fatal if server doesn't expose presets yet
+        }
+      }
+
+      async function refreshSharedQueue() {
+        try {
+          const res = await api('/api/tv/control/queue');
+          if (res && Array.isArray(res.queue)) {
+            state.sharedQueue = res.queue;
+            renderSharedQueue();
+          }
+        } catch (_) {
+          // Non-fatal if queue endpoint unavailable
         }
       }
 
@@ -4578,6 +4789,11 @@
             state.recentLogs = [entry, ...state.recentLogs].slice(0, 80);
             renderLogs();
           }
+        } else if (kind === 'queue-update') {
+          if (Array.isArray(data.queue)) {
+            state.sharedQueue = data.queue;
+            renderSharedQueue();
+          }
         }
       }
 
@@ -4603,7 +4819,7 @@
           setSseUi('live', 'Live SSE');
         };
 
-        ['control-snapshot', 'devices-update', 'device-presence', 'command-log'].forEach((evtName) => {
+        ['control-snapshot', 'devices-update', 'device-presence', 'command-log', 'queue-update'].forEach((evtName) => {
           eventSource.addEventListener(evtName, (evt) => handleSsePayload(evtName, evt.data));
         });
 
@@ -4621,7 +4837,7 @@
       /* -------------------------------------------------- Event Wiring */
       function bindEvents() {
         $('refreshAllBtn').addEventListener('click', () => {
-          Promise.all([refreshDevicesState(), refreshSavedPresets()])
+          Promise.all([refreshDevicesState(), refreshSavedPresets(), refreshSharedQueue()])
             .then(() => { renderPresetsWorkspace(); notify('Fleet refreshed.', 'success'); })
             .catch((err) => notify(err.message, 'error'));
         });
@@ -4982,8 +5198,11 @@
             const mediaDisk = disks.find((d) => d.path === '/mnt/media-drive') || disks[0];
             if (mediaDisk && mediaDisk.freeBytes != null) {
               const freeGb = Math.round(mediaDisk.freeBytes / 1e9);
+              const freePct = mediaDisk.freePercent != null ? mediaDisk.freePercent : 100;
               const label = mediaDisk.path === '/mnt/media-drive' ? 'Media' : 'Disk';
-              parts.push(`${label} <strong>${freeGb} GB</strong> free`);
+              const warnTag = freePct < 8 ? ' ⚠ LOW' : (freePct < 15 ? ' ⚠' : '');
+              parts.push(`${label} <strong>${freeGb} GB</strong> free${warnTag}`);
+              pill.style.borderColor = freePct < 8 ? 'var(--danger)' : (freePct < 15 ? 'var(--warning)' : '');
             }
             if (h.latestBackup && h.latestBackup.ageHours != null) {
               parts.push(`Backup <strong>${h.latestBackup.ageHours}h</strong> ago`);
@@ -5187,6 +5406,66 @@
           if (e.target === $('tvInspectModal')) closeTvInspectModal();
         });
 
+        // Smart Storage Cleanup Modal (oldest unpinned downloads only)
+        function closeStorageCleanup() {
+          $('storageCleanupModal').classList.add('hidden');
+        }
+        async function loadStorageCleanup() {
+          $('storageCleanupList').innerHTML = '<p class="panel-sub">Scanning unpinned downloads…</p>';
+          try {
+            const res = await api('/api/downloads');
+            const items = Array.isArray(res && res.items) ? res.items : [];
+            const unpinned = items
+              .filter((it) => it && it.downloadMeta && !it.downloadMeta.isPermanent && (it.downloadMeta.infoHash || it.lastInfoHash))
+              .sort((a, b) => String(a.addedAt || '').localeCompare(String(b.addedAt || '')));
+            const totalBytes = unpinned.reduce((acc, it) => acc + (Number(it.downloadMeta.totalSizeBytes || it.downloadMeta.fileSizeBytes) || 0), 0);
+            $('storageReclaimBadge').textContent = `${(totalBytes / 1e9).toFixed(1)} GB reclaimable`;
+            if (!unpinned.length) {
+              $('storageCleanupList').innerHTML = '<p class="panel-sub">All completed downloads are pinned or drive is clean.</p>';
+              return;
+            }
+            $('storageCleanupList').innerHTML = unpinned.slice(0, 30).map((it) => {
+              const hash = it.downloadMeta.infoHash || it.lastInfoHash;
+              const szGb = ((Number(it.downloadMeta.totalSizeBytes || it.downloadMeta.fileSizeBytes) || 0) / 1e9).toFixed(2);
+              const title = it.title || it.name || it.downloadMeta.torrentName || hash.slice(0, 12);
+              return `
+                <div class="history-item">
+                  <div class="history-meta">
+                    <div class="history-title">${esc(title)}</div>
+                    <div class="history-sub">${szGb} GB · Added ${esc(formatRelTime(it.addedAt || it.downloadMeta.completedAt))}</div>
+                  </div>
+                  <button type="button" class="btn btn-danger btn-xs" data-cleanup-hash="${esc(hash)}" data-cleanup-title="${esc(title)}">Delete</button>
+                </div>
+              `;
+            }).join('');
+          } catch (err) {
+            $('storageCleanupList').innerHTML = `<p class="panel-sub" style="color:var(--danger);">${esc(err.message)}</p>`;
+          }
+        }
+        $('storageCleanupBtn').addEventListener('click', () => {
+          $('storageCleanupModal').classList.remove('hidden');
+          loadStorageCleanup();
+        });
+        $('closeStorageCleanupBtn').addEventListener('click', closeStorageCleanup);
+        $('storageCleanupModal').addEventListener('click', (e) => {
+          if (e.target === $('storageCleanupModal')) closeStorageCleanup();
+        });
+        $('storageCleanupList').addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-cleanup-hash]');
+          if (!btn) return;
+          const hash = btn.getAttribute('data-cleanup-hash');
+          const title = btn.getAttribute('data-cleanup-title');
+          if (!confirm(`Permanently delete unpinned download "${title}" from disk?`)) return;
+          try {
+            await api(`/api/downloads/${encodeURIComponent(hash)}`, { method: 'DELETE' });
+            notify(`Deleted "${title}".`, 'success');
+            loadStorageCleanup();
+            refreshServerHealth();
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
         document.addEventListener('click', (e) => {
           const dpadBtn = e.target.closest('[data-dpad-key]');
           if (dpadBtn) {
@@ -5275,6 +5554,121 @@
           }
         });
 
+        // Shared Up-Next Queue wiring
+        $('queueMediaTypeSelect').addEventListener('change', (e) => {
+          const isTv = e.target.value === 'tv';
+          $('queueTvExtraRow').classList.toggle('hidden', !isTv);
+        });
+
+        $('sharedQueueAddForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const title = $('queueTitleInput').value.trim();
+          const tmdbId = parseInt($('queueTmdbIdInput').value, 10);
+          const mediaType = $('queueMediaTypeSelect').value === 'tv' ? 'tv' : 'movie';
+          const season = mediaType === 'tv' ? parseInt($('queueSeasonInput').value, 10) : 0;
+          const episode = mediaType === 'tv' ? parseInt($('queueEpisodeInput').value, 10) : 0;
+          if (!title || !Number.isInteger(tmdbId) || tmdbId <= 0) {
+            notify('Enter a title and valid positive TMDB ID.', 'error');
+            return;
+          }
+          try {
+            const res = await api('/api/tv/control/queue', {
+              method: 'POST',
+              body: JSON.stringify({
+                title,
+                tmdbId,
+                mediaType,
+                ...(season > 0 ? { season } : {}),
+                ...(episode > 0 ? { episode } : {})
+              })
+            });
+            if (res && Array.isArray(res.queue)) state.sharedQueue = res.queue;
+            $('queueTitleInput').value = '';
+            $('queueTmdbIdInput').value = '';
+            $('queueSeasonInput').value = '';
+            $('queueEpisodeInput').value = '';
+            renderSharedQueue();
+            notify(`Queued "${title}".`, 'success');
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('playTopQueueBtn').addEventListener('click', async () => {
+          if (!state.sharedQueue.length) return;
+          const broadcast = $('remoteBroadcastToggle').checked;
+          const dev = getSelectedDevice();
+          const targetId = (broadcast || !dev) ? 'all' : dev.deviceId;
+          try {
+            const res = await api(`/api/tv/control/devices/${encodeURIComponent(targetId)}/command`, {
+              method: 'POST',
+              body: JSON.stringify({ command: 'playNextQueued' })
+            });
+            if (res && Array.isArray(res.queue)) {
+              state.sharedQueue = res.queue;
+              renderSharedQueue();
+            }
+            const playedTitle = res && res.played && res.played.title ? res.played.title : 'top queued title';
+            const delivered = res && typeof res.delivered === 'number' ? res.delivered : 0;
+            notify(`Playing "${playedTitle}" (${delivered} TV${delivered === 1 ? '' : 's'}).`, 'success');
+            await refreshDevicesState();
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('clearQueueBtn').addEventListener('click', async () => {
+          if (!state.sharedQueue.length) return;
+          if (!confirm('Clear all items from the Shared Up-Next Queue?')) return;
+          try {
+            const res = await api('/api/tv/control/queue', { method: 'DELETE' });
+            state.sharedQueue = (res && Array.isArray(res.queue)) ? res.queue : [];
+            renderSharedQueue();
+            notify('Shared queue cleared.', 'success');
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('sharedQueueList').addEventListener('click', async (e) => {
+          const removeBtn = e.target.closest('[data-queue-remove]');
+          if (removeBtn) {
+            const id = removeBtn.getAttribute('data-queue-remove');
+            try {
+              const res = await api(`/api/tv/control/queue/${encodeURIComponent(id)}`, { method: 'DELETE' });
+              if (res && Array.isArray(res.queue)) state.sharedQueue = res.queue;
+              renderSharedQueue();
+              notify('Removed item from shared queue.', 'info');
+            } catch (err) {
+              notify(err.message, 'error');
+            }
+            return;
+          }
+
+          const moveBtn = e.target.closest('[data-queue-move]');
+          if (moveBtn) {
+            const dir = moveBtn.getAttribute('data-queue-move');
+            const id = moveBtn.getAttribute('data-queue-id');
+            const idx = state.sharedQueue.findIndex((item) => item.id === id);
+            if (idx < 0) return;
+            const targetIdx = dir === 'up' ? idx - 1 : idx + 1;
+            if (targetIdx < 0 || targetIdx >= state.sharedQueue.length) return;
+            const nextOrder = state.sharedQueue.map((item) => item.id);
+            const [moved] = nextOrder.splice(idx, 1);
+            nextOrder.splice(targetIdx, 0, moved);
+            try {
+              const res = await api('/api/tv/control/queue', {
+                method: 'POST',
+                body: JSON.stringify({ order: nextOrder })
+              });
+              if (res && Array.isArray(res.queue)) state.sharedQueue = res.queue;
+              renderSharedQueue();
+            } catch (err) {
+              notify(err.message, 'error');
+            }
+          }
+        });
+
         $('toggleLogBtn').addEventListener('click', () => {
           state.logCollapsed = !state.logCollapsed;
           renderLogs();
@@ -5349,10 +5743,11 @@
         }
 
         try {
-          const [catalogRes, devicesRes, presetsRes] = await Promise.all([
+          const [catalogRes, devicesRes, presetsRes, queueRes] = await Promise.all([
             api('/api/tv/control/catalog').catch(() => null),
             api('/api/tv/control/devices'),
-            api('/api/tv/control/presets').catch(() => null)
+            api('/api/tv/control/presets').catch(() => null),
+            api('/api/tv/control/queue').catch(() => null)
           ]);
 
           if (catalogRes) {
@@ -5380,6 +5775,10 @@
 
           if (presetsRes && Array.isArray(presetsRes.presets)) {
             state.savedPresets = presetsRes.presets;
+          }
+
+          if (queueRes && Array.isArray(queueRes.queue)) {
+            state.sharedQueue = queueRes.queue;
           }
 
           if (devicesRes) {

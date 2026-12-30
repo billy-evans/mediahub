@@ -78,6 +78,7 @@ import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvVerticalScrollItem
 import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.BuildConfig
+import local.mediahub.tv.core.SettingsStore
 import local.mediahub.tv.core.SubPrefsDto
 import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.components.TvButton
@@ -96,11 +97,13 @@ import local.mediahub.tv.ui.theme.TvDimens
 @Composable
 fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
     var url by remember { mutableStateOf(vm.serverUrl) }
+    var fallbackUrl by remember { mutableStateOf(vm.fallbackServerUrl) }
     var message by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var prefs by remember { mutableStateOf(vm.me?.user?.subPrefs ?: SubPrefsDto()) }
     var savingPrefs by remember { mutableStateOf(false) }
     var editingServer by remember { mutableStateOf(false) }
+    var editingFallback by remember { mutableStateOf(false) }
     var introOn by remember { mutableStateOf(vm.introWanted ?: true) }
     var introId by remember { mutableStateOf(vm.introId) }
     var tracksStatus by remember { mutableStateOf("") }
@@ -121,11 +124,15 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
     }
 
     LaunchedEffect(Unit) { loadTrackListing() }
+    LaunchedEffect(vm.fallbackServerUrl) {
+        if (!editingFallback) fallbackUrl = vm.fallbackServerUrl
+    }
     val firstChipFocus = remember { FocusRequester() }
     // Every choice row and button row on this page remembers its own position,
     // so walking down the page and back does not land on a different option.
     val rowMemory = rememberRowFocusMemory()
     val fieldFocus = remember { FocusRequester() }
+    val fallbackFieldFocus = remember { FocusRequester() }
     val saveFocus = remember { FocusRequester() }
     val scrollState = rememberScrollState()
     val scrollController = rememberTvVerticalScrollController(scrollState)
@@ -133,16 +140,50 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val layoutId = LocalTvDesignConfig.current.settingsLayout
 
-    LaunchedEffect(editingServer) {
-        if (editingServer) {
+    LaunchedEffect(editingServer, editingFallback) {
+        if (editingServer || editingFallback) {
             kotlinx.coroutines.delay(120)
             keyboard?.show()
         }
     }
 
-    androidx.activity.compose.BackHandler(enabled = editingServer) {
+    androidx.activity.compose.BackHandler(enabled = editingServer || editingFallback) {
         keyboard?.hide()
         editingServer = false
+        editingFallback = false
+    }
+
+    fun saveServerSettings() {
+        keyboard?.hide()
+        editingServer = false
+        editingFallback = false
+        busy = true
+        scope.launch {
+            val fallbackErr = vm.updateFallbackServerUrl(fallbackUrl)
+            if (fallbackErr != null) {
+                busy = false
+                message = fallbackErr
+                return@launch
+            }
+            val primaryChanged = SettingsStore.normaliseServerUrl(url) != vm.serverUrl
+            if (primaryChanged) {
+                val err = vm.updateServerUrl(url)
+                busy = false
+                if (err == null) {
+                    message = "Saved. Signing you out so the new server can be used."
+                    vm.signOut()
+                } else {
+                    message = err
+                }
+            } else {
+                busy = false
+                message = if (vm.fallbackServerUrl.isBlank()) {
+                    "Saved. Fallback server cleared."
+                } else {
+                    "Saved fallback server URL."
+                }
+            }
+        }
     }
 
     // Landing on Settings should show the settings, not a keyboard: focus the
@@ -176,11 +217,13 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                 layoutId = layoutId,
                 model = SettingsUiModel(
                     url = url,
+                    fallbackUrl = fallbackUrl,
                     message = message,
                     busy = busy,
                     prefs = prefs,
                     savingPrefs = savingPrefs,
                     editingServer = editingServer,
+                    editingFallback = editingFallback,
                     introOn = introOn,
                     introId = introId,
                     tracksStatus = tracksStatus,
@@ -203,20 +246,10 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                 ),
                 callbacks = SettingsUiCallbacks(
                     onUrlChange = { url = it },
+                    onFallbackUrlChange = { fallbackUrl = it },
                     onSetEditingServer = { editingServer = it },
-                    onSaveServer = {
-                        busy = true
-                        scope.launch {
-                            val err = vm.updateServerUrl(url)
-                            busy = false
-                            if (err == null) {
-                                message = "Saved. Signing you out so the new server can be used."
-                                vm.signOut()
-                            } else {
-                                message = err
-                            }
-                        }
-                    },
+                    onSetEditingFallback = { editingFallback = it },
+                    onSaveServer = { saveServerSettings() },
                     onPersistPrefs = { persistPrefs(it) },
                     onToggleIntro = { enabled ->
                         introOn = enabled
@@ -581,6 +614,12 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     )
                     Spacer(Modifier.height(12.dp))
 
+                    Text(
+                        text = "Primary server URL",
+                        color = MediaHubColors.TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(6.dp))
                     OutlinedTextField(
                         value = url,
                         onValueChange = { url = it },
@@ -601,7 +640,14 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             .width(420.dp)
                             .tvVerticalScrollItem(scrollController)
                             .focusRequester(fieldFocus)
-                            .onFocusChanged { if (it.hasFocus) focusInSubtitles = false }
+                            .onFocusChanged {
+                                if (it.hasFocus) {
+                                    focusInSubtitles = false
+                                } else if (editingServer) {
+                                    keyboard?.hide()
+                                    editingServer = false
+                                }
+                            }
                             .blockDpadEdges(left = !editingServer, right = !editingServer)
                             .onPreviewKeyEvent { event ->
                                 if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
@@ -611,7 +657,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                                             keyboard?.hide()
                                             editingServer = false
                                         }
-                                        runCatching { saveFocus.requestFocus() }
+                                        runCatching { fallbackFieldFocus.requestFocus() }
                                         true
                                     }
                                     Key.DirectionCenter, Key.Enter -> {
@@ -627,11 +673,86 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             }
                     )
 
+                    Spacer(Modifier.height(12.dp))
+                    Text(
+                        text = "Fallback server URL (off-LAN / Tailscale)",
+                        color = MediaHubColors.TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    OutlinedTextField(
+                        value = fallbackUrl,
+                        onValueChange = { fallbackUrl = it },
+                        singleLine = true,
+                        readOnly = !editingFallback,
+                        placeholder = {
+                            Text(
+                                text = "Optional — e.g. https://hub.tailnet.ts.net",
+                                color = MediaHubColors.TextDim,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MediaHubColors.TextPrimary,
+                            unfocusedTextColor = MediaHubColors.TextPrimary,
+                            focusedBorderColor = MediaHubColors.TextPrimary,
+                            unfocusedBorderColor = MediaHubColors.Border,
+                            cursorColor = MediaHubColors.Accent,
+                            focusedContainerColor = MediaHubColors.Elevated,
+                            unfocusedContainerColor = MediaHubColors.Elevated
+                        ),
+                        modifier = Modifier
+                            .width(420.dp)
+                            .tvVerticalScrollItem(scrollController)
+                            .focusRequester(fallbackFieldFocus)
+                            .onFocusChanged {
+                                if (it.hasFocus) {
+                                    focusInSubtitles = false
+                                } else if (editingFallback) {
+                                    keyboard?.hide()
+                                    editingFallback = false
+                                }
+                            }
+                            .blockDpadEdges(left = !editingFallback, right = !editingFallback)
+                            .onPreviewKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when (event.key) {
+                                    Key.DirectionUp -> {
+                                        if (editingFallback) {
+                                            keyboard?.hide()
+                                            editingFallback = false
+                                        }
+                                        runCatching { fieldFocus.requestFocus() }
+                                        true
+                                    }
+                                    Key.DirectionDown -> {
+                                        if (editingFallback) {
+                                            keyboard?.hide()
+                                            editingFallback = false
+                                        }
+                                        runCatching { saveFocus.requestFocus() }
+                                        true
+                                    }
+                                    Key.DirectionCenter, Key.Enter -> {
+                                        if (!editingFallback) {
+                                            editingFallback = true
+                                            true
+                                        } else {
+                                            false
+                                        }
+                                    }
+                                    else -> false
+                                }
+                            }
+                    )
+
                     if (message != null) {
                         Spacer(Modifier.height(8.dp))
                         Text(
                             text = message.orEmpty(),
-                            color = if (message!!.startsWith("Saved", true)) MediaHubColors.Success else Color(0xFFFECACA),
+                            color = if (message!!.startsWith("Saved", true)) MediaHubColors.Success else MediaHubColors.Danger,
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -647,19 +768,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
                                 .strictRowEdges(0, 3, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
-                            onClick = {
-                                busy = true
-                                scope.launch {
-                                    val error = vm.updateServerUrl(url)
-                                    busy = false
-                                    if (error == null) {
-                                        message = "Saved. Signing you out so the new server can be used."
-                                        vm.signOut()
-                                    } else {
-                                        message = error
-                                    }
-                                }
-                            }
+                            onClick = { saveServerSettings() }
                         )
                         TvButton(
                             text = when {

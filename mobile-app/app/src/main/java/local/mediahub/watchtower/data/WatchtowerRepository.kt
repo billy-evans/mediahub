@@ -36,6 +36,12 @@ import local.mediahub.watchtower.domain.*
     val devices: List<TvFleetDevice> = emptyList()
 )
 
+@Serializable data class TvLogcatResponse(
+    val ok: Boolean = false,
+    val count: Int = 0,
+    val lines: List<String> = emptyList()
+)
+
 @Serializable data class AlertsResponse(val items: List<Alert> = emptyList(), val health: Health = Health())
 
 @Serializable data class NotificationsResponse(val items: List<PushNotification> = emptyList(), val unread: Int = 0)
@@ -123,7 +129,7 @@ class WatchtowerRepository(
         val message: String
         val rid: String?
         when (e) {
-            is ApiException -> { status = e.status; code = e.code; message = e.message ?: "Request failed"; rid = e.requestId }
+            is ApiException -> { status = e.status; code = e.code; message = e.message; rid = e.requestId }
             else -> { status = 0; code = "network"; message = e.message ?: "Network error"; rid = null }
         }
         val entry = diag.record(method, path, status, code, message)
@@ -195,6 +201,14 @@ class WatchtowerRepository(
             NetResult.Ok(api.getBytes("/api/tv/control/devices/${enc(deviceId)}/screenshot?t=${System.currentTimeMillis()}"))
         } catch (e: Exception) {
             err("GET", "/api/tv/control/devices/$deviceId/screenshot", e)
+        }
+
+    suspend fun tvLogcat(deviceId: String, lines: Int = 100): NetResult<TvLogcatResponse> =
+        try {
+            val raw = api.raw("GET", "/api/tv/control/devices/${enc(deviceId)}/logcat?lines=$lines", null)
+            NetResult.Ok(json.decodeFromString<TvLogcatResponse>(raw))
+        } catch (e: Exception) {
+            err("GET", "/api/tv/control/devices/$deviceId/logcat", e)
         }
 
     suspend fun downloads(q: String? = null, state: String? = null, sort: String? = null): NetResult<DownloadsResponse> {

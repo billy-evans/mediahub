@@ -9,10 +9,14 @@
     fallbackServerUrl: '',
     activeServerUrl: 'http://localhost:3000',
     appVersion: '1.7.0',
+    platform: '',
+    arch: '',
     activeView: 'hub',
     updaterStatus: 'idle',
     updaterVersion: null,
     manifest: null,
+    latencyMs: null,
+    shortcutsOpen: false,
     loadedEmbeds: { cinema: false, tvstudio: false, admin: false }
   };
 
@@ -82,13 +86,69 @@
     $('updatesChannelsDetail').innerHTML = html;
   }
 
+  function isTypingTarget(target) {
+    if (!target) return false;
+    const tag = (target.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target.isContentEditable);
+  }
+
+  function setShortcutsModalOpen(open) {
+    const modal = $('shortcutsModal');
+    if (!modal) return;
+    state.shortcutsOpen = Boolean(open);
+    modal.classList.toggle('hidden', !state.shortcutsOpen);
+  }
+
+  function updateDiagnosticsDisplay() {
+    const platEl = $('diagPlatformArch');
+    const activeEl = $('diagActiveServer');
+    const fbEl = $('diagFallbackStatus');
+    if (platEl) {
+      platEl.textContent = state.platform && state.arch ? `${state.platform} / ${state.arch}` : '—';
+    }
+    if (activeEl) {
+      activeEl.textContent = state.activeServerUrl || state.serverUrl || '—';
+    }
+    if (fbEl) {
+      if (!state.fallbackServerUrl) {
+        fbEl.textContent = 'Not configured';
+      } else if (state.activeServerUrl === state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl) {
+        fbEl.textContent = `Active (Failover) · ${state.fallbackServerUrl}`;
+      } else {
+        fbEl.textContent = `Configured (Standby) · ${state.fallbackServerUrl}`;
+      }
+    }
+  }
+
+  function updateLatencyDisplay(rttMs) {
+    const el = $('hubServerLatency');
+    if (!el) return;
+    if (typeof rttMs !== 'number' || !Number.isFinite(rttMs)) {
+      el.textContent = 'RTT: —';
+      el.className = 'stat-sub latency-bad';
+      return;
+    }
+    el.textContent = `RTT: ${rttMs} ms`;
+    if (rttMs <= 80) {
+      el.className = 'stat-sub latency-ok';
+    } else if (rttMs <= 250) {
+      el.className = 'stat-sub latency-warn';
+    } else {
+      el.className = 'stat-sub latency-bad';
+    }
+  }
+
   async function tryFetchManifest(baseUrl) {
+    const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
+    const startedAt = now();
     const res = await fetch(`${baseUrl}/api/updates/manifest`, {
       cache: 'no-store',
       signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    return res.json();
+    const data = await res.json();
+    const rttMs = Math.max(1, Math.round(now() - startedAt));
+    return { data, rttMs };
   }
 
   async function refreshServerManifest() {
@@ -98,18 +158,21 @@
     let lastErr = null;
     for (const candidate of candidates) {
       try {
-        const data = await tryFetchManifest(candidate);
+        const { data, rttMs } = await tryFetchManifest(candidate);
         if (state.activeServerUrl !== candidate) {
           state.activeServerUrl = candidate;
           state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false };
         }
         state.manifest = data;
+        state.latencyMs = rttMs;
         const usedFallback = candidate !== state.serverUrl;
         pill.className = 'conn-pill ok';
         txt.textContent = usedFallback ? 'Online (Remote)' : 'Server Online';
         $('stageServerBadge').textContent = candidate.replace(/^https?:\/\//, '');
         $('stageServerBadge').className = 'badge badge-ok';
         $('hubServerStatus').textContent = usedFallback ? 'Remote OK' : 'Online';
+        updateLatencyDisplay(rttMs);
+        updateDiagnosticsDisplay();
         $('manifestStatusBadge').textContent = 'Live';
         $('manifestStatusBadge').className = 'badge badge-ok';
 
@@ -123,11 +186,14 @@
         lastErr = err;
       }
     }
+    state.latencyMs = null;
     pill.className = 'conn-pill err';
     txt.textContent = 'Server Unreachable';
     $('stageServerBadge').textContent = 'Offline';
     $('stageServerBadge').className = 'badge badge-red';
     $('hubServerStatus').textContent = 'Offline';
+    updateLatencyDisplay(null);
+    updateDiagnosticsDisplay();
     $('manifestStatusBadge').textContent = 'Offline';
     $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(lastErr && lastErr.message || 'offline')}). Check Tailscale or Launcher Settings.</p>`;
   }
@@ -182,10 +248,13 @@
       state.fallbackServerUrl = cfg.fallbackServerUrl || '';
       state.activeServerUrl = state.serverUrl;
       state.appVersion = cfg.appVersion || state.appVersion;
+      state.platform = cfg.platform || '';
+      state.arch = cfg.arch || '';
       $('versionLabel').textContent = `Launcher v${state.appVersion}`;
       $('hubDesktopVer').textContent = `v${state.appVersion}`;
       $('serverUrlInput').value = state.serverUrl;
       if ($('fallbackUrlInput')) $('fallbackUrlInput').value = state.fallbackServerUrl;
+      updateDiagnosticsDisplay();
       api.onUpdateEvent(handleUpdaterEvent);
     }
 
@@ -196,21 +265,13 @@
       btn.addEventListener('click', () => switchView(btn.getAttribute('data-jump')));
     });
     $('launchCinemaPrimaryBtn').addEventListener('click', () => switchView('cinema'));
-    $('refreshHubBtn').addEventListener('click', () => {
-      document.addEventListener('keydown', (e) => {
-      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings' };
-        if (map[e.key]) {
-          e.preventDefault();
-          switchView(map[e.key]);
-        } else if (e.key.toLowerCase() === 'r') {
-          e.preventDefault();
-          $('refreshHubBtn').click();
-        }
-      }
+    $('shortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(!state.shortcutsOpen));
+    $('closeShortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(false));
+    $('shortcutsModal').addEventListener('click', (e) => {
+      if (e.target === $('shortcutsModal')) setShortcutsModalOpen(false);
     });
-
-    refreshServerManifest();
+    $('refreshHubBtn').addEventListener('click', () => {
+      refreshServerManifest();
       if (state.activeView === 'cinema' && $('webview-cinema').reload) $('webview-cinema').reload();
       if (state.activeView === 'tvstudio' && $('webview-tvstudio').reload) $('webview-tvstudio').reload();
       if (state.activeView === 'admin' && $('webview-admin').reload) $('webview-admin').reload();
@@ -239,6 +300,32 @@
       runUpdateAction();
     });
 
+    $('clearCacheBtn').addEventListener('click', async () => {
+      const btn = $('clearCacheBtn');
+      const msg = $('clearCacheMsg');
+      btn.disabled = true;
+      msg.textContent = 'Clearing cache…';
+      try {
+        if (api && api.clearCache) {
+          await api.clearCache();
+        }
+        ['webview-cinema', 'webview-tvstudio', 'webview-admin'].forEach((id) => {
+          const wv = $(id);
+          if (wv && wv.src && typeof wv.reloadIgnoringCache === 'function') {
+            wv.reloadIgnoringCache();
+          } else if (wv && wv.src && typeof wv.reload === 'function') {
+            wv.reload();
+          }
+        });
+        await refreshServerManifest();
+        msg.textContent = 'Cache cleared & reloaded.';
+      } catch (err) {
+        msg.textContent = err && err.message ? err.message : 'Failed to clear cache.';
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     $('serverSettingsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!api) return;
@@ -260,6 +347,16 @@
     });
 
     document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.shortcutsOpen) {
+        e.preventDefault();
+        setShortcutsModalOpen(false);
+        return;
+      }
+      if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target)) {
+        e.preventDefault();
+        setShortcutsModalOpen(!state.shortcutsOpen);
+        return;
+      }
       if (e.key === 'F11' && api && api.toggleFullscreen) {
         e.preventDefault();
         api.toggleFullscreen();
@@ -269,6 +366,7 @@
         const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings' };
         if (map[e.key]) {
           e.preventDefault();
+          setShortcutsModalOpen(false);
           switchView(map[e.key]);
         } else if (e.key.toLowerCase() === 'r') {
           e.preventDefault();
@@ -278,7 +376,7 @@
     });
 
     refreshServerManifest();
-    setInterval(refreshServerManifest, 60000);
+    setInterval(refreshServerManifest, 30000);
   }
 
   boot();

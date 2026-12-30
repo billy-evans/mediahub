@@ -64,6 +64,7 @@
         </div>
         <div class="topbar-right">
           <button type="button" id="topUpdateBtn" class="btn btn-primary btn-sm hidden">Update Ready</button>
+          <button type="button" id="shortcutsBtn" class="btn btn-ghost btn-sm btn-icon" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts" aria-haspopup="dialog" aria-controls="shortcutsModal">?</button>
           <button type="button" id="refreshHubBtn" class="btn btn-sm">Refresh</button>
           <button type="button" id="launchCinemaPrimaryBtn" class="btn btn-primary btn-sm">▶ Launch Cinema</button>
         </div>
@@ -86,6 +87,7 @@
             <div class="stat-tile">
               <span class="stat-label">Server Status</span>
               <strong id="hubServerStatus" class="stat-val">—</strong>
+              <span id="hubServerLatency" class="stat-sub" title="Connection Latency (RTT ms)">RTT: —</span>
             </div>
             <div class="stat-tile">
               <span class="stat-label">TV Channel</span>
@@ -200,7 +202,67 @@
             </div>
           </form>
         </div>
+
+        <div class="panel-card" style="max-width:640px;margin-top:1rem;">
+          <div class="panel-head">
+            <h3>Launcher Diagnostics &amp; Cache</h3>
+            <span class="badge badge-blue">Runtime Info</span>
+          </div>
+          <div class="diag-grid">
+            <div class="diag-row">
+              <span class="diag-label">Platform / Arch</span>
+              <strong id="diagPlatformArch" class="diag-val">—</strong>
+            </div>
+            <div class="diag-row">
+              <span class="diag-label">Active Server URL</span>
+              <strong id="diagActiveServer" class="diag-val">—</strong>
+            </div>
+            <div class="diag-row">
+              <span class="diag-label">Fallback URL Status</span>
+              <strong id="diagFallbackStatus" class="diag-val">Not configured</strong>
+            </div>
+          </div>
+          <div class="diag-actions">
+            <button type="button" id="clearCacheBtn" class="btn btn-blue btn-sm">Clear Webview Cache &amp; Reload</button>
+            <span id="clearCacheMsg" class="muted"></span>
+          </div>
+        </div>
       </section>
+    </div>
+  </div>
+
+  <!-- KEYBOARD SHORTCUTS MODAL -->
+  <div id="shortcutsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shortcutsModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="shortcutsModalTitle">Keyboard Shortcuts</h2>
+          <p class="muted">Navigate MediaHub Launcher without leaving the keyboard.</p>
+        </div>
+        <button type="button" id="closeShortcutsBtn" class="btn btn-ghost btn-sm btn-icon" aria-label="Close shortcuts">✕</button>
+      </div>
+      <div class="shortcuts-list">
+        <div class="shortcut-row">
+          <span class="shortcut-desc">Switch views (Hub, Cinema, TV Studio, Admin, Updates, Settings)</span>
+          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>1</kbd><span class="key-sep">–</span><kbd>6</kbd></span>
+        </div>
+        <div class="shortcut-row">
+          <span class="shortcut-desc">Refresh active view &amp; server status</span>
+          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>R</kbd></span>
+        </div>
+        <div class="shortcut-row">
+          <span class="shortcut-desc">Toggle fullscreen window</span>
+          <span class="shortcut-keys"><kbd>F11</kbd></span>
+        </div>
+        <div class="shortcut-row">
+          <span class="shortcut-desc">Open or close this shortcuts sheet</span>
+          <span class="shortcut-keys"><kbd>?</kbd></span>
+        </div>
+        <div class="shortcut-row">
+          <span class="shortcut-desc">Close modal</span>
+          <span class="shortcut-keys"><kbd>Esc</kbd></span>
+        </div>
+      </div>
     </div>
   </div>
   <script src="app.js"></script>

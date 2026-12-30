@@ -227,7 +227,7 @@ private fun AiHeroCard(o: Overview, nav: NavHostController) {
             }
             if (!hero.currentStepSummary.isNullOrBlank()) {
                 Spacer(Modifier.height(8.dp))
-                Text(hero.currentStepSummary!!, style = MonoSmall, color = WtTextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(hero.currentStepSummary, style = MonoSmall, color = WtTextFaint, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         } else {
             Spacer(Modifier.height(8.dp))
@@ -239,7 +239,7 @@ private fun AiHeroCard(o: Overview, nav: NavHostController) {
         }
         if (!o.ai.available && o.ai.error != null) {
             Spacer(Modifier.height(6.dp))
-            Text(o.ai.error!!, style = MaterialTheme.typography.bodySmall, color = WtDanger)
+            Text(o.ai.error, style = MaterialTheme.typography.bodySmall, color = WtDanger)
         }
     }
 }
