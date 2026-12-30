@@ -57,6 +57,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.mediahub.tv.BuildConfig
+import local.mediahub.tv.core.CacheFormat
 import local.mediahub.tv.core.ServerProbe
 import local.mediahub.tv.core.ServerProbeResult
 import local.mediahub.tv.core.SubPrefsDto
@@ -102,6 +103,7 @@ internal data class SettingsUiModel(
     val lastPlayed: String,
     val deviceName: String,
     val activeProfileName: String,
+    val imageCacheBytes: Long = 0L,
     val updateLabel: String = "Check updates",
     val updateStatusText: String = "Up to date"
 )
@@ -1342,6 +1344,7 @@ private fun TelemetryPanel(
         TelemetryLine("Device", model.deviceName.ifBlank { "Android TV" })
         TelemetryLine("Profile", model.activeProfileName.ifBlank { "Default" })
         TelemetryLine("Memory", "$heapUsedMb / $heapMaxMb MB JVM Heap")
+        TelemetryLine("Image cache", CacheFormat.formatCacheBytes(model.imageCacheBytes))
         TelemetryLine("Updates", model.updateStatusText)
         TelemetryLine("Server", model.url.ifBlank { "Not configured" })
         if (model.fallbackUrl.isNotBlank()) {
@@ -1382,7 +1385,7 @@ private fun TelemetryPanel(
                     onClick = callbacks.onManageProfiles
                 )
                 TvButton(
-                    text = "Clear cache",
+                    text = CacheFormat.clearCacheButtonLabel(model.imageCacheBytes),
                     style = TvButtonStyle.Secondary,
                     modifier = Modifier
                         .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)

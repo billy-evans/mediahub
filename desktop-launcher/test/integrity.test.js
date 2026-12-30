@@ -237,6 +237,22 @@ test('Native webview history navigation (Back/Forward, Alt+Left/Right, F5) is wi
   assert.match(APP_JS, /e\.key === 'F5'/);
 });
 
+test('Persistent zoomFactor and Always-On-Top mini-cinema pin (Ctrl+Shift+P) are wired', () => {
+  assert.match(MAIN_JS, /function clampZoomFactor\(/);
+  assert.match(MAIN_JS, /did-finish-load/);
+  assert.match(MAIN_JS, /saveConfig\(\{\s*zoomFactor:\s*next\s*\}/);
+  assert.match(MAIN_JS, /ipcMain\.handle\(['"]window:toggleAlwaysOnTop['"]/);
+  assert.match(MAIN_JS, /setAlwaysOnTop/);
+  assert.match(PRELOAD_JS, /toggleAlwaysOnTop:\s*\(\)\s*=>\s*ipcRenderer\.invoke\(['"]window:toggleAlwaysOnTop['"]\)/);
+  assert.match(INDEX_HTML, /id="pinWindowBtn"/);
+  assert.match(INDEX_HTML, /aria-pressed="false"/);
+  assert.match(INDEX_HTML, /Shift/);
+  assert.match(STYLES_CSS, /\.btn-pin-active\b/);
+  assert.match(APP_JS, /function updatePinButton\(/);
+  assert.match(APP_JS, /async function toggleAlwaysOnTop\(/);
+  assert.match(APP_JS, /e\.shiftKey && !e\.altKey && e\.key\.toLowerCase\(\) === 'p'/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

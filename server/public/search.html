@@ -866,6 +866,18 @@
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && typeof window.mhDismissTopOverlay === 'function') {
           window.mhDismissTopOverlay();
+          return;
+        }
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const el = document.activeElement;
+          const tag = el && el.tagName ? el.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable)) return;
+          const inp = document.getElementById('searchInput');
+          if (inp) {
+            e.preventDefault();
+            inp.focus();
+            inp.select();
+          }
         }
       });
       await initSearchPage();
@@ -1036,6 +1048,14 @@
     }
 
     function handleSearchEnterKey(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        const menu = document.getElementById('recentSearchesMenu');
+        if (menu) menu.classList.add('hidden');
+        if (e.target.value) e.target.value = '';
+        e.target.blur();
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
         clearTimeout(searchTimeout);

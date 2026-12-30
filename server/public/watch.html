@@ -742,6 +742,7 @@
               <span class="control-label">Speed</span>
               <select id="speedSelect" class="filter-select" aria-label="Playback speed" onchange="changePlaybackSpeed(this.value)" style="max-width: clamp(68px, 14vw, 72px);">
                 <option value="0.5">0.5x</option>
+                <option value="0.75">0.75x</option>
                 <option value="1" selected>1.0x</option>
                 <option value="1.25">1.25x</option>
                 <option value="1.5">1.5x</option>
@@ -841,7 +842,38 @@
     let isTranscodingAudio = false;
     let transcodeStartOffsetSec = 0;
     let selectedAudioTrackIndex = 0;
-    let selectedQualityCap = 'orig';
+    const ALLOWED_QUALITY_PREFS = new Set(['orig', '1080', '720', '480']);
+
+    function readSavedQualityPref() {
+      try {
+        const v = String(localStorage.getItem('mh_pref_quality') || '').trim();
+        return ALLOWED_QUALITY_PREFS.has(v) ? v : 'orig';
+      } catch (_) {
+        return 'orig';
+      }
+    }
+
+    function saveQualityPref(val) {
+      if (!ALLOWED_QUALITY_PREFS.has(val)) return;
+      try { localStorage.setItem('mh_pref_quality', val); } catch (_) {}
+    }
+
+    function readSavedSpeedPref() {
+      try {
+        const n = parseFloat(localStorage.getItem('mh_pref_speed'));
+        if (Number.isFinite(n) && n >= 0.75 && n <= 2.0) return n;
+      } catch (_) {}
+      return 1;
+    }
+
+    function saveSpeedPref(val) {
+      const n = parseFloat(val);
+      if (!Number.isFinite(n) || n < 0.75 || n > 2.0) return;
+      try { localStorage.setItem('mh_pref_speed', String(n)); } catch (_) {}
+    }
+
+    let selectedQualityCap = readSavedQualityPref();
+    let preferredPlaybackSpeed = readSavedSpeedPref();
     let sharedQueueUpNextItem = null;
     let sharedQueueChecked = false;
     let sleepTimerEndsAtMs = 0;
@@ -878,6 +910,12 @@
       setupInactivityTimer();
       setupSubtitleOverlay();
       await loadUserSubtitleStyling();
+      const qSel = document.getElementById('qualitySelect');
+      if (qSel) qSel.value = selectedQualityCap;
+      const spSel = document.getElementById('speedSelect');
+      if (spSel) spSel.value = String(preferredPlaybackSpeed);
+      const vidInit = document.getElementById('mhVideo');
+      if (vidInit) vidInit.playbackRate = preferredPlaybackSpeed;
       if (document.pictureInPictureEnabled) {
         const pipBtn = document.getElementById('pipToggleBtn');
         if (pipBtn) pipBtn.classList.remove('hidden');
@@ -1295,11 +1333,17 @@
         `;
       }
 
-      if (chapterMeta.needsAudioTranscode || chapterMeta.needsVideoTranscode) {
+      if (chapterMeta.needsAudioTranscode || chapterMeta.needsVideoTranscode || selectedQualityCap !== 'orig') {
         isTranscodingAudio = true;
         selectedAudioTrackIndex = 0;
-        audioSel.value = 'transcode:0';
-        document.getElementById('audioModeBadge').classList.remove('hidden');
+        if (chapterMeta.needsAudioTranscode || chapterMeta.needsVideoTranscode) {
+          audioSel.value = 'transcode:0';
+        }
+        const badge = document.getElementById('audioModeBadge');
+        badge.textContent = selectedQualityCap !== 'orig'
+          ? `FFmpeg Transcode (${selectedQualityCap}p)`
+          : 'FFmpeg Transcode Bridge';
+        badge.classList.remove('hidden');
       } else {
         isTranscodingAudio = false;
         document.getElementById('audioModeBadge').classList.add('hidden');
@@ -1403,6 +1447,7 @@
           const maxSafe = Math.max(0, (video.duration || 0) - 10);
           video.currentTime = Math.min(startAtSec, maxSafe || startAtSec);
         }
+        video.playbackRate = preferredPlaybackSpeed || 1.0;
         // In a party, a paused room stays paused when a stream (re)loads
         const partyWantsPause = Boolean(activePartyRoomId && partyLastState && partyLastState.isPlaying === false);
         if (!partyWantsPause) video.play().catch(() => {});
@@ -1490,11 +1535,11 @@
     }
 
     function changeQualityCap(val) {
-      const allowed = new Set(['orig', '1080', '720', '480']);
-      const nextCap = allowed.has(val) ? val : 'orig';
+      const nextCap = ALLOWED_QUALITY_PREFS.has(val) ? val : 'orig';
       if (nextCap === selectedQualityCap) return;
       const currentPos = getEffectiveCurrentTime();
       selectedQualityCap = nextCap;
+      saveQualityPref(selectedQualityCap);
       const badge = document.getElementById('audioModeBadge');
       const audioSel = document.getElementById('audioTrackSelect');
       if (selectedQualityCap !== 'orig') {
@@ -1535,7 +1580,10 @@
 
     function changePlaybackSpeed(val) {
       const video = document.getElementById('mhVideo');
-      video.playbackRate = parseFloat(val) || 1.0;
+      const rate = parseFloat(val) || 1.0;
+      preferredPlaybackSpeed = rate;
+      video.playbackRate = rate;
+      saveSpeedPref(rate);
     }
 
     function clearSleepTimer() {

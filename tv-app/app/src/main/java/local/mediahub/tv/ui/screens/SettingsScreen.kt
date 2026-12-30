@@ -79,6 +79,7 @@ import local.mediahub.tv.ui.components.tvVerticalScrollItem
 import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import kotlinx.coroutines.async
 import local.mediahub.tv.BuildConfig
+import local.mediahub.tv.core.CacheFormat
 import local.mediahub.tv.core.ServerProbe
 import local.mediahub.tv.core.ServerProbeResult
 import local.mediahub.tv.core.SettingsStore
@@ -129,7 +130,10 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
         lastPlayed = IntroTracks.lastPlayed(context)
     }
 
-    LaunchedEffect(Unit) { loadTrackListing() }
+    LaunchedEffect(Unit) {
+        loadTrackListing()
+        vm.refreshImageCacheSize()
+    }
     LaunchedEffect(vm.fallbackServerUrl) {
         if (!editingFallback) fallbackUrl = vm.fallbackServerUrl
     }
@@ -255,6 +259,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     lastPlayed = lastPlayed,
                     deviceName = vm.deviceName,
                     activeProfileName = activeProfileName,
+                    imageCacheBytes = vm.imageCacheBytes,
                     updateLabel = when {
                         vm.updateDownloading -> "Downloading ${vm.updateProgress}%"
                         vm.updateChecking -> "Checking…"
@@ -821,7 +826,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             focusRequester = saveFocus,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(0, 4, blockDown = true)
+                                .strictRowEdges(0, 5, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { saveServerSettings() }
                         )
@@ -831,7 +836,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             enabled = !testingServers,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(1, 4, blockDown = true)
+                                .strictRowEdges(1, 5, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { testServers() }
                         )
@@ -845,16 +850,25 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             style = TvButtonStyle.Secondary,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(2, 4, blockDown = true)
+                                .strictRowEdges(2, 5, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { vm.installAvailableUpdate() }
+                        )
+                        TvButton(
+                            text = CacheFormat.clearCacheButtonLabel(vm.imageCacheBytes),
+                            style = TvButtonStyle.Secondary,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                                .strictRowEdges(3, 5, blockDown = true)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
+                            onClick = { vm.clearImageCache() }
                         )
                         TvButton(
                             text = "Back",
                             style = TvButtonStyle.Secondary,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(3, 4, blockDown = true)
+                                .strictRowEdges(4, 5, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = onClose
                         )

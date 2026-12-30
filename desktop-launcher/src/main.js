@@ -15,8 +15,15 @@ const DEFAULT_CONFIG = {
   serverUrl: process.env.MEDIAHUB_SERVER_URL || 'http://localhost:3000',
   fallbackServerUrl: process.env.MEDIAHUB_FALLBACK_SERVER_URL || '',
   windowBounds: { width: 1380, height: 860, x: null, y: null, isMaximized: false },
-  maximized: false
+  maximized: false,
+  zoomFactor: 1
 };
+
+function clampZoomFactor(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(1.5, Math.max(0.7, Math.round(n * 10) / 10));
+}
 
 let mainWindow = null;
 let tray = null;
@@ -174,6 +181,11 @@ function createWindow() {
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
+  mainWindow.webContents.on('did-finish-load', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.setZoomFactor(clampZoomFactor(loadConfig().zoomFactor));
+  });
+
   const persistWindowBounds = ({ debounceMs = 300 } = {}) => {
     if (!mainWindow || mainWindow.isDestroyed()) return;
     const isMaximized = mainWindow.isMaximized();
@@ -279,7 +291,8 @@ ipcMain.handle('config:get', () => ({
   appVersion: app.getVersion(),
   platform: process.platform,
   arch: process.arch,
-  isPackaged: app.isPackaged
+  isPackaged: app.isPackaged,
+  alwaysOnTop: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isAlwaysOnTop())
 }));
 
 ipcMain.handle('config:setServerUrls', (_ev, { serverUrl, fallbackServerUrl } = {}) => {
@@ -302,14 +315,22 @@ ipcMain.handle('window:toggleFullscreen', () => {
   }
 });
 
+ipcMain.handle('window:toggleAlwaysOnTop', () => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { alwaysOnTop: false };
+  const next = !mainWindow.isAlwaysOnTop();
+  mainWindow.setAlwaysOnTop(next, 'floating');
+  return { alwaysOnTop: next };
+});
+
 ipcMain.handle('window:zoom', (_ev, action) => {
   if (!mainWindow || mainWindow.isDestroyed()) return { zoomFactor: 1 };
   const current = mainWindow.webContents.getZoomFactor() || 1;
   let next = current;
-  if (action === 'in') next = Math.min(1.5, Math.round((current + 0.1) * 10) / 10);
-  else if (action === 'out') next = Math.max(0.7, Math.round((current - 0.1) * 10) / 10);
+  if (action === 'in') next = clampZoomFactor(current + 0.1);
+  else if (action === 'out') next = clampZoomFactor(current - 0.1);
   else if (action === 'reset') next = 1;
   mainWindow.webContents.setZoomFactor(next);
+  saveConfig({ zoomFactor: next }, { debounceMs: 150 });
   return { zoomFactor: next };
 });
 

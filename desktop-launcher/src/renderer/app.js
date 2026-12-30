@@ -19,6 +19,7 @@
     manifest: null,
     latencyMs: null,
     serverHealth: null,
+    alwaysOnTop: false,
     shortcutsOpen: false,
     loadedEmbeds: { cinema: false, tvstudio: false, admin: false, inbox: false },
     reconnect: {
@@ -315,6 +316,23 @@
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
     return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(target.isContentEditable);
+  }
+
+  function updatePinButton(pinned) {
+    state.alwaysOnTop = Boolean(pinned);
+    const btn = $('pinWindowBtn');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', String(state.alwaysOnTop));
+    btn.classList.toggle('btn-pin-active', state.alwaysOnTop);
+    btn.textContent = state.alwaysOnTop ? 'Pinned' : 'Pin';
+  }
+
+  async function toggleAlwaysOnTop() {
+    if (!api || !api.toggleAlwaysOnTop) return;
+    const res = await api.toggleAlwaysOnTop();
+    if (res && typeof res.alwaysOnTop === 'boolean') {
+      updatePinButton(res.alwaysOnTop);
+    }
   }
 
   function setShortcutsModalOpen(open) {
@@ -731,6 +749,7 @@
       $('hubDesktopVer').textContent = `v${state.appVersion}`;
       $('serverUrlInput').value = state.serverUrl;
       if ($('fallbackUrlInput')) $('fallbackUrlInput').value = state.fallbackServerUrl;
+      updatePinButton(Boolean(cfg.alwaysOnTop));
       updateDiagnosticsDisplay();
       api.onUpdateEvent(handleUpdaterEvent);
       if (api.onTrayNavigate) {
@@ -784,6 +803,7 @@
       state.preferredRoute = state.activeServerUrl === state.fallbackServerUrl ? 'primary' : 'fallback';
       await refreshServerManifest();
     });
+    $('pinWindowBtn').addEventListener('click', () => toggleAlwaysOnTop());
     $('shortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(!state.shortcutsOpen));
     $('closeShortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(false));
     $('shortcutsModal').addEventListener('click', (e) => {
@@ -1004,6 +1024,11 @@
           $('navForwardBtn').click();
           return;
         }
+      }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault();
+        toggleAlwaysOnTop();
+        return;
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         if (e.key === '=' || e.key === '+') {

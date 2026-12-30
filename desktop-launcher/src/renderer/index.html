@@ -73,6 +73,7 @@
             <button type="button" id="navForwardBtn" class="btn btn-ghost btn-sm btn-icon" title="Forward (Alt+Right)" aria-label="Go Forward" disabled>→</button>
           </div>
           <button type="button" id="topUpdateBtn" class="btn btn-primary btn-sm hidden">Update Ready</button>
+          <button type="button" id="pinWindowBtn" class="btn btn-ghost btn-sm" title="Pin Window Always on Top (Ctrl+Shift+P)" aria-label="Pin Window Always on Top" aria-pressed="false">Pin</button>
           <button type="button" id="shortcutsBtn" class="btn btn-ghost btn-sm btn-icon" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts" aria-haspopup="dialog" aria-controls="shortcutsModal">?</button>
           <button type="button" id="refreshHubBtn" class="btn btn-sm">Refresh</button>
           <button type="button" id="launchCinemaPrimaryBtn" class="btn btn-primary btn-sm">▶ Launch Cinema</button>
@@ -323,6 +324,10 @@
         <div class="shortcut-row">
           <span class="shortcut-desc">Toggle fullscreen window</span>
           <span class="shortcut-keys"><kbd>F11</kbd></span>
+        </div>
+        <div class="shortcut-row">
+          <span class="shortcut-desc">Toggle always-on-top mini-cinema pin</span>
+          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>Shift</kbd><span class="key-sep">+</span><kbd>P</kbd></span>
         </div>
         <div class="shortcut-row">
           <span class="shortcut-desc">Zoom in, zoom out, or reset zoom</span>

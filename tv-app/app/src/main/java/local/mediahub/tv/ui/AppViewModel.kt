@@ -453,6 +453,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var onDpadKeyRequested: ((String) -> Unit)? = null
     var sharedQueue by mutableStateOf<List<SharedQueueItemDto>>(emptyList())
         private set
+    var imageCacheBytes by mutableStateOf(0L)
+        private set
 
     private var cachedDeviceId: String = ""
 
@@ -1443,16 +1445,32 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     @OptIn(coil.annotation.ExperimentalCoilApi::class)
+    fun imageCacheSizeBytes(): Long =
+        runCatching { getApplication<Application>().imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L)
+
+    fun refreshImageCacheSize() {
+        viewModelScope.launch {
+            imageCacheBytes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                imageCacheSizeBytes()
+            }
+        }
+    }
+
+    fun clearImageCache() = clearImageCacheNow()
+
+    @OptIn(coil.annotation.ExperimentalCoilApi::class)
     fun clearImageCacheNow() {
         viewModelScope.launch {
             val app = getApplication<Application>()
             val loader = app.imageLoader
             loader.memoryCache?.clear()
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val remaining = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { loader.diskCache?.clear() }
+                imageCacheSizeBytes()
             }
             LogoBitmapCache.clear()
             local.mediahub.tv.ui.components.clearArtworkPrefetchCache()
+            imageCacheBytes = remaining
             toasts.success("Image cache cleared")
         }
     }

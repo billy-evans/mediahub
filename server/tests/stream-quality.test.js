@@ -102,8 +102,19 @@ test('public/watch.html inline JS parses cleanly and wires Quality, PiP, and Sha
   assert.ok(html.includes('id="sleepTimerSelect"') && html.includes('id="sleepTimerBadge"'), 'Missing sleep timer controls');
   assert.ok(html.includes('function setSleepTimerMinutes'), 'Missing setSleepTimerMinutes handler');
   assert.ok(html.includes('>Picture-in-Picture<') && html.includes('>P<'), 'Missing P shortcut in shortcutsModal');
+  assert.ok(html.includes('mh_pref_quality') && html.includes('mh_pref_speed'), 'Missing persistent quality/speed preferences');
   assert.ok(html.includes('/api/tv/control/queue'), 'Missing Shared Queue fetch');
   assert.ok(html.includes('/api/tv/control/queue/consume'), 'Missing Shared Queue consume');
+});
+
+test('public/search.html inline JS parses cleanly and wires global / focus + Esc clear/blur', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public', 'search.html'), 'utf8');
+  const scripts = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+  assert.ok(scripts.length >= 1, 'Expected inline script block in search.html');
+  scripts.forEach((m, i) => {
+    new vm.Script(m[1], { filename: `search.html#script-${i + 1}` });
+  });
+  assert.ok(html.includes("e.key === '/'") && html.includes("getElementById('searchInput')"), 'Missing global / search focus shortcut');
 });
 
 console.log(`\n${passed}/${passed + failed} stream-quality & watch.html checks passed.`);
