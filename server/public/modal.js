@@ -314,6 +314,8 @@
             <div style="display: flex; flex-wrap: wrap; gap: 0.45rem; width: 100%; justify-content: flex-end;">
               <button id="watchTrailerBtn" class="btn btn-primary btn-sm hidden" type="button" onclick="toggleYoutubeTrailer()">Watch Trailer</button>
               <button id="modalPlayOnTvBtn" class="btn btn-secondary btn-sm mh-play-on-tv-btn" type="button" title="Send this to the Google TV Streamer 4K">📺 Play on Google TV</button>
+              <button id="modalQueueTvBtn" class="btn btn-secondary btn-sm hidden" type="button" style="white-space: nowrap;" onclick="queueCurrentMediaOnTv()" title="Add to Multi-TV Shared Up-Next Queue">+ TV Queue</button>
+              <button id="modalDirectPlayTvBtn" class="btn btn-secondary btn-sm hidden" type="button" style="white-space: nowrap;" onclick="playCurrentMediaOnTv()" title="Play immediately on online TVs">▶ Play on TV</button>
               <button id="watchlistToggleBtn" class="btn btn-secondary btn-sm" type="button" onclick="toggleCurrentWatchlist()">Add to Watchlist</button>
               <button class="btn btn-secondary btn-sm" type="button" onclick="toggleSubtitleDrawer()">Subtitles</button>
               <button class="btn btn-secondary btn-sm" type="button" onclick="closeMediaModal()">Close</button>
@@ -737,8 +739,107 @@
     }
   };
 
+  let cachedIsAdmin = null;
+  async function resolveModalAdminStatus() {
+    if (window.currentUser && typeof window.currentUser.isAdmin === 'boolean') {
+      cachedIsAdmin = window.currentUser.isAdmin;
+      return cachedIsAdmin;
+    }
+    const navTv = document.getElementById('navTvControlBtn');
+    if (navTv && !navTv.classList.contains('hidden')) {
+      cachedIsAdmin = true;
+      return true;
+    }
+    if (cachedIsAdmin !== null) return cachedIsAdmin;
+    try {
+      const me = await window.apiFetch('/api/auth/me');
+      cachedIsAdmin = Boolean(me && me.user && me.user.isAdmin);
+    } catch (_) {
+      cachedIsAdmin = false;
+    }
+    return cachedIsAdmin;
+  }
+
+  function syncModalTvHandoffButtons() {
+    const qBtn = document.getElementById('modalQueueTvBtn');
+    const pBtn = document.getElementById('modalDirectPlayTvBtn');
+    if (!qBtn && !pBtn) return;
+    if (qBtn) { qBtn.textContent = '+ TV Queue'; qBtn.disabled = false; }
+    if (pBtn) { pBtn.textContent = '▶ Play on TV'; pBtn.disabled = false; }
+    resolveModalAdminStatus().then((isAdmin) => {
+      if (qBtn) qBtn.classList.toggle('hidden', !isAdmin);
+      if (pBtn) pBtn.classList.toggle('hidden', !isAdmin);
+    }).catch(() => {});
+  }
+
+  function getModalTvMediaPayload() {
+    if (!window.activeMedia) return null;
+    const isTv = String(window.activeMedia.mediaType || '').toLowerCase() === 'tv';
+    const seasonSel = document.getElementById('modalSeasonSelect');
+    const epSel = document.getElementById('modalEpisodeSelect');
+    const season = isTv ? Math.max(1, parseInt(seasonSel && seasonSel.value, 10) || window.activeMedia.season || 1) : 0;
+    const episode = isTv ? Math.max(1, parseInt(epSel && epSel.value, 10) || window.activeMedia.episode || 1) : 0;
+    return {
+      tmdbId: Number(window.activeMedia.tmdbId),
+      mediaType: isTv ? 'tv' : 'movie',
+      title: String(window.activeMedia.title || 'Untitled').slice(0, 200),
+      ...(isTv ? { season, episode } : {})
+    };
+  }
+
+  window.queueCurrentMediaOnTv = async function() {
+    const payload = getModalTvMediaPayload();
+    const btn = document.getElementById('modalQueueTvBtn');
+    if (!payload || !btn) return;
+    btn.disabled = true;
+    btn.textContent = 'Queuing…';
+    try {
+      await window.apiFetch('/api/tv/control/queue', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+      });
+      btn.textContent = 'Queued ✓';
+      if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+        window.MHUtil.toast(`Added "${payload.title}" to TV Queue.`, 'ok');
+      }
+      setTimeout(() => { btn.textContent = '+ TV Queue'; btn.disabled = false; }, 2200);
+    } catch (err) {
+      btn.textContent = 'Queue Failed';
+      if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+        window.MHUtil.toast(err.message || 'Could not add to TV Queue', 'bad');
+      }
+      setTimeout(() => { btn.textContent = '+ TV Queue'; btn.disabled = false; }, 2200);
+    }
+  };
+
+  window.playCurrentMediaOnTv = async function() {
+    const payload = getModalTvMediaPayload();
+    const btn = document.getElementById('modalDirectPlayTvBtn');
+    if (!payload || !btn) return;
+    btn.disabled = true;
+    btn.textContent = 'Sending…';
+    try {
+      await window.apiFetch('/api/tv/control/devices/all/command', {
+        method: 'POST',
+        body: JSON.stringify({ command: 'play', ...payload })
+      });
+      btn.textContent = 'Sent to TV ✓';
+      if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+        window.MHUtil.toast(`Sent "${payload.title}" to TV.`, 'ok');
+      }
+      setTimeout(() => { btn.textContent = '▶ Play on TV'; btn.disabled = false; }, 2200);
+    } catch (err) {
+      btn.textContent = 'Send Failed';
+      if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+        window.MHUtil.toast(err.message || 'Could not send to TV', 'bad');
+      }
+      setTimeout(() => { btn.textContent = '▶ Play on TV'; btn.disabled = false; }, 2200);
+    }
+  };
+
   window.openMediaModal = async function(mediaType, tmdbId, preferredSeason = 1, preferredEpisode = 1) {
     if (!document.getElementById('mediaModal')) ensureModalDOM();
+    syncModalTvHandoffButtons();
     const seq = ++modalOpenSeq;
     if (modalSwarmPollInterval) {
       clearInterval(modalSwarmPollInterval);

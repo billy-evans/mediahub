@@ -214,6 +214,9 @@ class ApiClient(
         return postAs<SharedQueueConsumeResponseDto>("/api/tv/control/queue/consume", body).consumed
     }
 
+    suspend fun probeServerHealth(url: String): ServerProbeResult =
+        ServerProbe.probeServerHealth(url)
+
     /* ------------------------------------------------------------------ internals */
 
     private fun rewriteRequestForBase(request: Request, fromBase: String, toBase: String): Request? {

@@ -102,6 +102,89 @@
     $('updatesChannelsDetail').innerHTML = html;
   }
 
+  function formatQueueBadge(item) {
+    if (item && item.mediaType === 'tv') {
+      if (item.season != null && item.episode != null) {
+        return `S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}`;
+      }
+      return 'Series';
+    }
+    return 'Movie';
+  }
+
+  function setHubQueueFeedback(message) {
+    const el = $('hubQueueFeedback');
+    if (!el) return;
+    if (!message) {
+      el.textContent = '';
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = message;
+    el.classList.remove('hidden');
+  }
+
+  async function refreshHubQueue() {
+    const badge = $('hubQueueCountBadge');
+    const list = $('hubQueueList');
+    const playBtn = $('hubQueuePlayNextBtn');
+    if (!badge || !list || !playBtn) return;
+
+    try {
+      const res = await fetch(`${state.activeServerUrl}/api/tv/control/queue`, {
+        cache: 'no-store',
+        credentials: 'include',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined
+      });
+      if (res.status === 401 || res.status === 403) {
+        badge.textContent = 'Sign In';
+        badge.className = 'badge';
+        playBtn.disabled = true;
+        list.innerHTML = '<p class="muted">Sign in via TV Studio to manage queue.</p>';
+        return;
+      }
+      if (!res.ok) {
+        badge.textContent = 'Unavailable';
+        badge.className = 'badge';
+        playBtn.disabled = true;
+        list.innerHTML = `<p class="muted">Shared TV Queue unavailable (HTTP ${esc(res.status)}).</p>`;
+        return;
+      }
+      const payload = await res.json();
+      const items = Array.isArray(payload)
+        ? payload
+        : (Array.isArray(payload && payload.queue) ? payload.queue : []);
+
+      if (items.length === 0) {
+        badge.textContent = 'Empty';
+        badge.className = 'badge';
+        playBtn.disabled = true;
+        list.innerHTML = '<p class="muted">No titles queued.</p>';
+        return;
+      }
+
+      badge.textContent = `${items.length} queued`;
+      badge.className = 'badge badge-ok';
+      playBtn.disabled = false;
+      const preview = items.slice(0, 3).map((item, idx) => `
+        <div class="queue-row">
+          <div class="queue-row-main">
+            <span class="queue-index">#${idx + 1}</span>
+            <span class="queue-title">${esc(item && (item.title || (item.tmdbId ? `TMDB #${item.tmdbId}` : 'Untitled')))}</span>
+          </div>
+          <span class="badge badge-blue">${esc(formatQueueBadge(item))}</span>
+        </div>
+      `).join('');
+      const moreHtml = items.length > 3 ? `<p class="muted">+${items.length - 3} more in TV Studio</p>` : '';
+      list.innerHTML = preview + moreHtml;
+    } catch (_) {
+      badge.textContent = 'Offline';
+      badge.className = 'badge badge-red';
+      playBtn.disabled = true;
+      list.innerHTML = '<p class="muted">Server unreachable — queue will sync when online.</p>';
+    }
+  }
+
   function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
@@ -337,6 +420,7 @@
         $('hubTvBuild').textContent = tv && tv.buildCode ? `Build ${tv.buildCode}` : 'GitHub';
         $('hubMobileBuild').textContent = mob && mob.buildCode ? `v${mob.versionName}` : 'GitHub';
         renderChannels(data.channels);
+        refreshHubQueue();
         if (state.reconnect.active) {
           dismissReconnectOverlay({ reloadAffected: true });
         }
@@ -354,6 +438,7 @@
     updateDiagnosticsDisplay();
     $('manifestStatusBadge').textContent = 'Offline';
     $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(lastErr && lastErr.message || 'offline')}). Check Tailscale or Launcher Settings.</p>`;
+    refreshHubQueue();
     if (EMBED_VIEWS.includes(state.activeView)) {
       showReconnectOverlay(state.activeView, 'Server unreachable — waiting to reconnect');
     }
@@ -454,6 +539,43 @@
     });
     $('reconnectRetryBtn').addEventListener('click', () => attemptReconnect());
     $('reconnectSettingsBtn').addEventListener('click', () => switchView('settings'));
+    $('hubQueuePlayNextBtn').addEventListener('click', async () => {
+      const btn = $('hubQueuePlayNextBtn');
+      let refreshed = false;
+      btn.disabled = true;
+      setHubQueueFeedback('Sending Play Next to TVs…');
+      try {
+        const res = await fetch(`${state.activeServerUrl}/api/tv/control/devices/all/command`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command: 'playNextQueued' }),
+          signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
+        });
+        if (res.status === 401 || res.status === 403) {
+          setHubQueueFeedback('Sign in via TV Studio to manage queue.');
+          return;
+        }
+        if (!res.ok) {
+          let detail = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            if (errJson && errJson.error) detail = errJson.error;
+          } catch (_) {
+            // ignore non-JSON body
+          }
+          setHubQueueFeedback(`Could not play next (${detail}).`);
+          return;
+        }
+        setHubQueueFeedback('Sent Play Next to TVs.');
+        await refreshHubQueue();
+        refreshed = true;
+      } catch (_) {
+        setHubQueueFeedback('Could not reach server to play next.');
+      } finally {
+        if (!refreshed) btn.disabled = false;
+      }
+    });
     EMBED_VIEWS.forEach((viewKey) => {
       const wv = $(`webview-${viewKey}`);
       if (!wv) return;

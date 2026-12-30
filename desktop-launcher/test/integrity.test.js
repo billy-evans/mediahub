@@ -148,6 +148,21 @@ test('Auto-Reconnecting Resilience Overlay polls /health with manifest fallback 
   assert.match(APP_JS, /dismissReconnectOverlay/);
 });
 
+test('Hub Home Shared TV Queue card fetches queue, handles 401/403/empty, and dispatches playNextQueued', () => {
+  assert.match(INDEX_HTML, /id="hubQueueCountBadge"/);
+  assert.match(INDEX_HTML, /id="hubQueuePlayNextBtn"/);
+  assert.match(INDEX_HTML, /id="hubQueueList"/);
+  assert.match(INDEX_HTML, /id="hubQueueFeedback"/);
+  assert.match(STYLES_CSS, /\.queue-row\b/);
+  assert.match(STYLES_CSS, /\.queue-title\b[^}]*white-space:\s*nowrap/s);
+  assert.match(APP_JS, /\/api\/tv\/control\/queue/);
+  assert.match(APP_JS, /\/api\/tv\/control\/devices\/all\/command/);
+  assert.match(APP_JS, /playNextQueued/);
+  assert.match(APP_JS, /items\.slice\(0, 3\)/);
+  assert.match(APP_JS, /Sign in via TV Studio to manage queue/);
+  assert.match(APP_JS, /No titles queued/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

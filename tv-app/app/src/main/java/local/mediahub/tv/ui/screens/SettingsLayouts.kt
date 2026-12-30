@@ -57,6 +57,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.mediahub.tv.BuildConfig
+import local.mediahub.tv.core.ServerProbe
+import local.mediahub.tv.core.ServerProbeResult
 import local.mediahub.tv.core.SubPrefsDto
 import local.mediahub.tv.core.TvDesignMetricsDto
 import local.mediahub.tv.intro.IntroCatalogue
@@ -89,6 +91,9 @@ internal data class SettingsUiModel(
     val savingPrefs: Boolean,
     val editingServer: Boolean,
     val editingFallback: Boolean = false,
+    val testingServers: Boolean = false,
+    val primaryProbe: ServerProbeResult? = null,
+    val fallbackProbe: ServerProbeResult? = null,
     val introOn: Boolean,
     val introId: String,
     val tracksStatus: String,
@@ -107,6 +112,7 @@ internal data class SettingsUiCallbacks(
     val onSetEditingServer: (Boolean) -> Unit,
     val onSetEditingFallback: (Boolean) -> Unit = {},
     val onSaveServer: () -> Unit,
+    val onTestServers: () -> Unit = {},
     val onPersistPrefs: (SubPrefsDto) -> Unit,
     val onToggleIntro: (Boolean) -> Unit,
     val onChooseIntro: (String) -> Unit,
@@ -1219,7 +1225,34 @@ private fun ServerControlsSection(
         Text(
             text = model.message,
             color = if (model.message.startsWith("Saved", true)) MediaHubColors.Success else MediaHubColors.Danger,
-            style = MaterialTheme.typography.bodySmall
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    model.primaryProbe?.let { res ->
+        Text(
+            text = ServerProbe.formatStatusLine("Primary", res),
+            color = if (res.online) MediaHubColors.Success else MediaHubColors.Danger,
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+    model.fallbackProbe?.let { res ->
+        Text(
+            text = ServerProbe.formatStatusLine("Fallback", res),
+            color = when {
+                res.online -> MediaHubColors.Success
+                res.detail == "Not configured" -> MediaHubColors.TextMuted
+                else -> MediaHubColors.Danger
+            },
+            style = MaterialTheme.typography.bodySmall,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1230,7 +1263,7 @@ private fun ServerControlsSection(
             focusRequester = saveFocus,
             modifier = Modifier
                 .tvVerticalScrollItem(scrollController, isBottomItem = isBottomBlock)
-                .strictRowEdges(0, 2, blockDown = isBottomBlock)
+                .strictRowEdges(0, 3, blockDown = isBottomBlock)
                 .onPreviewKeyEvent { ev ->
                     if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionLeft && onLeftEdge != null) {
                         onLeftEdge(); true
@@ -1239,11 +1272,20 @@ private fun ServerControlsSection(
             onClick = callbacks.onSaveServer
         )
         TvButton(
+            text = if (model.testingServers) "Testing…" else "Test Servers",
+            style = TvButtonStyle.Secondary,
+            enabled = !model.testingServers,
+            modifier = Modifier
+                .tvVerticalScrollItem(scrollController, isBottomItem = isBottomBlock)
+                .strictRowEdges(1, 3, blockDown = isBottomBlock),
+            onClick = callbacks.onTestServers
+        )
+        TvButton(
             text = "Back",
             style = TvButtonStyle.Secondary,
             modifier = Modifier
                 .tvVerticalScrollItem(scrollController, isBottomItem = isBottomBlock)
-                .strictRowEdges(1, 2, blockDown = isBottomBlock),
+                .strictRowEdges(2, 3, blockDown = isBottomBlock),
             onClick = callbacks.onClose
         )
     }

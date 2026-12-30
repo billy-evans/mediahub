@@ -24,6 +24,7 @@ const { createTvControlPlane } = require('./lib/tv-control');
 const { createUpdatesRouter } = require('./lib/updates');
 const { createNotifier } = require('./lib/notifier');
 const { normalizeQualityPreset, buildTranscodeFfmpegArgs } = require('./lib/stream-quality');
+const { isPrivateLanRequest } = require('./lib/lan-guard');
 const { createDownloadProbe, getRemuxCandidatePath, matchDriveForPath } = require('./lib/download-probe');
 
 const app = express();
@@ -9883,21 +9884,6 @@ const TV_ALLOWED_COMMANDS = new Set([
 function tvCleanNumber(value, fallback = 0) {
   const n = Number(value);
   return Number.isFinite(n) ? n : fallback;
-}
-
-function isPrivateLanRequest(req) {
-  // Never trust a forwarding header to prove locality. A reverse proxy
-  // (Tailscale Funnel/serve, nginx) makes every remote request arrive from
-  // loopback, and tvBootstrap mints a master-admin token for LAN callers — so
-  // if the request came through any proxy, treat it as remote.
-  if (req.headers && req.headers['x-forwarded-for']) return false;
-  const ip = (req.socket.remoteAddress || '').replace(/^::ffff:/, '');
-  if (ip === '::1' || ip === '127.0.0.1' || ip === 'localhost' || ip === '') return true;
-  if (ip.startsWith('192.168.') || ip.startsWith('10.')) return true;
-  const m = ip.match(/^172\.(\d{1,3})\./);
-  if (m) { const oct = parseInt(m[1], 10); if (oct >= 16 && oct <= 31) return true; }
-  if (ip.startsWith('100.')) return true; // Tailscale CGNAT range
-  return false;
 }
 
 async function getUserFromToken(token) {

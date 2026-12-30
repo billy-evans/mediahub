@@ -77,7 +77,10 @@ import local.mediahub.tv.ui.components.rememberTvVerticalScrollController
 import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.components.tvVerticalScrollItem
 import local.mediahub.tv.ui.components.tvVerticalScrollViewport
+import kotlinx.coroutines.async
 import local.mediahub.tv.BuildConfig
+import local.mediahub.tv.core.ServerProbe
+import local.mediahub.tv.core.ServerProbeResult
 import local.mediahub.tv.core.SettingsStore
 import local.mediahub.tv.core.SubPrefsDto
 import local.mediahub.tv.ui.AppViewModel
@@ -104,6 +107,9 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
     var savingPrefs by remember { mutableStateOf(false) }
     var editingServer by remember { mutableStateOf(false) }
     var editingFallback by remember { mutableStateOf(false) }
+    var testingServers by remember { mutableStateOf(false) }
+    var primaryProbe by remember { mutableStateOf<ServerProbeResult?>(null) }
+    var fallbackProbe by remember { mutableStateOf<ServerProbeResult?>(null) }
     var introOn by remember { mutableStateOf(vm.introWanted ?: true) }
     var introId by remember { mutableStateOf(vm.introId) }
     var tracksStatus by remember { mutableStateOf("") }
@@ -186,6 +192,20 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
         }
     }
 
+    fun testServers() {
+        if (testingServers) return
+        testingServers = true
+        scope.launch {
+            val primaryTarget = url.trim()
+            val fallbackTarget = fallbackUrl.trim()
+            val pJob = async { ServerProbe.probeServerHealth(primaryTarget) }
+            val fJob = async { ServerProbe.probeServerHealth(fallbackTarget) }
+            primaryProbe = pJob.await()
+            fallbackProbe = fJob.await()
+            testingServers = false
+        }
+    }
+
     // Landing on Settings should show the settings, not a keyboard: focus the
     // first choice row, and only open the IME when OK is pressed on the field.
     if (layoutId == "settings-classic" || layoutId.isBlank()) {
@@ -224,6 +244,9 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     savingPrefs = savingPrefs,
                     editingServer = editingServer,
                     editingFallback = editingFallback,
+                    testingServers = testingServers,
+                    primaryProbe = primaryProbe,
+                    fallbackProbe = fallbackProbe,
                     introOn = introOn,
                     introId = introId,
                     tracksStatus = tracksStatus,
@@ -250,6 +273,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     onSetEditingServer = { editingServer = it },
                     onSetEditingFallback = { editingFallback = it },
                     onSaveServer = { saveServerSettings() },
+                    onTestServers = { testServers() },
                     onPersistPrefs = { persistPrefs(it) },
                     onToggleIntro = { enabled ->
                         introOn = enabled
@@ -753,8 +777,39 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         Text(
                             text = message.orEmpty(),
                             color = if (message!!.startsWith("Saved", true)) MediaHubColors.Success else MediaHubColors.Danger,
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
+                    }
+
+                    if (primaryProbe != null || fallbackProbe != null) {
+                        Spacer(Modifier.height(8.dp))
+                        primaryProbe?.let { res ->
+                            Text(
+                                text = ServerProbe.formatStatusLine("Primary", res),
+                                color = if (res.online) MediaHubColors.Success else MediaHubColors.Danger,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        fallbackProbe?.let { res ->
+                            Text(
+                                text = ServerProbe.formatStatusLine("Fallback", res),
+                                color = when {
+                                    res.online -> MediaHubColors.Success
+                                    res.detail == "Not configured" -> MediaHubColors.TextMuted
+                                    else -> MediaHubColors.Danger
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(16.dp))
@@ -766,9 +821,19 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             focusRequester = saveFocus,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(0, 3, blockDown = true)
+                                .strictRowEdges(0, 4, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { saveServerSettings() }
+                        )
+                        TvButton(
+                            text = if (testingServers) "Testing…" else "Test Servers",
+                            style = TvButtonStyle.Secondary,
+                            enabled = !testingServers,
+                            modifier = Modifier
+                                .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                                .strictRowEdges(1, 4, blockDown = true)
+                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
+                            onClick = { testServers() }
                         )
                         TvButton(
                             text = when {
@@ -780,7 +845,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             style = TvButtonStyle.Secondary,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(1, 3, blockDown = true)
+                                .strictRowEdges(2, 4, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { vm.installAvailableUpdate() }
                         )
@@ -789,7 +854,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             style = TvButtonStyle.Secondary,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(2, 3, blockDown = true)
+                                .strictRowEdges(3, 4, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = onClose
                         )

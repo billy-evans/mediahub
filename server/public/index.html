@@ -781,7 +781,7 @@
          the page content is not pushed off a 320px-tall screen. */
       .navbar { padding: 0.4rem; gap: 0.3rem; }
       .nav-left, .nav-right { gap: 0.3rem; }
-      .nav-left > button.btn, #navAdminBtn, #navTvControlBtn, .nav-left .tickbox-bar { display: none !important; }
+      .nav-left > button.btn, #navAdminBtn, #navTvControlBtn, #navAppsBtn, .nav-left .tickbox-bar { display: none !important; }
       .nav-right { width: 100%; flex-wrap: nowrap; }
       #navUsername { flex: 0 0 auto; }
       .nav-left > .btn, .nav-right > .btn { font-size: 0.7rem; padding-left: 0.4rem; padding-right: 0.4rem; }
@@ -929,6 +929,7 @@
       <div class="nav-right">
         <!-- Profile switcher button is injected by /profile-nav.js -->
         <button id="pwaInstallBtn" class="btn btn-primary btn-sm hidden" onclick="triggerPwaInstall()">Install App</button>
+        <a id="navAppsBtn" href="/apps" class="btn btn-secondary btn-sm" style="white-space: nowrap;">Apps</a>
         <a id="navTvControlBtn" href="/tv-control.html" class="btn btn-secondary btn-sm hidden">TV Control</a>
         <a id="navAdminBtn" href="/admin.html" class="btn btn-secondary btn-sm hidden">Admin</a>
         <a href="/account.html" class="btn btn-secondary btn-sm" id="navUsername">Account</a>
@@ -1092,6 +1093,7 @@
       try {
         const res = await apiFetch('/api/auth/me');
         currentUser = res.user;
+        window.currentUser = currentUser;
         userProfiles = res.profiles || [];
         userAccounts = res.accounts || [];
 
@@ -1237,6 +1239,7 @@
           currentUser.activeProfileId = parseInt(profileId, 10);
           const me = await apiFetch('/api/auth/me');
           currentUser = me.user;
+          window.currentUser = currentUser;
           userProfiles = me.profiles || userProfiles;
           userAccounts = me.accounts || userAccounts;
           document.getElementById('navUsername').textContent = currentUser.username;

@@ -141,6 +141,23 @@
             </div>
           </article>
         </div>
+
+        <article class="panel-card queue-card" style="margin-top:1rem;">
+          <div class="panel-head">
+            <div class="queue-head-left">
+              <h3>Shared TV Queue</h3>
+              <span id="hubQueueCountBadge" class="badge">Syncing…</span>
+            </div>
+            <div class="queue-actions">
+              <button type="button" id="hubQueuePlayNextBtn" class="btn btn-primary btn-sm" disabled>▶ Play Next on TV</button>
+              <button type="button" class="btn btn-blue btn-sm" data-jump="tvstudio">Open TV Studio</button>
+            </div>
+          </div>
+          <div id="hubQueueList" class="queue-list">
+            <p class="muted">Checking Shared TV Queue…</p>
+          </div>
+          <span id="hubQueueFeedback" class="muted queue-feedback hidden" role="status" aria-live="polite"></span>
+        </article>
       </section>
 
       <!-- EMBEDDED WEBVIEW CONTAINERS -->

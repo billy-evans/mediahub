@@ -3,10 +3,13 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { isPrivateLanRequest } = require('../lib/lan-guard');
 
 const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
 const swSrc = fs.readFileSync(path.join(__dirname, '..', 'public', 'sw.js'), 'utf8');
 const sharedCss = fs.readFileSync(path.join(__dirname, '..', 'public', 'shared.css'), 'utf8');
+const indexHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'index.html'), 'utf8');
+const modalJs = fs.readFileSync(path.join(__dirname, '..', 'public', 'modal.js'), 'utf8');
 
 // 1. Verify wildcard credentialed CORS is gone
 assert.ok(!serverSrc.includes('cors({ origin: true, credentials: true })'), 'Wildcard credentialed CORS must not be present');
@@ -47,4 +50,29 @@ console.log('PASS  server.js guards title_credits TEXT widening via information_
 assert.ok(serverSrc.includes("app.get('/health'") && serverSrc.includes("Cache-Control', 'no-store'") && serverSrc.includes("pool.query('SELECT 1')"), 'Missing lightweight GET /health endpoint');
 console.log('PASS  server.js exposes lightweight GET /health with Cache-Control: no-store & DB check');
 
-console.log('\n8/8 security, cold-start, health & cross-browser hygiene checks passed.');
+// 9. Verify defense-in-depth isPrivateLanRequest rejects all proxy headers and fails closed on empty IP
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '127.0.0.1' } }), true);
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '::ffff:192.168.1.50' } }), true);
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '10.0.0.5' } }), true);
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '172.16.0.1' } }), true);
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '100.64.0.1' } }), true);
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '' } }), false, 'Empty IP must fail closed');
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: {} }), false, 'Missing IP must fail closed');
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '8.8.8.8' } }), false);
+assert.strictEqual(isPrivateLanRequest({ headers: {}, socket: { remoteAddress: '172.32.0.1' } }), false);
+for (const hdr of ['x-forwarded-for', 'cf-connecting-ip', 'cf-ray', 'forwarded', 'x-real-ip']) {
+  assert.strictEqual(
+    isPrivateLanRequest({ headers: { [hdr]: '203.0.113.10' }, socket: { remoteAddress: '127.0.0.1' } }),
+    false,
+    `Proxy header ${hdr} must be rejected`
+  );
+}
+console.log('PASS  isPrivateLanRequest rejects all proxy headers and fails closed on empty/public IPs');
+
+// 10. Verify main navbar /apps link & admin-only modal TV handoff buttons
+assert.ok(indexHtml.includes('id="navAppsBtn"') && indexHtml.includes('href="/apps"'), 'Missing /apps navbar link in index.html');
+assert.ok(modalJs.includes('id="modalQueueTvBtn"') && modalJs.includes('/api/tv/control/queue'), 'Missing + TV Queue button in modal.js');
+assert.ok(modalJs.includes('id="modalDirectPlayTvBtn"') && modalJs.includes('/api/tv/control/devices/all/command'), 'Missing Play on TV button in modal.js');
+console.log('PASS  index.html /apps link and admin-only modal TV handoff buttons are wired');
+
+console.log('\n10/10 security, cold-start, health & cross-browser hygiene checks passed.');
