@@ -2327,6 +2327,30 @@ function createTvControlPlane(deps = {}) {
     }
   });
 
+  // Idempotent consume of top queued item (TV-callable so non-admin TVs can auto-advance without double-pop)
+  router.post('/api/tv/control/queue/consume', requireTvOrWebAuth, async (req, res) => {
+    try {
+      const targetId = sanitizeQueueItemId(req.body?.id);
+      if (!targetId) {
+        return res.status(400).json({ error: 'Valid queue item id is required' });
+      }
+      const existing = await getSharedQueue();
+      if (existing.length > 0 && existing[0].id === targetId) {
+        const consumedItem = existing[0];
+        const saved = await persistSharedQueue(existing.slice(1));
+        await logAuditEvent(
+          req,
+          'TV_CONTROL_QUEUE_CONSUME',
+          `Consumed top queued item "${consumedItem.title}" (${consumedItem.mediaType} #${consumedItem.tmdbId})`
+        ).catch(() => {});
+        return res.json({ ok: true, consumed: true, item: consumedItem, queue: saved });
+      }
+      return res.json({ ok: true, consumed: false, queue: existing });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // List fleet devices, global design, recent logs, and profiles
   router.get('/api/tv/control/devices', requireAdmin, async (_req, res) => {
     try {

@@ -85,6 +85,29 @@ test('session:clearCache IPC and Launcher Diagnostics & Cache controls are wired
   assert.match(APP_JS, /api\.clearCache/);
 });
 
+test('1-Click LAN/Remote server route switcher pill and preferredRoute failover are wired', () => {
+  assert.match(INDEX_HTML, /id="serverRouteBtn"/);
+  assert.match(STYLES_CSS, /\.route-pill\b/);
+  assert.match(APP_JS, /preferredRoute:\s*'auto'/);
+  assert.match(APP_JS, /function getOrderedCandidates\(\)/);
+  assert.match(APP_JS, /state\.preferredRoute === 'fallback'/);
+  assert.match(APP_JS, /reloadActiveEmbeds/);
+  assert.match(APP_JS, /updateRoutePill/);
+  assert.match(APP_JS, /Primary/);
+  assert.match(APP_JS, /Fallback/);
+});
+
+test('Auto-updater banner supports 1-click restart-to-install and full status sync', () => {
+  assert.match(MAIN_JS, /ipcMain\.handle\(['"]updater:install['"]/);
+  assert.match(PRELOAD_JS, /installUpdate:\s*\(\)\s*=>\s*ipcRenderer\.invoke\(['"]updater:install['"]\)/);
+  assert.match(APP_JS, /ev\.status === 'checking'/);
+  assert.match(APP_JS, /ev\.status === 'available'/);
+  assert.match(APP_JS, /ev\.status === 'downloading' \|\| ev\.status === 'progress'/);
+  assert.match(APP_JS, /ev\.status === 'downloaded'/);
+  assert.match(APP_JS, /ev\.status === 'error'/);
+  assert.match(APP_JS, /\$\('topUpdateBtn'\)\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*if\s*\(state\.updaterStatus === 'downloaded'\)\s*\{\s*if\s*\(api && api\.installUpdate\)\s*api\.installUpdate\(\);/s);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

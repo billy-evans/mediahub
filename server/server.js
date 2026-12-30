@@ -22,6 +22,7 @@ const { pickBestMatch, parseLetterboxdHtml } = require('./lib/letterboxd-match')
 const { parseTvInfo, parseEpisodeFile, fileMatchesEpisode } = require('./lib/tv-parse');
 const { createTvControlPlane } = require('./lib/tv-control');
 const { createUpdatesRouter } = require('./lib/updates');
+const { createNotifier } = require('./lib/notifier');
 const { createDownloadProbe, getRemuxCandidatePath, matchDriveForPath } = require('./lib/download-probe');
 
 const app = express();
@@ -10239,6 +10240,9 @@ app.post('/api/share/verify/:token', async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 });
+
+const opsNotifier = createNotifier();
+opsNotifier.startHealthWatchdog();
 
 // ============================================================================
 // PERIODIC MAINTENANCE, HOURLY ON-THE-HOUR WAREHOUSE SYNC & AUTO-REMUX WATCHER

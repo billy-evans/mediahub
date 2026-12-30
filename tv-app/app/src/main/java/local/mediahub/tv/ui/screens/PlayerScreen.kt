@@ -122,6 +122,7 @@ import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.core.LocalProxy
 import local.mediahub.tv.core.MediaHubJson
 import local.mediahub.tv.core.ProgressUpdate
+import local.mediahub.tv.core.SharedQueueItemDto
 import local.mediahub.tv.core.StreamMetaDto
 import local.mediahub.tv.core.SubPrefsDto
 import local.mediahub.tv.core.captionLines
@@ -129,6 +130,8 @@ import local.mediahub.tv.core.SettingsStore
 import local.mediahub.tv.core.SubtitleTrackDto
 import local.mediahub.tv.ui.AppViewModel
 import local.mediahub.tv.ui.ResumePolicy
+import local.mediahub.tv.ui.UpNextPolicy
+import local.mediahub.tv.ui.UpNextTarget
 import local.mediahub.tv.ui.streamErrorMessage
 import local.mediahub.tv.ui.Route
 import local.mediahub.tv.ui.components.PickerOption
@@ -252,6 +255,15 @@ fun PlayerScreen(
     // means there is no such episode, so the button stays hidden.
     var prevEpisode by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var nextEpisode by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var nextEpisodeChecked by remember(route.mediaType, route.tmdbId, route.season, route.episode) {
+        mutableStateOf(route.mediaType != "tv" || route.trailerUrl != null)
+    }
+    var sharedQueue by remember(route.infoHash, route.season, route.episode) {
+        mutableStateOf<List<SharedQueueItemDto>>(emptyList())
+    }
+    var sharedQueueChecked by remember(route.infoHash, route.season, route.episode) {
+        mutableStateOf(false)
+    }
     var streamMeta by remember(route.infoHash, route.season, route.episode) {
         mutableStateOf<StreamMetaDto?>(null)
     }
@@ -1285,6 +1297,7 @@ fun PlayerScreen(
             }
             if (later != null && first != null) later.seasonNumber to first else null
         }
+        nextEpisodeChecked = true
     }
 
     // Scrubbing on the timeline: 5 s per press, 15 s then 30 s while the key is
@@ -2026,19 +2039,44 @@ fun PlayerScreen(
             else -> Double.MAX_VALUE
         }
 
-        val activeNextEpisode = nextEpisode
-        val showUpNext = route.mediaType == "tv" &&
-            route.trailerUrl == null &&
-            activeNextEpisode != null &&
+        val inCreditsWindow = route.trailerUrl == null &&
             prepared &&
             !upNextCancelled &&
             !overlayBlocked &&
             effectiveDurationSec > 0.0 &&
             positionSec >= creditsThresholdSec
 
+        LaunchedEffect(inCreditsWindow, nextEpisodeChecked, nextEpisode, sharedQueueChecked) {
+            if (inCreditsWindow && nextEpisodeChecked && nextEpisode == null && !sharedQueueChecked) {
+                sharedQueueChecked = true
+                sharedQueue = runCatching { api.getSharedQueue() }.getOrDefault(emptyList())
+            }
+        }
+
+        val upNextTarget = UpNextPolicy.resolve(
+            nextEpisode = if (route.mediaType == "tv") nextEpisode else null,
+            sharedQueue = sharedQueue,
+            currentTmdbId = route.tmdbId
+        )
+        val showUpNext = inCreditsWindow && upNextTarget != null
+
+        fun triggerUpNext(target: UpNextTarget) {
+            if (upNextTriggered) return
+            upNextTriggered = true
+            when (target) {
+                is UpNextTarget.NextEpisode -> playEpisode(target.season, target.episode)
+                is UpNextTarget.SharedQueue -> {
+                    val item = target.item
+                    val (nextSeason, nextEp) = UpNextPolicy.quickPlaySeasonEpisode(item)
+                    scope.launch { runCatching { api.consumeSharedQueueItem(item.id) } }
+                    vm.quickPlay(item.mediaType, item.tmdbId, nextSeason, nextEp)
+                }
+            }
+        }
+
         val latestIsPlaying by rememberUpdatedState(isPlaying)
-        LaunchedEffect(showUpNext, upNextCancelled, activeNextEpisode) {
-            if (!showUpNext || upNextCancelled || activeNextEpisode == null) {
+        LaunchedEffect(showUpNext, upNextCancelled, upNextTarget) {
+            if (!showUpNext || upNextCancelled || upNextTarget == null) {
                 upNextCountdown = 10
                 return@LaunchedEffect
             }
@@ -2049,9 +2087,8 @@ fun PlayerScreen(
                     upNextCountdown = (upNextCountdown - 1).coerceAtLeast(0)
                 }
             }
-            if (!upNextCancelled && !upNextTriggered) {
-                upNextTriggered = true
-                playEpisode(activeNextEpisode.first, activeNextEpisode.second)
+            if (!upNextCancelled) {
+                triggerUpNext(upNextTarget)
             }
         }
 
@@ -2082,18 +2119,30 @@ fun PlayerScreen(
         }
 
         AnimatedVisibility(
-            visible = showUpNext && activeNextEpisode != null,
+            visible = showUpNext && upNextTarget != null,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 34.dp, bottom = bottomRightOverlayPadding)
         ) {
-            activeNextEpisode?.let { (nextSeason, nextEp) ->
+            upNextTarget?.let { target ->
+                val heading = when (target) {
+                    is UpNextTarget.NextEpisode -> "Up Next in ${upNextCountdown}s"
+                    is UpNextTarget.SharedQueue -> "Up Next (Shared Queue) in ${upNextCountdown}s"
+                }
+                val subtitle = when (target) {
+                    is UpNextTarget.NextEpisode -> "Season ${target.season} · Episode ${target.episode}"
+                    is UpNextTarget.SharedQueue -> target.item.title
+                }
+                val primaryLabel = when (target) {
+                    is UpNextTarget.NextEpisode -> "Play Next"
+                    is UpNextTarget.SharedQueue -> "Play Now"
+                }
                 val cardShape = RoundedCornerShape(12.dp)
                 Column(
                     modifier = Modifier
-                        .widthIn(min = 260.dp, max = 340.dp)
+                        .widthIn(min = 260.dp, max = 380.dp)
                         .clip(cardShape)
                         .background(MediaHubColors.Surface)
                         .border(1.dp, MediaHubColors.BorderStrong, cardShape)
@@ -2102,7 +2151,7 @@ fun PlayerScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Up Next in ${upNextCountdown}s",
+                            text = heading,
                             color = MediaHubColors.TextPrimary,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
@@ -2113,7 +2162,7 @@ fun PlayerScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "Season $nextSeason · Episode $nextEp",
+                            text = subtitle,
                             color = MediaHubColors.TextMuted,
                             style = MaterialTheme.typography.bodySmall,
                             maxLines = 1,
@@ -2123,19 +2172,17 @@ fun PlayerScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TvButton(
-                            text = "Play Next",
+                            text = primaryLabel,
                             style = TvButtonStyle.Primary,
-                            onClick = {
-                                if (!upNextTriggered) {
-                                    upNextTriggered = true
-                                    playEpisode(nextSeason, nextEp)
-                                }
-                            }
+                            onClick = { triggerUpNext(target) }
                         )
                         TvButton(
                             text = "Cancel",
                             style = TvButtonStyle.Ghost,
-                            onClick = { upNextCancelled = true }
+                            onClick = {
+                                upNextCancelled = true
+                                runCatching { rootFocus.requestFocus() }
+                            }
                         )
                     }
                 }

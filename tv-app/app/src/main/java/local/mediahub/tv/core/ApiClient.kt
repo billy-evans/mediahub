@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonElement
@@ -24,6 +25,34 @@ import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 class ApiException(val status: Int, message: String) : IOException(message)
+
+@Serializable
+data class SharedQueueItemDto(
+    val id: String = "",
+    val tmdbId: Int = 0,
+    val mediaType: String = "movie",
+    val title: String = "",
+    val season: Int? = null,
+    val episode: Int? = null,
+    val addedBy: String = "",
+    val addedAt: String = ""
+)
+
+@Serializable
+data class SharedQueueResponseDto(
+    val queue: List<SharedQueueItemDto> = emptyList()
+)
+
+@Serializable
+private data class SharedQueueConsumeRequest(
+    val id: String
+)
+
+@Serializable
+data class SharedQueueConsumeResponseDto(
+    val ok: Boolean = false,
+    val consumed: Boolean = false
+)
 
 /**
  * Thin, typed wrapper over the MediaHub HTTP API.
@@ -174,6 +203,16 @@ class ApiClient(
 
     suspend inline fun <reified T> postJson(path: String, payload: T, timeoutSeconds: Long = 60): String =
         post(path, MediaHubJson.encodeToString(payload), timeoutSeconds)
+
+    suspend fun getSharedQueue(): List<SharedQueueItemDto> =
+        getAs<SharedQueueResponseDto>("/api/tv/control/queue").queue
+
+    suspend fun consumeSharedQueueItem(id: String): Boolean {
+        val cleanId = id.trim()
+        if (cleanId.isEmpty()) return false
+        val body = MediaHubJson.encodeToString(SharedQueueConsumeRequest(cleanId))
+        return postAs<SharedQueueConsumeResponseDto>("/api/tv/control/queue/consume", body).consumed
+    }
 
     /* ------------------------------------------------------------------ internals */
 

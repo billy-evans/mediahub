@@ -36,6 +36,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import local.mediahub.watchtower.data.NetResult
 import local.mediahub.watchtower.data.TvFleetDevice
+import local.mediahub.watchtower.data.TvQueueItem
 import local.mediahub.watchtower.di.Graph
 import local.mediahub.watchtower.ui.theme.*
 
@@ -56,6 +57,9 @@ fun TvRemoteScreen(nav: NavHostController) {
     var logLines by remember { mutableStateOf<List<String>>(emptyList()) }
     var loadingLogs by remember { mutableStateOf(false) }
     var logFilter by remember { mutableStateOf("") }
+    var queue by remember { mutableStateOf<List<TvQueueItem>>(emptyList()) }
+    var loadingQueue by remember { mutableStateOf(false) }
+    var queueBusy by remember { mutableStateOf(false) }
 
     fun fetchLogs() {
         val target = selectedId.takeIf { it.isNotBlank() && it != "all" }
@@ -144,7 +148,70 @@ fun TvRemoteScreen(nav: NavHostController) {
         }
     }
 
-    LaunchedEffect(Unit) { refreshFleet() }
+    fun refreshQueue() {
+        scope.launch {
+            loadingQueue = true
+            when (val r = repo.tvQueue()) {
+                is NetResult.Ok -> queue = r.value
+                is NetResult.Err -> statusBanner = "Queue load failed: ${r.message}"
+            }
+            loadingQueue = false
+        }
+    }
+
+    fun playNextOnTv() {
+        if (queue.isEmpty() || queueBusy) return
+        val target = selectedId.ifBlank { "all" }
+        scope.launch {
+            queueBusy = true
+            when (val r = repo.playNextQueued(target)) {
+                is NetResult.Ok -> {
+                    statusBanner = r.value.message ?: "Playing next queued item"
+                    when (val q = repo.tvQueue()) {
+                        is NetResult.Ok -> queue = q.value
+                        is NetResult.Err -> statusBanner = "Queue refresh failed: ${q.message}"
+                    }
+                }
+                is NetResult.Err -> statusBanner = "Play next failed: ${r.message}"
+            }
+            queueBusy = false
+        }
+    }
+
+    fun removeQueueItem(item: TvQueueItem) {
+        if (queueBusy) return
+        scope.launch {
+            queueBusy = true
+            when (val r = repo.removeTvQueueItem(item.id)) {
+                is NetResult.Ok -> {
+                    queue = r.value
+                    statusBanner = "Removed from queue: ${item.title}"
+                }
+                is NetResult.Err -> statusBanner = "Remove failed: ${r.message}"
+            }
+            queueBusy = false
+        }
+    }
+
+    fun clearQueue() {
+        if (queue.isEmpty() || queueBusy) return
+        scope.launch {
+            queueBusy = true
+            when (val r = repo.clearTvQueue()) {
+                is NetResult.Ok -> {
+                    queue = r.value
+                    statusBanner = "Shared queue cleared"
+                }
+                is NetResult.Err -> statusBanner = "Clear queue failed: ${r.message}"
+            }
+            queueBusy = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refreshFleet()
+        refreshQueue()
+    }
 
     Scaffold(
         containerColor = WtBackground,
@@ -158,7 +225,10 @@ fun TvRemoteScreen(nav: NavHostController) {
                 },
                 title = { Text("TV Remote & Fleet", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 actions = {
-                    IconButton(onClick = { refreshFleet() }) {
+                    IconButton(onClick = {
+                        refreshFleet()
+                        refreshQueue()
+                    }) {
                         Icon(Icons.Filled.Refresh, "Refresh", tint = WtText)
                     }
                 }
@@ -416,6 +486,170 @@ fun TvRemoteScreen(nav: NavHostController) {
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+
+            // Shared Up-Next Queue Card
+            item {
+                Surface(
+                    color = WtSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WtBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    "SHARED UP-NEXT QUEUE",
+                                    color = WtTextFaint,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Black,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (queue.isNotEmpty()) {
+                                    Surface(
+                                        color = WtElevated,
+                                        shape = RoundedCornerShape(999.dp),
+                                        border = BorderStroke(1.dp, WtBorder)
+                                    ) {
+                                        Text(
+                                            "${queue.size}",
+                                            color = WtTextMuted,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { clearQueue() },
+                                enabled = queue.isNotEmpty() && !queueBusy,
+                                border = BorderStroke(1.dp, WtBorderStrong),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = WtElevated,
+                                    contentColor = WtText,
+                                    disabledContentColor = WtTextFaint
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text("Clear", maxLines = 1, softWrap = false, style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+
+                        if (loadingQueue && queue.isEmpty()) {
+                            Text(
+                                "Loading queue…",
+                                color = WtTextMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else if (queue.isEmpty()) {
+                            Text(
+                                "Queue is empty",
+                                color = WtTextMuted,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        } else {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                queue.forEachIndexed { index, item ->
+                                    val isTv = item.mediaType.equals("tv", ignoreCase = true)
+                                    Surface(
+                                        color = WtElevated,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, if (index == 0) WtAccent else WtBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                                        ) {
+                                            Surface(
+                                                color = WtBackground,
+                                                shape = RoundedCornerShape(6.dp),
+                                                border = BorderStroke(1.dp, WtBorder)
+                                            ) {
+                                                Text(
+                                                    item.badgeLabel(),
+                                                    color = if (isTv) WtInfo else WtTextMuted,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Text(
+                                                item.title,
+                                                color = WtText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            IconButton(
+                                                onClick = { removeQueueItem(item) },
+                                                enabled = !queueBusy,
+                                                modifier = Modifier.size(32.dp)
+                                            ) {
+                                                Text(
+                                                    "×",
+                                                    color = if (queueBusy) WtTextFaint else WtTextMuted,
+                                                    style = MaterialTheme.typography.titleMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = { playNextOnTv() },
+                            enabled = queue.isNotEmpty() && !queueBusy,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = WtAccent,
+                                contentColor = WtText,
+                                disabledContainerColor = WtElevated,
+                                disabledContentColor = WtTextFaint
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (queueBusy) "Updating Queue…" else "Play Next on TV",
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

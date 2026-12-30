@@ -211,6 +211,35 @@ class WatchtowerRepository(
             err("GET", "/api/tv/control/devices/$deviceId/logcat", e)
         }
 
+    suspend fun tvQueue(): NetResult<List<TvQueueItem>> =
+        try {
+            NetResult.Ok(api.getTvQueue())
+        } catch (e: Exception) {
+            err("GET", "/api/tv/control/queue", e)
+        }
+
+    suspend fun removeTvQueueItem(id: String): NetResult<List<TvQueueItem>> =
+        try {
+            NetResult.Ok(api.removeTvQueueItem(id))
+        } catch (e: Exception) {
+            err("DELETE", "/api/tv/control/queue/$id", e)
+        }
+
+    suspend fun clearTvQueue(): NetResult<List<TvQueueItem>> =
+        try {
+            NetResult.Ok(api.clearTvQueue())
+        } catch (e: Exception) {
+            err("DELETE", "/api/tv/control/queue", e)
+        }
+
+    suspend fun playNextQueued(deviceId: String): NetResult<Ack> =
+        try {
+            api.playNextQueued(deviceId)
+            NetResult.Ok(Ack(success = true, message = "Playing next queued item"))
+        } catch (e: Exception) {
+            err("POST", "/api/tv/control/devices/$deviceId/command", e)
+        }
+
     suspend fun downloads(q: String? = null, state: String? = null, sort: String? = null): NetResult<DownloadsResponse> {
         val qs = buildList {
             if (!q.isNullOrBlank()) add("q=${enc(q)}")

@@ -8,6 +8,7 @@
     serverUrl: 'http://localhost:3000',
     fallbackServerUrl: '',
     activeServerUrl: 'http://localhost:3000',
+    preferredRoute: 'auto',
     appVersion: '1.7.0',
     platform: '',
     arch: '',
@@ -138,6 +139,48 @@
     }
   }
 
+  function getOrderedCandidates() {
+    const primary = state.serverUrl;
+    const fallback = state.fallbackServerUrl && state.fallbackServerUrl !== primary ? state.fallbackServerUrl : '';
+    if (!fallback) return [primary].filter(Boolean);
+    if (state.preferredRoute === 'fallback') return [fallback, primary].filter(Boolean);
+    return [primary, fallback].filter(Boolean);
+  }
+
+  function reloadActiveEmbeds() {
+    const routes = {
+      cinema: state.activeServerUrl,
+      tvstudio: `${state.activeServerUrl}/tv-control`,
+      admin: `${state.activeServerUrl}/admin.html`
+    };
+    Object.keys(routes).forEach((key) => {
+      if (state.loadedEmbeds[key]) {
+        const wv = $(`webview-${key}`);
+        if (wv) wv.src = routes[key];
+      }
+    });
+  }
+
+  function updateRoutePill({ online, usedFallback = false, rttMs = null }) {
+    const btn = $('serverRouteBtn');
+    if (!btn) return;
+    const hasFallback = Boolean(state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl);
+    btn.disabled = !hasFallback;
+    if (online) {
+      const routeLabel = usedFallback ? 'Fallback' : 'Primary';
+      const rttSuffix = typeof rttMs === 'number' && Number.isFinite(rttMs) ? ` · ${rttMs}ms` : '';
+      btn.textContent = `${routeLabel}${rttSuffix}`;
+      btn.className = 'badge badge-ok route-pill';
+      btn.title = hasFallback
+        ? `${state.activeServerUrl} — Click to switch to ${usedFallback ? 'Primary' : 'Fallback'}`
+        : state.activeServerUrl;
+    } else {
+      btn.textContent = 'Offline';
+      btn.className = 'badge badge-red route-pill';
+      btn.title = hasFallback ? 'Server unreachable — Click to retry alternate route' : 'Server unreachable';
+    }
+  }
+
   async function tryFetchManifest(baseUrl) {
     const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
     const startedAt = now();
@@ -154,22 +197,22 @@
   async function refreshServerManifest() {
     const pill = $('serverConnPill');
     const txt = $('serverConnText');
-    const candidates = [state.serverUrl, state.fallbackServerUrl].filter(Boolean);
+    const candidates = getOrderedCandidates();
     let lastErr = null;
     for (const candidate of candidates) {
       try {
         const { data, rttMs } = await tryFetchManifest(candidate);
-        if (state.activeServerUrl !== candidate) {
+        const routeChanged = state.activeServerUrl !== candidate;
+        if (routeChanged) {
           state.activeServerUrl = candidate;
-          state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false };
+          reloadActiveEmbeds();
         }
         state.manifest = data;
         state.latencyMs = rttMs;
         const usedFallback = candidate !== state.serverUrl;
         pill.className = 'conn-pill ok';
         txt.textContent = usedFallback ? 'Online (Remote)' : 'Server Online';
-        $('stageServerBadge').textContent = candidate.replace(/^https?:\/\//, '');
-        $('stageServerBadge').className = 'badge badge-ok';
+        updateRoutePill({ online: true, usedFallback, rttMs });
         $('hubServerStatus').textContent = usedFallback ? 'Remote OK' : 'Online';
         updateLatencyDisplay(rttMs);
         updateDiagnosticsDisplay();
@@ -189,8 +232,7 @@
     state.latencyMs = null;
     pill.className = 'conn-pill err';
     txt.textContent = 'Server Unreachable';
-    $('stageServerBadge').textContent = 'Offline';
-    $('stageServerBadge').className = 'badge badge-red';
+    updateRoutePill({ online: false });
     $('hubServerStatus').textContent = 'Offline';
     updateLatencyDisplay(null);
     updateDiagnosticsDisplay();
@@ -211,22 +253,32 @@
     if (ev.status === 'checking') {
       text.textContent = 'Checking GitHub Releases for updates…';
       btn.classList.add('hidden');
+      progWrap.classList.add('hidden');
+      topBtn.classList.add('hidden');
+      dot.classList.add('hidden');
     } else if (ev.status === 'available') {
       state.updaterVersion = ev.version;
       text.textContent = `Update available: v${ev.version}`;
       btn.textContent = `Download & Install v${ev.version}`;
       btn.classList.remove('hidden');
+      progWrap.classList.add('hidden');
       topBtn.textContent = `Update Ready (v${ev.version})`;
       topBtn.classList.remove('hidden');
       dot.classList.remove('hidden');
-    } else if (ev.status === 'downloading') {
-      text.textContent = `Downloading update… ${ev.percent || 0}%`;
+    } else if (ev.status === 'downloading' || ev.status === 'progress') {
+      const pct = Math.max(0, Math.min(100, Math.round(Number(ev.percent) || 0)));
+      text.textContent = `Downloading update… ${pct}%`;
       progWrap.classList.remove('hidden');
-      progBar.style.width = `${ev.percent || 0}%`;
+      progBar.style.width = `${pct}%`;
       btn.classList.add('hidden');
+      topBtn.textContent = `Downloading ${pct}%`;
+      topBtn.classList.remove('hidden');
+      dot.classList.remove('hidden');
     } else if (ev.status === 'downloaded') {
-      text.textContent = `v${ev.version} downloaded — ready to install & relaunch!`;
+      const ver = ev.version || state.updaterVersion || '';
+      text.textContent = `${ver ? `v${ver} ` : ''}downloaded — ready to install & relaunch!`;
       progWrap.classList.add('hidden');
+      progBar.style.width = '100%';
       btn.textContent = 'Restart & Install Now';
       btn.classList.remove('hidden');
       topBtn.textContent = 'Restart & Install Update';
@@ -236,8 +288,14 @@
       text.textContent = `Up to date (v${ev.version || state.appVersion})`;
       btn.classList.add('hidden');
       progWrap.classList.add('hidden');
+      topBtn.classList.add('hidden');
+      dot.classList.add('hidden');
     } else if (ev.status === 'error') {
       text.textContent = `Update check error: ${ev.message || 'Unknown error'}`;
+      btn.classList.add('hidden');
+      progWrap.classList.add('hidden');
+      topBtn.classList.add('hidden');
+      dot.classList.add('hidden');
     }
   }
 
@@ -265,6 +323,11 @@
       btn.addEventListener('click', () => switchView(btn.getAttribute('data-jump')));
     });
     $('launchCinemaPrimaryBtn').addEventListener('click', () => switchView('cinema'));
+    $('serverRouteBtn').addEventListener('click', async () => {
+      if (!state.fallbackServerUrl || state.fallbackServerUrl === state.serverUrl) return;
+      state.preferredRoute = state.activeServerUrl === state.fallbackServerUrl ? 'primary' : 'fallback';
+      await refreshServerManifest();
+    });
     $('shortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(!state.shortcutsOpen));
     $('closeShortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(false));
     $('shortcutsModal').addEventListener('click', (e) => {
@@ -296,8 +359,14 @@
     };
     $('updaterActionBtn').addEventListener('click', runUpdateAction);
     $('topUpdateBtn').addEventListener('click', () => {
+      if (state.updaterStatus === 'downloaded') {
+        if (api && api.installUpdate) api.installUpdate();
+        return;
+      }
       switchView('updates');
-      runUpdateAction();
+      if (state.updaterStatus === 'available') {
+        runUpdateAction();
+      }
     });
 
     $('clearCacheBtn').addEventListener('click', async () => {
@@ -337,6 +406,7 @@
           : await api.setServerUrl(nextUrl);
         state.serverUrl = updated.serverUrl;
         state.fallbackServerUrl = updated.fallbackServerUrl || '';
+        state.preferredRoute = 'auto';
         state.activeServerUrl = state.serverUrl;
         state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false };
         $('settingsSaveMsg').textContent = 'Saved! Reconnecting…';

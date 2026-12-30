@@ -123,6 +123,81 @@ test.describe('Multi-Device TV Design Studio & Fleet Control (/tv-control.html)'
       await expect(page.locator('#captureScreenBtn')).toBeVisible();
       await expect(page.locator('#viewLogcatBtn')).toBeVisible();
 
+      // Verify Perf HUD toggle button is visible & clickable without errors
+      const perfHudBtn = page.locator('[data-cmd="togglePerfHud"]');
+      await expect(perfHudBtn).toBeVisible();
+      await perfHudBtn.click();
+
+      // Verify Storage Cleanup modal opens, never lists pinned items, and closes cleanly
+      const dlRes = await context.request.get(`${BASE_URL}/api/downloads`, {
+        headers: { Cookie: `mh_session=${token}` }
+      });
+      const pinnedHashes = dlRes.ok()
+        ? ((await dlRes.json()).items || [])
+            .filter((it) => it && it.downloadMeta && it.downloadMeta.isPermanent)
+            .map((it) => it.downloadMeta.infoHash || it.lastInfoHash)
+            .filter(Boolean)
+        : [];
+      await page.locator('#storageCleanupBtn').click();
+      await expect(page.locator('#storageCleanupModal')).toBeVisible();
+      await expect(page.locator('#storageReclaimBadge')).toBeVisible();
+      for (const h of pinnedHashes) {
+        await expect(page.locator(`#storageCleanupList [data-cleanup-hash="${h}"]`)).toHaveCount(0);
+      }
+      await page.locator('#closeStorageCleanupBtn').click();
+      await expect(page.locator('#storageCleanupModal')).toBeHidden();
+
+      // Verify Shared Up-Next Queue add, reorder, remove, clear + single-line badges
+      await expect(page.locator('#sharedQueueAddForm')).toBeVisible();
+      await page.locator('#queueTitleInput').fill('Dune: Part Two');
+      await page.locator('#queueTmdbIdInput').fill('693134');
+      await page.locator('#queueMediaTypeSelect').selectOption('movie');
+      await page.locator('#sharedQueueAddForm button[type="submit"]').click();
+      await expect(page.locator('#sharedQueueList')).toContainText('Dune: Part Two', { timeout: 5000 });
+      await expect(page.locator('#sharedQueueCountBadge')).toContainText('1 queued');
+      await expect(page.locator('#playTopQueueBtn')).toBeEnabled();
+
+      await page.locator('#queueTitleInput').fill('Breaking Bad');
+      await page.locator('#queueTmdbIdInput').fill('1396');
+      await page.locator('#queueMediaTypeSelect').selectOption('tv');
+      await expect(page.locator('#queueTvExtraRow')).toBeVisible();
+      await page.locator('#queueSeasonInput').fill('1');
+      await page.locator('#queueEpisodeInput').fill('2');
+      await page.locator('#sharedQueueAddForm button[type="submit"]').click();
+      await expect(page.locator('#sharedQueueList')).toContainText('Breaking Bad', { timeout: 5000 });
+      await expect(page.locator('#sharedQueueList')).toContainText('S1E2');
+      await expect(page.locator('#sharedQueueCountBadge')).toContainText('2 queued');
+
+      // Reorder second item up to #1
+      await page.locator('#sharedQueueList .queue-item').nth(1).locator('[data-queue-move="up"]').click();
+      await expect(page.locator('#sharedQueueList .queue-item').first()).toContainText('Breaking Bad', { timeout: 5000 });
+      await expect(page.locator('#sharedQueueList .queue-item').first()).toContainText('Up Next');
+
+      // Check single-line pills & zero horizontal overflow with populated Shared Queue on mobile (390x844) & desktop (1440x900)
+      for (const vp of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+        await page.setViewportSize(vp);
+        await page.waitForTimeout(100);
+        const queueOverflow = await page.evaluate(() =>
+          document.documentElement.scrollWidth > document.documentElement.clientWidth + 2
+        );
+        expect(queueOverflow, `Shared Queue horizontal overflow at ${vp.width}x${vp.height}`).toBe(false);
+        const queueWrapped = await page.evaluate(() =>
+          Array.from(document.querySelectorAll('#sharedQueueList .badge, #sharedQueueCountBadge'))
+            .filter((el) => el.offsetParent !== null)
+            .filter((el) => getComputedStyle(el).whiteSpace !== 'nowrap')
+            .map((el) => el.textContent.trim())
+        );
+        expect(queueWrapped).toEqual([]);
+      }
+
+      // Remove top item, then clear remaining item via dialog accept
+      await page.locator('#sharedQueueList .queue-item').first().locator('[data-queue-remove]').click();
+      await expect(page.locator('#sharedQueueCountBadge')).toContainText('1 queued', { timeout: 5000 });
+      page.once('dialog', (d) => d.accept());
+      await page.locator('#clearQueueBtn').click();
+      await expect(page.locator('#sharedQueueCountBadge')).toContainText('0 queued', { timeout: 5000 });
+      await expect(page.locator('#playTopQueueBtn')).toBeDisabled();
+
       // Verify all 5 group tabs exist
       for (const grp of ['core', 'title', 'secondary', 'shell', 'presets']) {
         await expect(page.locator(`[data-group-tab="${grp}"]`)).toBeVisible();

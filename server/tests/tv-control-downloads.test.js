@@ -713,6 +713,61 @@ function openSse(port, reqPath, roleHeader) {
       await httpRequest(port, 'DELETE', '/api/tv/control/devices/queue-test-tv', { roleHeader: 'admin' });
     });
 
+    await check('POST /api/tv/control/queue/consume is idempotent and callable by non-admin TVs', async () => {
+      const a1 = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { tmdbId: 550, mediaType: 'movie', title: 'Fight Club' }
+      });
+      const a2 = await httpRequest(port, 'POST', '/api/tv/control/queue', {
+        roleHeader: 'admin',
+        body: { tmdbId: 155, mediaType: 'movie', title: 'The Dark Knight' }
+      });
+      const id1 = a1.json.item.id;
+      const id2 = a2.json.item.id;
+
+      // Anonymous rejected
+      const anon = await httpRequest(port, 'POST', '/api/tv/control/queue/consume', { body: { id: id1 } });
+      assert.strictEqual(anon.status, 401);
+
+      // Missing id rejected
+      const bad = await httpRequest(port, 'POST', '/api/tv/control/queue/consume', { roleHeader: 'user', body: {} });
+      assert.strictEqual(bad.status, 400);
+
+      // Non-top id does NOT pop anything
+      const notTop = await httpRequest(port, 'POST', '/api/tv/control/queue/consume', {
+        roleHeader: 'user',
+        body: { id: id2 }
+      });
+      assert.strictEqual(notTop.status, 200);
+      assert.strictEqual(notTop.json.consumed, false);
+      assert.strictEqual(notTop.json.queue.length, 2);
+
+      // Non-admin TV consumes top item cleanly
+      const firstConsume = await httpRequest(port, 'POST', '/api/tv/control/queue/consume', {
+        roleHeader: 'user',
+        body: { id: id1 }
+      });
+      assert.strictEqual(firstConsume.status, 200);
+      assert.strictEqual(firstConsume.json.ok, true);
+      assert.strictEqual(firstConsume.json.consumed, true);
+      assert.strictEqual(firstConsume.json.item.id, id1);
+      assert.strictEqual(firstConsume.json.queue.length, 1);
+      assert.strictEqual(firstConsume.json.queue[0].id, id2);
+
+      // Second TV calling consume with same id is idempotent (no double-pop!)
+      const secondConsume = await httpRequest(port, 'POST', '/api/tv/control/queue/consume', {
+        roleHeader: 'user',
+        body: { id: id1 }
+      });
+      assert.strictEqual(secondConsume.status, 200);
+      assert.strictEqual(secondConsume.json.consumed, false);
+      assert.strictEqual(secondConsume.json.queue.length, 1);
+      assert.strictEqual(secondConsume.json.queue[0].id, id2);
+
+      // Clear queue
+      await httpRequest(port, 'DELETE', '/api/tv/control/queue', { roleHeader: 'admin' });
+    });
+
     await check('Heartbeat registers device and persists live state', async () => {
       const r = await httpRequest(port, 'POST', '/api/tv/control/heartbeat', {
         roleHeader: 'user',

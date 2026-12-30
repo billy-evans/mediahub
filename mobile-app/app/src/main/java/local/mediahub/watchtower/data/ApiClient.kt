@@ -2,13 +2,44 @@ package local.mediahub.watchtower.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import local.mediahub.watchtower.domain.ApiError
+import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
+
+@Serializable
+data class TvQueueItem(
+    val id: String = "",
+    val tmdbId: Int = 0,
+    val mediaType: String = "movie",
+    val title: String = "",
+    val season: Int? = null,
+    val episode: Int? = null,
+    val addedBy: String = "",
+    val addedAt: String = ""
+) {
+    fun badgeLabel(): String = if (mediaType.equals("tv", ignoreCase = true)) {
+        val s = season ?: 0
+        val e = episode ?: 0
+        if (s > 0 && e > 0) "S%02dE%02d".format(java.util.Locale.US, s, e) else "TV"
+    } else {
+        "Movie"
+    }
+}
+
+@Serializable
+data class TvQueueResponse(
+    val ok: Boolean = true,
+    val queue: List<TvQueueItem> = emptyList(),
+    val removedId: String? = null
+)
 
 class ApiException(
     val status: Int,
@@ -163,6 +194,24 @@ class ApiClient(private val store: SessionCookies) {
 
     internal suspend inline fun <reified T> post(path: String, body: String? = null): T =
         json.decodeFromString<T>(raw("POST", path, body))
+
+    internal suspend inline fun <reified T> delete(path: String): T =
+        json.decodeFromString<T>(raw("DELETE", path, null))
+
+    suspend fun getTvQueue(): List<TvQueueItem> =
+        get<TvQueueResponse>("/api/tv/control/queue").queue
+
+    suspend fun removeTvQueueItem(id: String): List<TvQueueItem> =
+        delete<TvQueueResponse>("/api/tv/control/queue/${URLEncoder.encode(id, "UTF-8")}").queue
+
+    suspend fun clearTvQueue(): List<TvQueueItem> =
+        delete<TvQueueResponse>("/api/tv/control/queue").queue
+
+    suspend fun playNextQueued(deviceId: String): String {
+        val target = URLEncoder.encode(deviceId.ifBlank { "all" }, "UTF-8")
+        val body = buildJsonObject { put("command", "playNextQueued") }.toString()
+        return raw("POST", "/api/tv/control/devices/$target/command", body)
+    }
 
     suspend fun login(base: String, username: String, password: String): MeUser {
         baseUrl = base.trimEnd('/')
