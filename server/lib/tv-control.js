@@ -1432,7 +1432,8 @@ const TV_CONTROL_COMMANDS = new Set([
   'mute',
   'dpad',
   'checkUpdate',
-  'installUpdate'
+  'installUpdate',
+  'togglePerfHud'
 ]);
 
 function cloneDefaultDesignConfig() {

@@ -4,9 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -19,6 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.FocusRequester
@@ -31,6 +37,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import kotlinx.coroutines.launch
+import local.mediahub.tv.BuildConfig
 import local.mediahub.tv.core.MediaItemDto
 import local.mediahub.tv.core.WatchlistDto
 import local.mediahub.tv.ui.components.AdaptiveNavigationShell
@@ -157,6 +164,52 @@ fun AppRoot(
                 }
             }
         }
+
+        if (vm.showPerfHud) {
+            PerfHudOverlay(
+                vm = vm,
+                modifier = Modifier.align(Alignment.TopStart)
+            )
+        }
+    }
+}
+
+@Composable
+private fun PerfHudOverlay(
+    vm: AppViewModel,
+    modifier: Modifier = Modifier
+) {
+    var heapUsedMb by remember { mutableLongStateOf(0L) }
+    var heapMaxMb by remember { mutableLongStateOf(1L) }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            val rt = Runtime.getRuntime()
+            heapUsedMb = ((rt.totalMemory() - rt.freeMemory()) / (1024L * 1024L)).coerceAtLeast(0L)
+            heapMaxMb = (rt.maxMemory() / (1024L * 1024L)).coerceAtLeast(1L)
+            kotlinx.coroutines.delay(1_000L)
+        }
+    }
+
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        modifier = modifier
+            .padding(start = 20.dp, top = 16.dp)
+            .clip(shape)
+            .background(MediaHubColors.Surface)
+            .border(1.dp, MediaHubColors.Border, shape)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    ) {
+        Text(
+            text = "Build ${BuildConfig.VERSION_CODE} · RAM ${heapUsedMb}/${heapMaxMb} MB · SSE ${if (vm.controlConnected) "Live" else "Off"}",
+            color = MediaHubColors.TextPrimary,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFeatureSettings = "tnum"
+            ),
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

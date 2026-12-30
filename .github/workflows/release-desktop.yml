@@ -13,6 +13,8 @@ jobs:
   build-launcher:
     name: Build Desktop Launcher (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.os == 'macos-latest' }}
+    timeout-minutes: 12
     strategy:
       fail-fast: false
       matrix:

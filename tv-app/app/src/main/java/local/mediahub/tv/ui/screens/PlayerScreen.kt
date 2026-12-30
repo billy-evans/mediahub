@@ -122,6 +122,7 @@ import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.core.LocalProxy
 import local.mediahub.tv.core.MediaHubJson
 import local.mediahub.tv.core.ProgressUpdate
+import local.mediahub.tv.core.StreamMetaDto
 import local.mediahub.tv.core.SubPrefsDto
 import local.mediahub.tv.core.captionLines
 import local.mediahub.tv.core.SettingsStore
@@ -251,6 +252,18 @@ fun PlayerScreen(
     // means there is no such episode, so the button stays hidden.
     var prevEpisode by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var nextEpisode by remember { mutableStateOf<Pair<Int, Int>?>(null) }
+    var streamMeta by remember(route.infoHash, route.season, route.episode) {
+        mutableStateOf<StreamMetaDto?>(null)
+    }
+    var upNextCancelled by remember(route.infoHash, route.season, route.episode) {
+        mutableStateOf(false)
+    }
+    var upNextCountdown by remember(route.infoHash, route.season, route.episode) {
+        mutableIntStateOf(10)
+    }
+    var upNextTriggered by remember(route.infoHash, route.season, route.episode) {
+        mutableStateOf(false)
+    }
     // Which row of the controls the remote is on. None means it is on the film,
     // where the D-pad acts directly on playback. Two rows, in the Disney+
     // order: the timeline sits above the button bar.
@@ -438,6 +451,17 @@ fun PlayerScreen(
             vm.hub.subtitles(route.infoHash, route.tmdbId, route.mediaType, route.season, route.episode)
         }.getOrNull() ?: return@LaunchedEffect
         subtitleTracks = response.tracks
+    }
+
+    LaunchedEffect(route.infoHash, route.mediaType, route.season, route.episode, route.trailerUrl) {
+        if (route.infoHash.isBlank() || route.trailerUrl != null) return@LaunchedEffect
+        streamMeta = runCatching {
+            vm.hub.streamMeta(
+                infoHash = route.infoHash,
+                season = if (route.mediaType == "tv") route.season else null,
+                episode = if (route.mediaType == "tv") route.episode else null
+            )
+        }.getOrNull()
     }
 
     // The viewer's saved offset and last chosen tracks. The title's own
@@ -1974,6 +1998,148 @@ fun PlayerScreen(
                 prefs = subPrefs,
                 bottomPadding = if (controlsVisible) 168.dp else 64.dp
             )
+        }
+
+        val overlayBlocked = ended ||
+            errorText != null ||
+            subtitlePickerOpen ||
+            audioPickerOpen ||
+            stylePanelOpen ||
+            audioDelayPanelOpen ||
+            statsPanelOpen ||
+            playerMenuOpen ||
+            partyPanelOpen
+
+        val meta = streamMeta
+        val positionSec = positionMs / 1000.0
+        val effectiveDurationSec = if (durationMs > 0L) {
+            durationMs / 1000.0
+        } else {
+            meta?.durationSec ?: 0.0
+        }
+
+        val creditsStart = meta?.creditsStartSec
+        val creditsThresholdSec = when {
+            meta?.hasCreditsChapter == true && creditsStart != null && creditsStart > 0.0 ->
+                creditsStart
+            effectiveDurationSec > 30.0 -> effectiveDurationSec * 0.92
+            else -> Double.MAX_VALUE
+        }
+
+        val activeNextEpisode = nextEpisode
+        val showUpNext = route.mediaType == "tv" &&
+            route.trailerUrl == null &&
+            activeNextEpisode != null &&
+            prepared &&
+            !upNextCancelled &&
+            !overlayBlocked &&
+            effectiveDurationSec > 0.0 &&
+            positionSec >= creditsThresholdSec
+
+        val latestIsPlaying by rememberUpdatedState(isPlaying)
+        LaunchedEffect(showUpNext, upNextCancelled, activeNextEpisode) {
+            if (!showUpNext || upNextCancelled || activeNextEpisode == null) {
+                upNextCountdown = 10
+                return@LaunchedEffect
+            }
+            upNextCountdown = 10
+            while (upNextCountdown > 0) {
+                delay(1_000L)
+                if (latestIsPlaying) {
+                    upNextCountdown = (upNextCountdown - 1).coerceAtLeast(0)
+                }
+            }
+            if (!upNextCancelled && !upNextTriggered) {
+                upNextTriggered = true
+                playEpisode(activeNextEpisode.first, activeNextEpisode.second)
+            }
+        }
+
+        val introStartSec = streamMeta?.introStartSec ?: 0.0
+        val introEndSec = streamMeta?.introEndSec ?: 0.0
+        val showSkipIntro = streamMeta?.hasIntroChapter == true &&
+            introEndSec > introStartSec &&
+            positionSec >= introStartSec &&
+            positionSec <= introEndSec - 1.0 &&
+            !showUpNext &&
+            !overlayBlocked
+
+        val bottomRightOverlayPadding = if (controlsVisible) 168.dp else 48.dp
+
+        AnimatedVisibility(
+            visible = showSkipIntro,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 34.dp, bottom = bottomRightOverlayPadding)
+        ) {
+            TvButton(
+                text = "Skip Intro →",
+                style = TvButtonStyle.Primary,
+                onClick = { seekTo((introEndSec * 1000.0).toLong()) }
+            )
+        }
+
+        AnimatedVisibility(
+            visible = showUpNext && activeNextEpisode != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 34.dp, bottom = bottomRightOverlayPadding)
+        ) {
+            activeNextEpisode?.let { (nextSeason, nextEp) ->
+                val cardShape = RoundedCornerShape(12.dp)
+                Column(
+                    modifier = Modifier
+                        .widthIn(min = 260.dp, max = 340.dp)
+                        .clip(cardShape)
+                        .background(MediaHubColors.Surface)
+                        .border(1.dp, MediaHubColors.BorderStrong, cardShape)
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Up Next in ${upNextCountdown}s",
+                            color = MediaHubColors.TextPrimary,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Season $nextSeason · Episode $nextEp",
+                            color = MediaHubColors.TextMuted,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TvButton(
+                            text = "Play Next",
+                            style = TvButtonStyle.Primary,
+                            onClick = {
+                                if (!upNextTriggered) {
+                                    upNextTriggered = true
+                                    playEpisode(nextSeason, nextEp)
+                                }
+                            }
+                        )
+                        TvButton(
+                            text = "Cancel",
+                            style = TvButtonStyle.Ghost,
+                            onClick = { upNextCancelled = true }
+                        )
+                    }
+                }
+            }
         }
 
     }

@@ -282,8 +282,16 @@ class MediaHubApi(private val api: ApiClient) {
         )
     }
 
-    suspend fun streamMeta(infoHash: String, mediaType: String, season: Int, episode: Int): StreamMetaDto {
-        val query = if (mediaType == "tv") "?season=$season&episode=$episode" else ""
+    suspend fun streamMeta(
+        infoHash: String,
+        season: Int? = null,
+        episode: Int? = null
+    ): StreamMetaDto {
+        val params = buildList {
+            if (season != null && season > 0) add("season=$season")
+            if (episode != null && episode > 0) add("episode=$episode")
+        }
+        val query = if (params.isEmpty()) "" else "?" + params.joinToString("&")
         return api.getAs("/api/stream/meta/$infoHash$query", timeoutSeconds = 30)
     }
 

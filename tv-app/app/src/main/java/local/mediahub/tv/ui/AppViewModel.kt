@@ -423,6 +423,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var controlConnected by mutableStateOf(false)
         private set
+    var showPerfHud by mutableStateOf(false)
     var availableUpdate by mutableStateOf<local.mediahub.tv.core.AppUpdateInfo?>(null)
         private set
     var updateChecking by mutableStateOf(false)
@@ -1677,6 +1678,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
             "syncLabels" -> {
                 loadLabelConfig()
+            }
+
+            "togglePerfHud" -> {
+                val explicit = boolVal("enabled")
+                showPerfHud = explicit ?: !showPerfHud
+                toasts.info(if (showPerfHud) "Performance HUD enabled" else "Performance HUD hidden")
             }
 
             "search" -> {

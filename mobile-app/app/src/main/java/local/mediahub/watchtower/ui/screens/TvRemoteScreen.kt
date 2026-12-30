@@ -1,8 +1,10 @@
 package local.mediahub.watchtower.ui.screens
 
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,12 +19,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import local.mediahub.watchtower.data.NetResult
@@ -42,6 +49,37 @@ fun TvRemoteScreen(nav: NavHostController) {
     var selectedId by remember { mutableStateOf("all") }
     var statusBanner by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
+    var screenBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var capturingScreen by remember { mutableStateOf(false) }
+
+    fun captureScreen() {
+        val target = selectedId.takeIf { it.isNotBlank() && it != "all" }
+            ?: devices.firstOrNull { it.adbTarget.isNotBlank() }?.deviceId
+            ?: devices.firstOrNull()?.deviceId
+        if (target.isNullOrBlank()) {
+            statusBanner = "No TV available to capture."
+            return
+        }
+        scope.launch {
+            capturingScreen = true
+            statusBanner = "Capturing live TV screen…"
+            when (val r = repo.tvScreenshotBytes(target)) {
+                is NetResult.Ok -> {
+                    val bmp = withContext(Dispatchers.Default) {
+                        BitmapFactory.decodeByteArray(r.value, 0, r.value.size)?.asImageBitmap()
+                    }
+                    if (bmp != null) {
+                        screenBitmap = bmp
+                        statusBanner = "Live TV screen captured (${r.value.size / 1024} KB)"
+                    } else {
+                        statusBanner = "Could not decode TV screenshot PNG."
+                    }
+                }
+                is NetResult.Err -> statusBanner = "Capture failed: ${r.message}"
+            }
+            capturingScreen = false
+        }
+    }
 
     fun refreshFleet() {
         scope.launch {
@@ -220,6 +258,43 @@ fun TvRemoteScreen(nav: NavHostController) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             ActionChip("Sub -100ms", Modifier.weight(1f)) { sendCmd("subtitleOffset", mapOf("deltaMs" to -100)) }
                             ActionChip("Sub +100ms", Modifier.weight(1f)) { sendCmd("subtitleOffset", mapOf("deltaMs" to 100)) }
+                        }
+                    }
+                }
+            }
+
+            // Live TV Screen Capture Card
+            item {
+                Surface(
+                    color = WtSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, WtBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                            Text("LIVE TV SCREEN", color = WtTextFaint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                            Button(
+                                onClick = { captureScreen() },
+                                enabled = !capturingScreen,
+                                colors = ButtonDefaults.buttonColors(containerColor = WtInfo, contentColor = WtText),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(if (capturingScreen) "Capturing…" else "Capture Screen", maxLines = 1, softWrap = false)
+                            }
+                        }
+                        screenBitmap?.let { bmp ->
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = "Live TV Screenshot",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .aspectRatio(16f / 9f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(WtBackground)
+                            )
                         }
                     }
                 }

@@ -190,6 +190,13 @@ class WatchtowerRepository(
             err("POST", "/api/tv/control/devices/$deviceId/command", e)
         }
 
+    suspend fun tvScreenshotBytes(deviceId: String): NetResult<ByteArray> =
+        try {
+            NetResult.Ok(api.getBytes("/api/tv/control/devices/${enc(deviceId)}/screenshot?t=${System.currentTimeMillis()}"))
+        } catch (e: Exception) {
+            err("GET", "/api/tv/control/devices/$deviceId/screenshot", e)
+        }
+
     suspend fun downloads(q: String? = null, state: String? = null, sort: String? = null): NetResult<DownloadsResponse> {
         val qs = buildList {
             if (!q.isNullOrBlank()) add("q=${enc(q)}")

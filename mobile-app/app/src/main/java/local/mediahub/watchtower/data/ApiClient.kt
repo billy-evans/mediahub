@@ -108,6 +108,24 @@ class ApiClient(private val store: SessionCookies) {
     }
 
     /** Stream an authenticated GET to [dest]; returns bytes written. */
+    internal suspend fun getBytes(path: String): ByteArray = withContext(Dispatchers.IO) {
+        var last: java.io.IOException? = null
+        for (b in bases()) {
+            try {
+                val req = Request.Builder().url(b + path)
+                    .header("User-Agent", "Watchtower/1.0 (Android)")
+                    .build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) throw ApiException(resp.code, null, "Request failed (HTTP ${resp.code})")
+                    return@withContext resp.body?.bytes() ?: ByteArray(0)
+                }
+            } catch (e: java.io.IOException) {
+                last = e
+            }
+        }
+        throw last ?: java.io.IOException("Server unreachable")
+    }
+
     internal suspend fun download(path: String, dest: java.io.File, onProgress: ((Long, Long) -> Unit)? = null): Long =
         withContext(Dispatchers.IO) {
             var last: java.io.IOException? = null

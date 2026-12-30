@@ -23,6 +23,7 @@ class SettingsStore(private val context: Context) {
 
     private object Keys {
         val SERVER_URL = stringPreferencesKey("server_url")
+        val FALLBACK_SERVER_URL = stringPreferencesKey("fallback_server_url")
         val DEVICE_ID = stringPreferencesKey("device_id")
         val SUBTITLE_LANGUAGE = stringPreferencesKey("subtitle_language")
         val SUBTITLE_SIZE = stringPreferencesKey("subtitle_size")
@@ -41,6 +42,21 @@ class SettingsStore(private val context: Context) {
     suspend fun setServerUrl(url: String) {
         val clean = normaliseServerUrl(url)
         context.dataStore.edit { it[Keys.SERVER_URL] = clean }
+    }
+
+    val fallbackServerUrl: Flow<String> = context.dataStore.data.map { prefs ->
+        prefs[Keys.FALLBACK_SERVER_URL]?.trim().orEmpty()
+    }
+
+    suspend fun fallbackServerUrlOnce(): String = fallbackServerUrl.first()
+
+    suspend fun setFallbackServerUrl(url: String) {
+        val trimmed = url.trim()
+        val clean = if (trimmed.isEmpty()) "" else normaliseServerUrl(trimmed)
+        context.dataStore.edit { prefs ->
+            if (clean.isEmpty()) prefs.remove(Keys.FALLBACK_SERVER_URL)
+            else prefs[Keys.FALLBACK_SERVER_URL] = clean
+        }
     }
 
     val deviceId: Flow<String> = context.dataStore.data.map { prefs ->

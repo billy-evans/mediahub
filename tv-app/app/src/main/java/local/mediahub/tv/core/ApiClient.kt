@@ -42,6 +42,9 @@ class ApiClient(
     private var baseUrl: String = BuildConfig.DEFAULT_SERVER_URL
 
     @Volatile
+    private var fallbackBaseUrl: String = ""
+
+    @Volatile
     private var sessionCookie: String? = null
 
     private val cookieJar = object : CookieJar {
@@ -62,8 +65,11 @@ class ApiClient(
 
         override fun loadForRequest(url: HttpUrl): List<Cookie> {
             val value = sessionCookie ?: return emptyList()
-            val expectedHost = baseUrl.toHttpUrlOrNull()?.host ?: return emptyList()
-            if (!url.host.equals(expectedHost, ignoreCase = true)) return emptyList()
+            val primaryHost = baseUrl.toHttpUrlOrNull()?.host
+            val fallbackHost = fallbackBaseUrl.takeIf { it.isNotBlank() }?.toHttpUrlOrNull()?.host
+            val matchesHost = (primaryHost != null && url.host.equals(primaryHost, ignoreCase = true)) ||
+                (fallbackHost != null && url.host.equals(fallbackHost, ignoreCase = true))
+            if (!matchesHost) return emptyList()
             return listOf(
                 Cookie.Builder()
                     .name(SESSION_COOKIE)
@@ -90,6 +96,7 @@ class ApiClient(
 
     suspend fun initialise() {
         baseUrl = settings.serverUrlOnce()
+        fallbackBaseUrl = settings.fallbackServerUrlOnce()
         sessionCookie = settings.sessionCookieOnce()
     }
 
@@ -99,6 +106,15 @@ class ApiClient(
         val clean = SettingsStore.normaliseServerUrl(url)
         baseUrl = clean
         settings.setServerUrl(clean)
+    }
+
+    fun currentFallbackBaseUrl(): String = fallbackBaseUrl
+
+    suspend fun setFallbackBaseUrl(url: String) {
+        val trimmed = url.trim()
+        val clean = if (trimmed.isEmpty()) "" else SettingsStore.normaliseServerUrl(trimmed)
+        fallbackBaseUrl = clean
+        settings.setFallbackServerUrl(clean)
     }
 
     fun hasSession(): Boolean = !sessionCookie.isNullOrBlank()
@@ -161,17 +177,65 @@ class ApiClient(
 
     /* ------------------------------------------------------------------ internals */
 
+    private fun rewriteRequestForBase(request: Request, fromBase: String, toBase: String): Request? {
+        val rawUrl = request.url.toString()
+        val cleanFrom = fromBase.trimEnd('/')
+        val cleanTo = toBase.trimEnd('/')
+        if (cleanFrom.isEmpty() || cleanTo.isEmpty() || cleanFrom.equals(cleanTo, ignoreCase = true)) {
+            return null
+        }
+        if (!rawUrl.startsWith(cleanFrom, ignoreCase = true)) return null
+        val suffix = rawUrl.substring(cleanFrom.length)
+        val newHttpUrl = (cleanTo + suffix).toHttpUrlOrNull() ?: return null
+        return request.newBuilder().url(newHttpUrl).build()
+    }
+
+    private fun promoteFallbackUrl(previousPrimary: String, newPrimary: String) {
+        baseUrl = newPrimary
+        fallbackBaseUrl = previousPrimary
+        scope.launch {
+            runCatching {
+                settings.setServerUrl(newPrimary)
+                settings.setFallbackServerUrl(previousPrimary)
+            }
+        }
+    }
+
+    private fun executeWithFailover(client: OkHttpClient, request: Request): Response {
+        val currentPrimary = baseUrl
+        val currentFallback = fallbackBaseUrl
+        return try {
+            client.newCall(request).execute()
+        } catch (_: IOException) {
+            val retryRequest = if (
+                currentFallback.isNotBlank() &&
+                !currentFallback.equals(currentPrimary, ignoreCase = true)
+            ) {
+                rewriteRequestForBase(request, currentPrimary, currentFallback)
+            } else {
+                null
+            }
+            if (retryRequest != null) {
+                try {
+                    client.newCall(retryRequest).execute().also {
+                        promoteFallbackUrl(previousPrimary = currentPrimary, newPrimary = currentFallback)
+                    }
+                } catch (_: IOException) {
+                    throw ApiException(0, "Can't reach the MediaHub server. Check the address in Settings.")
+                }
+            } else {
+                throw ApiException(0, "Can't reach the MediaHub server. Check the address in Settings.")
+            }
+        }
+    }
+
     private suspend fun execute(request: Request, timeoutSeconds: Long): String = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val client = if (timeoutSeconds > 60) {
             http.newBuilder().readTimeout(timeoutSeconds, TimeUnit.SECONDS).build()
         } else {
             http
         }
-        val response: Response = try {
-            client.newCall(request).execute()
-        } catch (e: IOException) {
-            throw ApiException(0, "Can't reach the MediaHub server. Check the address in Settings.")
-        }
+        val response: Response = executeWithFailover(client, request)
 
         response.use {
             val text = it.body?.string().orEmpty()
@@ -232,11 +296,7 @@ class ApiClient(
     ): java.io.File = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val client = http.newBuilder().readTimeout(timeoutSeconds, TimeUnit.SECONDS).build()
         val request = Request.Builder().url(absolute(path)).get().build()
-        val response: Response = try {
-            client.newCall(request).execute()
-        } catch (e: IOException) {
-            throw ApiException(0, "Can't reach the MediaHub server. Check the address in Settings.")
-        }
+        val response: Response = executeWithFailover(client, request)
         response.use {
             if (!it.isSuccessful) {
                 throw ApiException(it.code, "Could not download the track (${it.code})")

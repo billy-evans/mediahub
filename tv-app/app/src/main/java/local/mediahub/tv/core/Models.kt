@@ -795,7 +795,10 @@ data class ChapterDto(
 data class StreamMetaDto(
     val hasCreditsChapter: Boolean = false,
     val creditsStartSec: Double? = null,
-    val durationSec: Double = 0.0,
+    val hasIntroChapter: Boolean = false,
+    val introStartSec: Double? = null,
+    val introEndSec: Double? = null,
+    val durationSec: Double? = null,
     val chapters: List<ChapterDto> = emptyList(),
     val audioTracks: List<AudioTrackDto> = emptyList(),
     val videoCodec: String = "",
