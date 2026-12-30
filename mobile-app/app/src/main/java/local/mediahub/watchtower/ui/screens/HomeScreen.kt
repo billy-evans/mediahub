@@ -23,6 +23,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import local.mediahub.watchtower.data.NetResult
+import local.mediahub.watchtower.data.OpsInboxSummary
 import local.mediahub.watchtower.di.Graph
 import local.mediahub.watchtower.domain.*
 import local.mediahub.watchtower.ui.components.*
@@ -39,6 +41,7 @@ fun HomeScreen(nav: NavHostController) {
     val state by overview.state.collectAsState()
     val tl by timeline.state.collectAsState()
     var refreshing by remember { mutableStateOf(false) }
+    var inboxSummary by remember { mutableStateOf<OpsInboxSummary?>(null) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val currentServerUrl by Graph.prefs.serverUrl.collectAsState(initial = "")
@@ -52,8 +55,14 @@ fun HomeScreen(nav: NavHostController) {
         }
     }
 
+    suspend fun refreshInboxSummary() {
+        val r = repo.opsInbox()
+        if (r is NetResult.Ok) inboxSummary = r.value.summary
+    }
+
     LaunchedEffect(Unit) {
         overview.load(); timeline.load()
+        launch { runCatching { refreshInboxSummary() } }
         while (true) {
             delay(5000)
             overview.refresh(); timeline.refresh()
@@ -61,7 +70,12 @@ fun HomeScreen(nav: NavHostController) {
     }
 
     WtPullToRefresh(refreshing = refreshing, onRefresh = {
-        scope.launch { refreshing = true; overview.load(); timeline.load(); refreshing = false }
+        scope.launch {
+            refreshing = true
+            overview.load(); timeline.load()
+            runCatching { refreshInboxSummary() }
+            refreshing = false
+        }
     }) {
         when (val s = state) {
             is UiState.Loading -> LoadingState(rows = 5)
@@ -112,6 +126,62 @@ fun HomeScreen(nav: NavHostController) {
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Text("Services", color = WtText, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                    item {
+                        val badgeCount = inboxSummary?.badgeCount ?: 0
+                        val inboxSub = inboxSummary?.let {
+                            if (badgeCount > 0) "${it.openNeeds} needs · ${it.unansweredQuestions} questions" else "All caught up"
+                        } ?: "Notes, needs & swarm updates"
+                        Surface(
+                            color = WtSurface,
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (badgeCount > 0) WtAccent else WtBorder),
+                            modifier = Modifier.fillMaxWidth().clickable { nav.navigate(Routes.OPS_INBOX) }
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp)
+                            ) {
+                                Icon(Icons.Filled.Inbox, null, tint = if (badgeCount > 0) WtAccent else WtInfo, modifier = Modifier.size(20.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        "Ops Inbox",
+                                        color = WtText,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        inboxSub,
+                                        color = WtTextMuted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (badgeCount > 0) {
+                                    Surface(
+                                        color = WtAccent,
+                                        shape = RoundedCornerShape(999.dp)
+                                    ) {
+                                        Text(
+                                            "$badgeCount",
+                                            color = WtText,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                                Icon(Icons.Filled.ChevronRight, null, tint = WtTextFaint, modifier = Modifier.size(18.dp))
                             }
                         }
                     }

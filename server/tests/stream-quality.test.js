@@ -99,6 +99,9 @@ test('public/watch.html inline JS parses cleanly and wires Quality, PiP, and Sha
   assert.ok(html.includes('id="qualitySelect"'), 'Missing qualitySelect');
   assert.ok(html.includes('id="pipToggleBtn"'), 'Missing pipToggleBtn');
   assert.ok(html.includes('document.pictureInPictureEnabled'), 'PiP must be gated on pictureInPictureEnabled');
+  assert.ok(html.includes('id="sleepTimerSelect"') && html.includes('id="sleepTimerBadge"'), 'Missing sleep timer controls');
+  assert.ok(html.includes('function setSleepTimerMinutes'), 'Missing setSleepTimerMinutes handler');
+  assert.ok(html.includes('>Picture-in-Picture<') && html.includes('>P<'), 'Missing P shortcut in shortcutsModal');
   assert.ok(html.includes('/api/tv/control/queue'), 'Missing Shared Queue fetch');
   assert.ok(html.includes('/api/tv/control/queue/consume'), 'Missing Shared Queue consume');
 });

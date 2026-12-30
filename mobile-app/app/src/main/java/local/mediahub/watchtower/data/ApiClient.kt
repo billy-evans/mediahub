@@ -67,6 +67,61 @@ data class SmartSearchResponse(
     val results: List<SmartSearchItem> = emptyList()
 )
 
+@Serializable
+data class OpsInboxNeed(
+    val id: String = "",
+    val title: String = "",
+    val detail: String = "",
+    val optional: Boolean = false,
+    val createdAt: String = ""
+)
+
+@Serializable
+data class OpsInboxQuestion(
+    val id: String = "",
+    val prompt: String = "",
+    val options: List<String> = emptyList(),
+    val reply: String? = null,
+    val repliedAt: String? = null,
+    val createdAt: String = ""
+)
+
+@Serializable
+data class OpsInboxNote(
+    val id: String = "",
+    val text: String = "",
+    val ack: Boolean = false,
+    val createdAt: String = ""
+)
+
+@Serializable
+data class OpsInboxUpdate(
+    val id: String = "",
+    val version: String = "",
+    val summary: String = "",
+    val optional: Boolean = false,
+    val rollbackCmd: String = "",
+    val createdAt: String = ""
+)
+
+@Serializable
+data class OpsInboxSummary(
+    val openNeeds: Int = 0,
+    val unansweredQuestions: Int = 0,
+    val unreadNotes: Int = 0
+) {
+    val badgeCount: Int get() = openNeeds + unansweredQuestions
+}
+
+@Serializable
+data class OpsInboxState(
+    val needs: List<OpsInboxNeed> = emptyList(),
+    val questions: List<OpsInboxQuestion> = emptyList(),
+    val notes: List<OpsInboxNote> = emptyList(),
+    val updates: List<OpsInboxUpdate> = emptyList(),
+    val summary: OpsInboxSummary = OpsInboxSummary()
+)
+
 class ApiException(
     val status: Int,
     val code: String?,
@@ -289,6 +344,30 @@ class ApiClient(private val store: SessionCookies) {
             }
         }.toString()
         return raw("POST", "/api/tv/control/devices/$target/command", body)
+    }
+
+    suspend fun getInbox(): OpsInboxState =
+        get("/api/inbox")
+
+    suspend fun markNeedDone(id: String): OpsInboxState {
+        val encoded = URLEncoder.encode(id.trim(), "UTF-8")
+        return post("/api/inbox/needs/$encoded/done", "{}")
+    }
+
+    suspend fun replyQuestion(id: String, reply: String): OpsInboxState {
+        val encoded = URLEncoder.encode(id.trim(), "UTF-8")
+        val body = buildJsonObject { put("reply", reply.trim()) }.toString()
+        return post("/api/inbox/questions/$encoded/reply", body)
+    }
+
+    suspend fun addNote(text: String): OpsInboxState {
+        val body = buildJsonObject { put("text", text.trim()) }.toString()
+        return post("/api/inbox/notes", body)
+    }
+
+    suspend fun deleteNote(id: String): OpsInboxState {
+        val encoded = URLEncoder.encode(id.trim(), "UTF-8")
+        return delete("/api/inbox/notes/$encoded")
     }
 
     suspend fun login(base: String, username: String, password: String): MeUser {

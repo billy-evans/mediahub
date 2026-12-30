@@ -275,6 +275,41 @@ class WatchtowerRepository(
             err("POST", "/api/tv/control/devices/$deviceId/command", e)
         }
 
+    suspend fun opsInbox(): NetResult<OpsInboxState> =
+        try {
+            NetResult.Ok(api.getInbox())
+        } catch (e: Exception) {
+            err("GET", "/api/inbox", e)
+        }
+
+    suspend fun markInboxNeedDone(id: String): NetResult<OpsInboxState> =
+        try {
+            NetResult.Ok(api.markNeedDone(id))
+        } catch (e: Exception) {
+            err("POST", "/api/inbox/needs/$id/done", e)
+        }
+
+    suspend fun replyInboxQuestion(id: String, reply: String): NetResult<OpsInboxState> =
+        try {
+            NetResult.Ok(api.replyQuestion(id, reply))
+        } catch (e: Exception) {
+            err("POST", "/api/inbox/questions/$id/reply", e)
+        }
+
+    suspend fun addInboxNote(text: String): NetResult<OpsInboxState> =
+        try {
+            NetResult.Ok(api.addNote(text))
+        } catch (e: Exception) {
+            err("POST", "/api/inbox/notes", e)
+        }
+
+    suspend fun deleteInboxNote(id: String): NetResult<OpsInboxState> =
+        try {
+            NetResult.Ok(api.deleteNote(id))
+        } catch (e: Exception) {
+            err("DELETE", "/api/inbox/notes/$id", e)
+        }
+
     suspend fun downloads(q: String? = null, state: String? = null, sort: String? = null): NetResult<DownloadsResponse> {
         val qs = buildList {
             if (!q.isNullOrBlank()) add("q=${enc(q)}")

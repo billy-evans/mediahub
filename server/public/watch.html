@@ -617,6 +617,7 @@
         </div>
         <div class="shortcut-row"><span>Play / Pause</span><span class="kbd-tag">Space</span></div>
         <div class="shortcut-row"><span>Toggle Fullscreen</span><span class="kbd-tag">F</span></div>
+        <div class="shortcut-row"><span>Picture-in-Picture</span><span class="kbd-tag">P</span></div>
         <div class="shortcut-row"><span>Mute / Unmute</span><span class="kbd-tag">M</span></div>
         <div class="shortcut-row"><span>Skip Backward / Forward 10s</span><span class="kbd-tag">← / →</span></div>
         <div class="shortcut-row"><span>Subtitle Sync Offset (-0.1s / +0.1s)</span><span class="kbd-tag">[ / ]</span></div>
@@ -635,6 +636,7 @@
           <strong id="playerTitleLabel" style="font-size: clamp(1rem, 1.5vw, 1.2rem);">Loading...</strong>
           <span id="playerSubLabel" style="color: var(--text-muted); font-size: clamp(0.84rem, 1.6vw, 0.98rem);"></span>
           <span id="audioModeBadge" class="member-tag hidden">FFmpeg Transcode Bridge</span>
+          <span id="sleepTimerBadge" class="member-tag hidden" style="white-space: nowrap;"></span>
           <span id="swarmStatusBadge" class="swarm-badge hidden">Connecting to Swarm...</span>
         </div>
         <div style="display: flex; gap: 0.5rem;">
@@ -748,6 +750,16 @@
             </div>
 
             <div class="control-group-box">
+              <span class="control-label">Sleep</span>
+              <select id="sleepTimerSelect" class="filter-select" aria-label="Sleep timer" onchange="setSleepTimerMinutes(this.value)" style="white-space: nowrap;">
+                <option value="0" selected>Off</option>
+                <option value="15">15m</option>
+                <option value="30">30m</option>
+                <option value="60">60m</option>
+              </select>
+            </div>
+
+            <div class="control-group-box">
               <span class="control-label">Subtitles</span>
               <select id="subtitleSelect" class="filter-select" aria-label="Subtitle track" onchange="changeSubtitleTrack(this.value)">
                 <option value="-1">Off</option>
@@ -832,6 +844,8 @@
     let selectedQualityCap = 'orig';
     let sharedQueueUpNextItem = null;
     let sharedQueueChecked = false;
+    let sleepTimerEndsAtMs = 0;
+    let sleepTimerInterval = null;
     let totalDurationKnownSec = 0;
     let subtitleOffsetSec = 0;
     let autoFallbackTriggered = false;
@@ -1524,6 +1538,61 @@
       video.playbackRate = parseFloat(val) || 1.0;
     }
 
+    function clearSleepTimer() {
+      if (sleepTimerInterval) {
+        clearInterval(sleepTimerInterval);
+        sleepTimerInterval = null;
+      }
+      sleepTimerEndsAtMs = 0;
+      const badge = document.getElementById('sleepTimerBadge');
+      if (badge) {
+        badge.textContent = '';
+        badge.classList.add('hidden');
+      }
+      const sel = document.getElementById('sleepTimerSelect');
+      if (sel && sel.value !== '0') sel.value = '0';
+    }
+
+    function updateSleepTimerBadge() {
+      if (!sleepTimerEndsAtMs) return;
+      const remainingSec = Math.max(0, Math.ceil((sleepTimerEndsAtMs - Date.now()) / 1000));
+      if (remainingSec <= 0) {
+        clearSleepTimer();
+        const video = document.getElementById('mhVideo');
+        if (video && !video.paused) video.pause();
+        if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
+          document.exitFullscreen().catch(() => {});
+        }
+        triggerControlsWake(true);
+        if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+          window.MHUtil.toast('Sleep timer finished — playback paused.', 'info');
+        }
+        return;
+      }
+      const badge = document.getElementById('sleepTimerBadge');
+      if (badge) {
+        const m = Math.floor(remainingSec / 60);
+        const s = String(remainingSec % 60).padStart(2, '0');
+        badge.textContent = `Sleep ${m}:${s}`;
+        badge.classList.remove('hidden');
+      }
+    }
+
+    function setSleepTimerMinutes(val) {
+      const mins = Math.max(0, parseInt(val, 10) || 0);
+      if (sleepTimerInterval) {
+        clearInterval(sleepTimerInterval);
+        sleepTimerInterval = null;
+      }
+      if (mins <= 0) {
+        clearSleepTimer();
+        return;
+      }
+      sleepTimerEndsAtMs = Date.now() + mins * 60 * 1000;
+      updateSleepTimerBadge();
+      sleepTimerInterval = setInterval(updateSleepTimerBadge, 1000);
+    }
+
     async function loadSubtitlesForSession() {
       const params = new URLSearchParams({
         tmdbId: String(activePlaySession.tmdbId),
@@ -2208,6 +2277,7 @@
       if (progressSyncTimer) { clearInterval(progressSyncTimer); progressSyncTimer = null; }
       if (swarmTelemetryTimer) { clearInterval(swarmTelemetryTimer); swarmTelemetryTimer = null; }
       if (nextEpCountdownTimer) { clearInterval(nextEpCountdownTimer); nextEpCountdownTimer = null; }
+      if (sleepTimerInterval) { clearInterval(sleepTimerInterval); sleepTimerInterval = null; }
       if (loadingFallbackTimer) { clearTimeout(loadingFallbackTimer); loadingFallbackTimer = null; }
       if (controlsTimeout) { clearTimeout(controlsTimeout); controlsTimeout = null; }
       if (stageClickTimer) { clearTimeout(stageClickTimer); stageClickTimer = null; }
@@ -2344,6 +2414,11 @@
         } else if (e.key === 'f' || e.key === 'F') {
           e.preventDefault();
           toggleFullscreenMode();
+        } else if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          if (document.pictureInPictureEnabled) {
+            e.preventDefault();
+            togglePictureInPicture();
+          }
         } else if (e.key === 'm' || e.key === 'M') {
           e.preventDefault();
           toggleMuteState();

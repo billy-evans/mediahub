@@ -17,6 +17,7 @@
     updaterVersion: null,
     manifest: null,
     latencyMs: null,
+    serverHealth: null,
     shortcutsOpen: false,
     loadedEmbeds: { cinema: false, tvstudio: false, admin: false, inbox: false },
     reconnect: {
@@ -225,10 +226,35 @@
     modal.classList.toggle('hidden', !state.shortcutsOpen);
   }
 
+  function formatUptime(uptimeSec) {
+    const s = Math.max(0, Math.floor(Number(uptimeSec) || 0));
+    if (s < 60) return `${s}s`;
+    if (s < 3600) return `${Math.floor(s / 60)}m`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
+    return `${Math.floor(s / 86400)}d ${Math.floor((s % 86400) / 3600)}h`;
+  }
+
+  function buildDiagnosticsSnapshot() {
+    const hasFallback = Boolean(state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl);
+    const usedFallback = hasFallback && state.activeServerUrl === state.fallbackServerUrl;
+    return {
+      launcherVersion: state.appVersion,
+      platform: state.platform || 'unknown',
+      arch: state.arch || 'unknown',
+      activeRoute: usedFallback ? 'fallback' : 'primary',
+      preferredRoute: state.preferredRoute,
+      rttMs: state.latencyMs,
+      fallbackConfigured: hasFallback,
+      serverHealth: state.serverHealth ? state.serverHealth.text : 'Unknown',
+      capturedAt: new Date().toISOString()
+    };
+  }
+
   function updateDiagnosticsDisplay() {
     const platEl = $('diagPlatformArch');
     const activeEl = $('diagActiveServer');
     const fbEl = $('diagFallbackStatus');
+    const healthEl = $('diagServerHealth');
     if (platEl) {
       platEl.textContent = state.platform && state.arch ? `${state.platform} / ${state.arch}` : '—';
     }
@@ -244,6 +270,38 @@
         fbEl.textContent = `Configured (Standby) · ${state.fallbackServerUrl}`;
       }
     }
+    if (healthEl) {
+      healthEl.textContent = state.serverHealth && state.serverHealth.text ? state.serverHealth.text : '—';
+    }
+  }
+
+  async function refreshServerHealth() {
+    try {
+      const res = await fetch(`${state.activeServerUrl}/health`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+      });
+      if (res.status === 404 || res.status === 405) {
+        state.serverHealth = { ok: true, legacy: true, text: 'Online (Legacy Server)' };
+      } else if (res.ok) {
+        const data = await res.json();
+        const dbLabel = data && data.dbOk ? 'DB OK' : 'DB Degraded';
+        const upLabel = data && Number.isFinite(Number(data.uptimeSec))
+          ? ` · up ${formatUptime(Number(data.uptimeSec))}`
+          : '';
+        state.serverHealth = {
+          ok: Boolean(data && data.ok),
+          dbOk: Boolean(data && data.dbOk),
+          uptimeSec: Number(data && data.uptimeSec) || 0,
+          text: `Online · ${dbLabel}${upLabel}`
+        };
+      } else {
+        state.serverHealth = { ok: false, dbOk: false, text: `Degraded (HTTP ${res.status})` };
+      }
+    } catch (_) {
+      state.serverHealth = { ok: false, dbOk: false, text: 'Offline' };
+    }
+    updateDiagnosticsDisplay();
   }
 
   function updateLatencyDisplay(rttMs) {
@@ -450,6 +508,7 @@
         renderChannels(data.channels);
         refreshHubQueue();
         refreshInboxBadge();
+        refreshServerHealth();
         if (state.reconnect.active) {
           dismissReconnectOverlay({ reloadAffected: true });
         }
@@ -459,6 +518,7 @@
       }
     }
     state.latencyMs = null;
+    state.serverHealth = { ok: false, dbOk: false, text: 'Offline' };
     pill.className = 'conn-pill err';
     txt.textContent = 'Server Unreachable';
     updateRoutePill({ online: false });
@@ -710,6 +770,29 @@
         msg.textContent = err && err.message ? err.message : 'Failed to clear cache.';
       } finally {
         btn.disabled = false;
+      }
+    });
+
+    $('copyDiagBtn').addEventListener('click', async () => {
+      const msg = $('clearCacheMsg');
+      const payload = JSON.stringify(buildDiagnosticsSnapshot(), null, 2);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(payload);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = payload;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        msg.textContent = 'Copied ✓';
+      } catch (_) {
+        msg.textContent = 'Copy failed.';
       }
     });
 

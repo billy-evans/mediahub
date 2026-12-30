@@ -21,6 +21,7 @@ data class Destination(
 object Routes {
     const val HOME = "home"
     const val TV_REMOTE = "tvRemote"
+    const val OPS_INBOX = "opsInbox"
     const val AGENTS = "agents"
     const val AGENT_DETAIL = "agent/{id}"
     const val AUTOMATIONS = "automations"
@@ -79,6 +80,7 @@ object Routes {
 
 val AllDestinations = listOf(
     // AI observatory
+    Destination(Routes.OPS_INBOX, "Ops Inbox", "AI observatory", Icons.Filled.Inbox, true),
     Destination(Routes.AGENTS, "Agents", "AI observatory", Icons.Filled.SmartToy, true),
     Destination(Routes.AUTOMATIONS, "Automations", "AI observatory", Icons.Filled.Schedule, true),
     Destination(Routes.SPEND, "Spend", "AI observatory", Icons.Filled.Payments, true),

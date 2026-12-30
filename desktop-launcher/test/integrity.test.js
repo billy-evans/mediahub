@@ -193,6 +193,17 @@ test('Ops Inbox view, live rail badge polling, Ctrl+7 shortcut, and tray action 
   assert.match(APP_JS, /refreshInboxBadge/);
 });
 
+test('Live /health diagnostics row and secret-free Copy Diagnostics action are wired', () => {
+  assert.match(INDEX_HTML, /id="diagServerHealth"/);
+  assert.match(INDEX_HTML, /id="copyDiagBtn"/);
+  assert.match(APP_JS, /function formatUptime\(/);
+  assert.match(APP_JS, /function buildDiagnosticsSnapshot\(/);
+  assert.match(APP_JS, /async function refreshServerHealth\(/);
+  assert.match(APP_JS, /Online · \$\{dbLabel\}/);
+  assert.match(APP_JS, /navigator\.clipboard\.writeText/);
+  assert.match(APP_JS, /Copied ✓/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],
