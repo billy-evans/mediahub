@@ -1,0 +1,788 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080C" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/shared.css" />
+  <title>Ops Inbox · MediaHub</title>
+  <style>
+    :root {
+      --bg: #07080C;
+      --surface: #0F1219;
+      --elevated: #171C28;
+      --hover: #1F2534;
+      --accent: #E50914;
+      --local-blue: #3B82F6;
+      --text: #F8FAFC;
+      --text-muted: #94A3B8;
+      --text-dim: #64748B;
+      --success: #10B981;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --border: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.20);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      min-height: 100%;
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      line-height: 1.45;
+      overflow-x: hidden;
+    }
+
+    body {
+      background-image: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.08) 0%, transparent 52%);
+    }
+
+    button, input, textarea { font: inherit; color: inherit; }
+    .hidden { display: none !important; }
+
+    .navbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      padding: 0.72rem clamp(0.85rem, 2.5vw, 1.75rem);
+      background: rgba(7, 8, 12, 0.92);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 0.65rem;
+      min-width: 0;
+    }
+    .brand-logo {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      color: var(--text);
+      text-decoration: none;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      font-size: 1.02rem;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand-logo svg { color: var(--accent); flex-shrink: 0; }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+      padding: 0.2rem 0.56rem;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--text-muted);
+      font-size: 0.72rem;
+      font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1.25;
+    }
+    .pill-ok {
+      background: rgba(16, 185, 129, 0.14);
+      border-color: rgba(16, 185, 129, 0.40);
+      color: var(--success);
+    }
+    .pill-blue {
+      background: rgba(59, 130, 246, 0.14);
+      border-color: rgba(59, 130, 246, 0.42);
+      color: var(--local-blue);
+    }
+    .pill-warn {
+      background: rgba(245, 158, 11, 0.14);
+      border-color: rgba(245, 158, 11, 0.42);
+      color: var(--warning);
+    }
+    .pill-red {
+      background: rgba(229, 9, 20, 0.18);
+      border-color: rgba(229, 9, 20, 0.45);
+      color: var(--text);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.38rem;
+      background: var(--elevated);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.44rem 0.78rem;
+      font-size: 0.81rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { background: var(--hover); border-color: var(--border-strong); }
+    .btn:disabled { opacity: 0.48; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); font-weight: 700; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent); border-color: var(--text); }
+    .btn-blue { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); }
+    .btn-blue:hover:not(:disabled) { background: rgba(59, 130, 246, 0.28); border-color: var(--local-blue); }
+    .btn-ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); }
+    .btn-ok:hover:not(:disabled) { background: rgba(16, 185, 129, 0.28); border-color: var(--success); }
+    .btn-xs { padding: 0.26rem 0.54rem; font-size: 0.73rem; border-radius: 7px; }
+
+    .input {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.85rem;
+      min-width: 0;
+    }
+    .input:focus { outline: none; border-color: var(--local-blue); }
+    .input::placeholder { color: var(--text-dim); }
+
+    .container {
+      max-width: 1220px;
+      margin: 0 auto;
+      padding: 1.1rem clamp(0.75rem, 2.4vw, 1.5rem) 2.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .auth-gate {
+      max-width: 460px;
+      margin: 4rem auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.6rem;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.8rem;
+    }
+    .auth-gate h1 { margin: 0; font-size: 1.25rem; }
+    .auth-gate p { margin: 0; color: var(--text-muted); font-size: 0.88rem; }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1rem 1.1rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+      min-width: 0;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .panel-title {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .panel-sub { margin: 0; font-size: 0.79rem; color: var(--text-muted); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .two-col { grid-template-columns: minmax(0, 1fr); }
+    }
+
+    .note-form {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .note-form .input { flex: 1 1 240px; }
+
+    .card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      min-width: 0;
+    }
+
+    .item-card {
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0.78rem 0.88rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.52rem;
+      min-width: 0;
+    }
+    .item-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .item-title {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      margin: 0;
+    }
+    .item-detail {
+      margin: 0;
+      font-size: 0.81rem;
+      color: var(--text-muted);
+      word-break: break-word;
+    }
+    .item-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+      font-size: 0.73rem;
+      color: var(--text-dim);
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.38rem;
+    }
+    .reply-chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.28rem 0.62rem;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 0.14s ease, border-color 0.14s ease;
+    }
+    .reply-chip:hover { background: var(--hover); border-color: var(--local-blue); }
+
+    .reply-row {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .reply-row .input { flex: 1 1 180px; }
+
+    .saved-reply {
+      background: rgba(16, 185, 129, 0.10);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      border-radius: 8px;
+      padding: 0.45rem 0.65rem;
+      font-size: 0.8rem;
+      color: var(--text);
+    }
+
+    .rollback-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.36rem 0.56rem;
+      min-width: 0;
+    }
+    .rollback-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.73rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .note-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.55rem;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.5rem 0.7rem;
+      min-width: 0;
+    }
+    .note-row-text {
+      font-size: 0.83rem;
+      color: var(--text);
+      word-break: break-word;
+      flex: 1;
+      min-width: 0;
+    }
+    .note-row-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      flex-shrink: 0;
+    }
+  </style>
+</head>
+<body>
+  <header class="navbar">
+    <div class="brand-group">
+      <a href="/" class="brand-logo">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+        <span>MEDIAHUB</span>
+      </a>
+      <span class="pill pill-red">Ops Inbox</span>
+      <span id="liveStatusPill" class="pill">Connecting…</span>
+    </div>
+    <div class="nav-actions">
+      <a href="/" class="btn btn-xs">Discovery</a>
+      <a href="/tv-control" class="btn btn-xs">TV Studio</a>
+      <a href="/apps" class="btn btn-xs">Apps</a>
+      <button type="button" id="refreshInboxBtn" class="btn btn-blue btn-xs">Refresh</button>
+    </div>
+  </header>
+
+  <div id="authGate" class="auth-gate hidden">
+    <h1>Admin Sign-In Required</h1>
+    <p id="authGateText">Sign in with an administrator account to view and reply to Ops Inbox items.</p>
+    <a href="/" class="btn btn-primary">Sign In on MediaHub →</a>
+  </div>
+
+  <main id="inboxMain" class="container hidden">
+    <!-- 1. Top Quick Note Bar -->
+    <section class="panel" aria-label="Quick Note">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Quick Note to Swarm</h2>
+          <p class="panel-sub">Drop a request, bug, or priority anytime — live updates continue automatically without interrupting you.</p>
+        </div>
+        <span id="notesCountPill" class="pill">0 notes</span>
+      </div>
+      <form id="quickNoteForm" class="note-form">
+        <input type="text" id="quickNoteInput" class="input" placeholder="Tell the swarm anything — reply, idea, bug, or priority…" maxlength="2000" autocomplete="off" />
+        <button type="submit" id="quickNoteSendBtn" class="btn btn-primary">Send</button>
+      </form>
+      <div id="notesList" class="card-list"></div>
+    </section>
+
+    <!-- 2. Needs From You & Questions -->
+    <div class="two-col">
+      <section class="panel" aria-label="Needs From You">
+        <div class="panel-head">
+          <h2 class="panel-title">Needs From You</h2>
+          <span id="needsCountPill" class="pill">0 open</span>
+        </div>
+        <div id="needsList" class="card-list"></div>
+      </section>
+
+      <section class="panel" aria-label="Questions and Ideas">
+        <div class="panel-head">
+          <h2 class="panel-title">Questions &amp; Ideas</h2>
+          <span id="questionsCountPill" class="pill">0 open</span>
+        </div>
+        <div id="questionsList" class="card-list"></div>
+      </section>
+    </div>
+
+    <!-- 3. Live Updates & Rollback Ledger -->
+    <section class="panel" aria-label="Live Updates and Rollback Ledger">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Live Updates &amp; Rollback Ledger</h2>
+          <p class="panel-sub">Newest releases first. Click Copy on any rollback command to revert cleanly.</p>
+        </div>
+        <span id="updatesCountPill" class="pill">0 updates</span>
+      </div>
+      <div id="updatesList" class="card-list"></div>
+    </section>
+  </main>
+
+  <script src="/util.js"></script>
+  <script>
+    (function () {
+      'use strict';
+
+      const $ = (id) => document.getElementById(id);
+      const drafts = new Map();
+      let inboxState = { needs: [], questions: [], notes: [], updates: [], summary: { openNeeds: 0, unansweredQuestions: 0, unreadNotes: 0 } };
+      let pollTimer = null;
+
+      function esc(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatRel(iso) {
+        if (!iso) return '';
+        const ms = Date.now() - new Date(iso).getTime();
+        if (!Number.isFinite(ms) || ms < 0) return 'just now';
+        const sec = Math.floor(ms / 1000);
+        if (sec < 60) return `${sec}s ago`;
+        const min = Math.floor(sec / 60);
+        if (min < 60) return `${min}m ago`;
+        const hr = Math.floor(min / 60);
+        if (hr < 24) return `${hr}h ago`;
+        return `${Math.floor(hr / 24)}d ago`;
+      }
+
+      function notify(msg, kind = 'info') {
+        if (window.MHUtil && typeof window.MHUtil.toast === 'function') {
+          window.MHUtil.toast(msg, kind === 'error' ? 'bad' : kind === 'success' ? 'ok' : 'info');
+        }
+      }
+
+      async function api(url, opts = {}) {
+        const res = await fetch(url, {
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+          ...opts
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const err = new Error(data.error || `HTTP ${res.status}`);
+          err.status = res.status;
+          throw err;
+        }
+        return data;
+      }
+
+      function copyText(text, btn) {
+        const finish = () => {
+          if (!btn) return;
+          const orig = btn.textContent;
+          btn.textContent = 'Copied ✓';
+          setTimeout(() => { btn.textContent = orig; }, 1600);
+        };
+        if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+          navigator.clipboard.writeText(text).then(finish).catch(() => fallbackCopy(text, finish));
+        } else {
+          fallbackCopy(text, finish);
+        }
+      }
+
+      function fallbackCopy(text, onDone) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); } catch (_) {}
+        ta.remove();
+        if (onDone) onDone();
+      }
+
+      function updateTitleAndPills() {
+        const sum = inboxState.summary || { openNeeds: 0, unansweredQuestions: 0, unreadNotes: 0 };
+        const attention = (sum.openNeeds || 0) + (sum.unansweredQuestions || 0);
+        document.title = attention > 0 ? `(${attention}) Ops Inbox · MediaHub` : 'Ops Inbox · MediaHub';
+
+        const needsPill = $('needsCountPill');
+        needsPill.textContent = `${sum.openNeeds || 0} open`;
+        needsPill.className = (sum.openNeeds || 0) > 0 ? 'pill pill-warn' : 'pill pill-ok';
+
+        const qPill = $('questionsCountPill');
+        qPill.textContent = `${sum.unansweredQuestions || 0} open`;
+        qPill.className = (sum.unansweredQuestions || 0) > 0 ? 'pill pill-blue' : 'pill pill-ok';
+
+        $('notesCountPill').textContent = `${(inboxState.notes || []).length} notes`;
+        $('updatesCountPill').textContent = `${(inboxState.updates || []).length} updates`;
+      }
+
+      function renderNotes() {
+        const list = $('notesList');
+        const notes = Array.isArray(inboxState.notes) ? inboxState.notes : [];
+        if (!notes.length) {
+          list.innerHTML = '<p class="panel-sub">No notes sent yet.</p>';
+          return;
+        }
+        list.innerHTML = notes.map((n) => `
+          <div class="note-row">
+            <div class="note-row-text">${esc(n.text)}</div>
+            <div class="note-row-actions">
+              <span class="pill ${n.ack ? 'pill-ok' : 'pill-warn'}">${n.ack ? 'Seen by Swarm ✓' : 'Pending'}</span>
+              <span class="panel-sub" style="white-space:nowrap;">${esc(formatRel(n.createdAt))}</span>
+              <button type="button" class="btn btn-xs" data-delete-note="${esc(n.id)}" aria-label="Delete note">×</button>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function renderNeeds() {
+        const list = $('needsList');
+        const needs = Array.isArray(inboxState.needs) ? inboxState.needs : [];
+        if (!needs.length) {
+          list.innerHTML = '<p class="panel-sub">All caught up — nothing needed from you right now.</p>';
+          return;
+        }
+        list.innerHTML = needs.map((n) => `
+          <article class="item-card">
+            <div class="item-head">
+              <h3 class="item-title">${esc(n.title)}</h3>
+              <div style="display:flex;gap:0.35rem;align-items:center;">
+                ${n.optional ? '<span class="pill pill-blue">Optional</span>' : '<span class="pill pill-warn">Action</span>'}
+                <button type="button" class="btn btn-ok btn-xs" data-need-done="${esc(n.id)}">Mark Done ✓</button>
+              </div>
+            </div>
+            ${n.detail ? `<p class="item-detail">${esc(n.detail)}</p>` : ''}
+            <div class="item-meta"><span>${esc(formatRel(n.createdAt))}</span></div>
+          </article>
+        `).join('');
+      }
+
+      function renderQuestions(skipIfTyping = false) {
+        if (skipIfTyping && document.activeElement && document.activeElement.hasAttribute('data-question-input')) {
+          return;
+        }
+        const list = $('questionsList');
+        const questions = Array.isArray(inboxState.questions) ? inboxState.questions : [];
+        if (!questions.length) {
+          list.innerHTML = '<p class="panel-sub">No open questions right now.</p>';
+          return;
+        }
+        list.innerHTML = questions.map((q) => {
+          const draftVal = drafts.get(`q:${q.id}`) ?? '';
+          const chips = Array.isArray(q.options) && q.options.length
+            ? `<div class="chip-row">${q.options.map((opt) => `<button type="button" class="reply-chip" data-quick-reply="${esc(q.id)}" data-reply-val="${esc(opt)}">${esc(opt)}</button>`).join('')}</div>`
+            : '';
+          const saved = q.reply
+            ? `<div class="saved-reply"><strong>Your reply:</strong> ${esc(q.reply)} <span class="panel-sub">(${esc(formatRel(q.repliedAt))})</span></div>`
+            : '';
+          return `
+            <article class="item-card">
+              <div class="item-head">
+                <h3 class="item-title">${esc(q.prompt)}</h3>
+                <span class="pill ${q.reply ? 'pill-ok' : 'pill-blue'}">${q.reply ? 'Answered ✓' : 'Open'}</span>
+              </div>
+              ${saved}
+              ${chips}
+              <form class="reply-row" data-reply-form="${esc(q.id)}">
+                <input type="text" class="input" data-question-input="${esc(q.id)}" placeholder="${q.reply ? 'Update your reply…' : 'Type a reply…'}" value="${esc(draftVal)}" maxlength="2000" />
+                <button type="submit" class="btn btn-blue btn-xs">Send</button>
+              </form>
+            </article>
+          `;
+        }).join('');
+      }
+
+      function renderUpdates() {
+        const list = $('updatesList');
+        const updates = Array.isArray(inboxState.updates) ? inboxState.updates : [];
+        if (!updates.length) {
+          list.innerHTML = '<p class="panel-sub">No updates recorded yet.</p>';
+          return;
+        }
+        list.innerHTML = updates.map((u) => `
+          <article class="item-card">
+            <div class="item-head">
+              <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+                <span class="pill pill-red">${esc(u.version)}</span>
+                ${u.optional ? '<span class="pill pill-blue">Optional</span>' : ''}
+              </div>
+              <span class="panel-sub">${esc(formatRel(u.createdAt))}</span>
+            </div>
+            <p class="item-detail">${esc(u.summary)}</p>
+            ${u.rollbackCmd ? `
+              <div class="rollback-row">
+                <code class="rollback-code" title="${esc(u.rollbackCmd)}">${esc(u.rollbackCmd)}</code>
+                <button type="button" class="btn btn-xs" data-copy-cmd="${esc(u.rollbackCmd)}">Copy</button>
+              </div>
+            ` : ''}
+          </article>
+        `).join('');
+      }
+
+      function renderAll(isBackgroundPoll = false) {
+        updateTitleAndPills();
+        renderNotes();
+        renderNeeds();
+        renderQuestions(isBackgroundPoll);
+        renderUpdates();
+      }
+
+      async function loadInbox(isBackgroundPoll = false) {
+        try {
+          const data = await api('/api/inbox');
+          inboxState = data;
+          $('authGate').classList.add('hidden');
+          $('inboxMain').classList.remove('hidden');
+          const pill = $('liveStatusPill');
+          pill.textContent = 'Live · 10s sync';
+          pill.className = 'pill pill-ok';
+          renderAll(isBackgroundPoll);
+        } catch (err) {
+          if (err && (err.status === 401 || err.status === 403)) {
+            $('inboxMain').classList.add('hidden');
+            $('authGate').classList.remove('hidden');
+            $('liveStatusPill').textContent = 'Sign in required';
+            $('liveStatusPill').className = 'pill pill-warn';
+            return;
+          }
+          $('liveStatusPill').textContent = 'Offline';
+          $('liveStatusPill').className = 'pill pill-red';
+        }
+      }
+
+      function bindEvents() {
+        $('refreshInboxBtn').addEventListener('click', () => loadInbox(false));
+
+        $('quickNoteInput').addEventListener('input', (e) => {
+          drafts.set('note', e.target.value);
+        });
+
+        $('quickNoteForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const text = ($('quickNoteInput').value || '').trim();
+          if (!text) return;
+          $('quickNoteSendBtn').disabled = true;
+          try {
+            const data = await api('/api/inbox/notes', {
+              method: 'POST',
+              body: JSON.stringify({ text })
+            });
+            inboxState = data;
+            $('quickNoteInput').value = '';
+            drafts.delete('note');
+            renderAll(false);
+            notify('Note sent to swarm.', 'success');
+          } catch (err) {
+            notify(err.message, 'error');
+          } finally {
+            $('quickNoteSendBtn').disabled = false;
+          }
+        });
+
+        $('notesList').addEventListener('click', async (e) => {
+          const delBtn = e.target.closest('[data-delete-note]');
+          if (!delBtn) return;
+          const id = delBtn.getAttribute('data-delete-note');
+          try {
+            inboxState = await api(`/api/inbox/notes/${encodeURIComponent(id)}`, { method: 'DELETE' });
+            renderAll(false);
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('needsList').addEventListener('click', async (e) => {
+          const doneBtn = e.target.closest('[data-need-done]');
+          if (!doneBtn) return;
+          const id = doneBtn.getAttribute('data-need-done');
+          doneBtn.disabled = true;
+          try {
+            inboxState = await api(`/api/inbox/needs/${encodeURIComponent(id)}/done`, { method: 'POST' });
+            renderAll(false);
+            notify('Marked done.', 'success');
+          } catch (err) {
+            doneBtn.disabled = false;
+            notify(err.message, 'error');
+          }
+        });
+
+        $('questionsList').addEventListener('input', (e) => {
+          const inp = e.target.closest('[data-question-input]');
+          if (!inp) return;
+          drafts.set(`q:${inp.getAttribute('data-question-input')}`, inp.value);
+        });
+
+        async function submitQuestionReply(id, replyText) {
+          if (!replyText) return;
+          try {
+            inboxState = await api(`/api/inbox/questions/${encodeURIComponent(id)}/reply`, {
+              method: 'POST',
+              body: JSON.stringify({ reply: replyText })
+            });
+            drafts.delete(`q:${id}`);
+            renderAll(false);
+            notify('Reply saved.', 'success');
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        }
+
+        $('questionsList').addEventListener('click', (e) => {
+          const chip = e.target.closest('[data-quick-reply]');
+          if (!chip) return;
+          submitQuestionReply(chip.getAttribute('data-quick-reply'), chip.getAttribute('data-reply-val'));
+        });
+
+        $('questionsList').addEventListener('submit', (e) => {
+          const form = e.target.closest('[data-reply-form]');
+          if (!form) return;
+          e.preventDefault();
+          const id = form.getAttribute('data-reply-form');
+          const inp = form.querySelector('[data-question-input]');
+          submitQuestionReply(id, (inp && inp.value || '').trim());
+        });
+
+        $('updatesList').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-copy-cmd]');
+          if (!btn) return;
+          copyText(btn.getAttribute('data-copy-cmd'), btn);
+        });
+
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') loadInbox(true);
+        });
+      }
+
+      bindEvents();
+      loadInbox(false);
+      pollTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') loadInbox(true);
+      }, 10000);
+      window.addEventListener('pagehide', () => { if (pollTimer) clearInterval(pollTimer); });
+    })();
+  </script>
+</body>
+</html>

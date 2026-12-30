@@ -21,7 +21,7 @@ async function authenticateAsAdmin(context) {
   return data.token;
 }
 
-const SMOKE_ROUTES = ['/', '/apps', '/watch.html', '/privacy', '/tv-control'];
+const SMOKE_ROUTES = ['/', '/apps', '/search.html', '/account.html', '/watch.html', '/privacy', '/tv-control', '/inbox'];
 const VIEWPORTS = [
   { name: 'desktop-1440', width: 1440, height: 900 },
   { name: 'mobile-390', width: 390, height: 844 }

@@ -163,6 +163,36 @@ test('Hub Home Shared TV Queue card fetches queue, handles 401/403/empty, and di
   assert.match(APP_JS, /No titles queued/);
 });
 
+test('Webview crash & unresponsive auto-recovery and rich system tray quick-actions are wired', () => {
+  assert.match(APP_JS, /render-process-gone/);
+  assert.match(APP_JS, /unresponsive/);
+  assert.match(APP_JS, /responsive/);
+  assert.match(APP_JS, /crashed — recovering/);
+  assert.match(MAIN_JS, /tray:navigate/);
+  assert.match(MAIN_JS, /Launch Cinema/);
+  assert.match(MAIN_JS, /TV Control Studio/);
+  assert.match(MAIN_JS, /Update Center/);
+  assert.match(MAIN_JS, /Switch Server Route/);
+  assert.match(MAIN_JS, /updateTrayMenu/);
+  assert.match(PRELOAD_JS, /onTrayNavigate:/);
+  assert.match(PRELOAD_JS, /ipcRenderer\.on\(['"]tray:navigate['"]/);
+  assert.match(APP_JS, /api\.onTrayNavigate/);
+  assert.match(APP_JS, /action === 'switch-route'/);
+});
+
+test('Ops Inbox view, live rail badge polling, Ctrl+7 shortcut, and tray action are wired', () => {
+  assert.match(INDEX_HTML, /data-view="inbox"/);
+  assert.match(INDEX_HTML, /id="railInboxDot"/);
+  assert.match(INDEX_HTML, /id="webview-inbox"/);
+  assert.match(MAIN_JS, /Open Ops Inbox/);
+  assert.match(MAIN_JS, /sendTrayNavigate\('inbox'\)/);
+  assert.match(APP_JS, /'7':\s*'inbox'/);
+  assert.match(APP_JS, /\/api\/inbox/);
+  assert.match(APP_JS, /openNeeds/);
+  assert.match(APP_JS, /unansweredQuestions/);
+  assert.match(APP_JS, /refreshInboxBadge/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

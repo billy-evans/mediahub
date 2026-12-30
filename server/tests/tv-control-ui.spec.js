@@ -147,7 +147,13 @@ test.describe('Multi-Device TV Design Studio & Fleet Control (/tv-control.html)'
       await page.locator('#closeStorageCleanupBtn').click();
       await expect(page.locator('#storageCleanupModal')).toBeHidden();
 
-      // Verify Shared Up-Next Queue add, reorder, remove, clear + single-line badges
+      // Verify Shared Up-Next Queue Quick-Search Picker + manual add, reorder, remove, clear + single-line badges
+      await expect(page.locator('#queueSearchInput')).toBeVisible();
+      await page.locator('#queueSearchInput').fill('Dune');
+      await expect(page.locator('#queueSearchClearBtn')).toBeVisible();
+      await page.locator('#queueSearchClearBtn').click();
+      await expect(page.locator('#queueSearchResults')).toBeHidden();
+
       await expect(page.locator('#sharedQueueAddForm')).toBeVisible();
       await page.locator('#queueTitleInput').fill('Dune: Part Two');
       await page.locator('#queueTmdbIdInput').fill('693134');

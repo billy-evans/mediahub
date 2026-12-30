@@ -1308,6 +1308,59 @@
       gap: 0.24rem;
       flex-shrink: 0;
     }
+    .queue-search-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .queue-search-results {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      padding: 0.38rem;
+      border-radius: 9px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+    }
+    .queue-search-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.45rem;
+      padding: 0.34rem 0.46rem;
+      border-radius: 7px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      min-width: 0;
+    }
+    .queue-search-meta {
+      display: flex;
+      align-items: center;
+      gap: 0.38rem;
+      min-width: 0;
+      flex: 1;
+    }
+    .queue-search-title {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      min-width: 0;
+    }
+    .queue-search-year {
+      font-size: 0.71rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .queue-search-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.26rem;
+      flex-shrink: 0;
+    }
 
     /* -------------------------------------------------- Activity / Command Log */
     .log-list {
@@ -2089,6 +2142,14 @@
               <div class="queue-section-actions">
                 <button type="button" id="playTopQueueBtn" class="btn btn-primary btn-sm" disabled>▶ Play Top on TV</button>
                 <button type="button" id="clearQueueBtn" class="btn btn-danger btn-xs hidden">Clear Queue</button>
+              </div>
+
+              <div class="queue-search-wrap">
+                <div class="form-row">
+                  <input type="search" id="queueSearchInput" class="input" placeholder="Search catalog by title to queue or play…" maxlength="120" autocomplete="off" aria-label="Search catalog to add to Shared Queue" />
+                  <button type="button" id="queueSearchClearBtn" class="btn btn-xs hidden" aria-label="Clear queue search">Clear</button>
+                </div>
+                <div id="queueSearchResults" class="queue-search-results hidden" aria-live="polite"></div>
               </div>
 
               <form id="sharedQueueAddForm" style="display:flex;flex-direction:column;gap:0.4rem;">
@@ -5555,6 +5616,123 @@
         });
 
         // Shared Up-Next Queue wiring
+        let queueSearchTimer = null;
+        let queueSearchSeq = 0;
+        let queueSearchItems = [];
+
+        function renderQueueSearchResults(items, emptyMessage = '') {
+          const box = $('queueSearchResults');
+          if (!box) return;
+          if (!items.length) {
+            if (!emptyMessage) {
+              box.classList.add('hidden');
+              box.innerHTML = '';
+              return;
+            }
+            box.classList.remove('hidden');
+            box.innerHTML = `<div class="panel-sub" style="padding:0.15rem 0.25rem;">${esc(emptyMessage)}</div>`;
+            return;
+          }
+          box.classList.remove('hidden');
+          box.innerHTML = items.slice(0, 5).map((item, idx) => {
+            const mediaType = String(item.media_type || item.mediaType || '').toLowerCase() === 'tv' ? 'tv' : 'movie';
+            const title = String(item.title || item.name || 'Untitled');
+            const dateStr = String(item.release_date || item.first_air_date || '');
+            const year = dateStr.slice(0, 4);
+            return `
+              <div class="queue-search-row">
+                <div class="queue-search-meta">
+                  <span class="badge ${mediaType === 'tv' ? 'badge-blue' : ''}">${mediaType === 'tv' ? 'TV' : 'MOVIE'}</span>
+                  <span class="queue-search-title" title="${esc(title)}">${esc(title)}</span>
+                  ${year ? `<span class="queue-search-year">${esc(year)}</span>` : ''}
+                </div>
+                <div class="queue-search-actions">
+                  <button type="button" class="btn btn-blue btn-xs" data-qsearch-add="${idx}">+ Queue</button>
+                  <button type="button" class="btn btn-xs" data-qsearch-play="${idx}">▶ Play</button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        async function runQueueCatalogSearch(query) {
+          const seq = ++queueSearchSeq;
+          try {
+            const res = await api(`/api/search/smart?query=${encodeURIComponent(query)}&limit=5`);
+            if (seq !== queueSearchSeq) return;
+            const raw = Array.isArray(res && res.results) ? res.results : [];
+            queueSearchItems = raw.filter((r) => r && Number(r.id) > 0 && (r.title || r.name)).slice(0, 5);
+            renderQueueSearchResults(queueSearchItems, queueSearchItems.length ? '' : 'No matching titles found.');
+          } catch (_) {
+            if (seq !== queueSearchSeq) return;
+            queueSearchItems = [];
+            renderQueueSearchResults([], 'Search unavailable.');
+          }
+        }
+
+        $('queueSearchInput').addEventListener('input', (e) => {
+          const q = (e.target.value || '').trim();
+          $('queueSearchClearBtn').classList.toggle('hidden', !q);
+          if (queueSearchTimer) clearTimeout(queueSearchTimer);
+          if (q.length < 2) {
+            queueSearchItems = [];
+            renderQueueSearchResults([]);
+            return;
+          }
+          queueSearchTimer = setTimeout(() => runQueueCatalogSearch(q), 280);
+        });
+
+        $('queueSearchClearBtn').addEventListener('click', () => {
+          $('queueSearchInput').value = '';
+          $('queueSearchClearBtn').classList.add('hidden');
+          queueSearchItems = [];
+          renderQueueSearchResults([]);
+        });
+
+        $('queueSearchResults').addEventListener('click', async (e) => {
+          const addBtn = e.target.closest('[data-qsearch-add]');
+          if (addBtn) {
+            const item = queueSearchItems[Number(addBtn.getAttribute('data-qsearch-add'))];
+            if (!item) return;
+            const mediaType = String(item.media_type || item.mediaType || '').toLowerCase() === 'tv' ? 'tv' : 'movie';
+            const title = String(item.title || item.name || 'Untitled');
+            const tmdbId = Number(item.id);
+            try {
+              const res = await api('/api/tv/control/queue', {
+                method: 'POST',
+                body: JSON.stringify({
+                  tmdbId,
+                  mediaType,
+                  title,
+                  ...(mediaType === 'tv' ? { season: 1, episode: 1 } : {})
+                })
+              });
+              if (res && Array.isArray(res.queue)) state.sharedQueue = res.queue;
+              renderSharedQueue();
+              notify(`Queued "${title}".`, 'success');
+            } catch (err) {
+              notify(err.message, 'error');
+            }
+            return;
+          }
+
+          const playBtn = e.target.closest('[data-qsearch-play]');
+          if (playBtn) {
+            const item = queueSearchItems[Number(playBtn.getAttribute('data-qsearch-play'))];
+            if (!item) return;
+            const mediaType = String(item.media_type || item.mediaType || '').toLowerCase() === 'tv' ? 'tv' : 'movie';
+            const title = String(item.title || item.name || 'Untitled');
+            const tmdbId = Number(item.id);
+            sendCommand('play', {
+              tmdbId,
+              mediaType,
+              title,
+              ...(mediaType === 'tv' ? { season: 1, episode: 1 } : {}),
+              positionSec: 0
+            });
+          }
+        });
+
         $('queueMediaTypeSelect').addEventListener('change', (e) => {
           const isTv = e.target.value === 'tv';
           $('queueTvExtraRow').classList.toggle('hidden', !isTv);

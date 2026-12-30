@@ -25,6 +25,7 @@ const { createUpdatesRouter } = require('./lib/updates');
 const { createNotifier } = require('./lib/notifier');
 const { normalizeQualityPreset, buildTranscodeFfmpegArgs } = require('./lib/stream-quality');
 const { isPrivateLanRequest } = require('./lib/lan-guard');
+const { createOpsInboxRouter } = require('./lib/ops-inbox');
 const { createDownloadProbe, getRemuxCandidatePath, matchDriveForPath } = require('./lib/download-probe');
 
 const app = express();
@@ -2551,6 +2552,7 @@ const tvControl = createTvControlPlane({
   publicDir: path.join(__dirname, 'public')
 });
 app.use(tvControl.router);
+app.use(createOpsInboxRouter({ pool, requireAdmin, logAuditEvent }).router);
 app.use(createUpdatesRouter().router);
 app.get('/health', async (_req, res) => {
   const uptimeSec = Math.round(process.uptime());

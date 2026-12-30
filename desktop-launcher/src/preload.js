@@ -18,5 +18,10 @@ contextBridge.exposeInMainWorld('mediahubLauncher', {
     const listener = (_event, payload) => handler(payload);
     ipcRenderer.on('updater:event', listener);
     return () => ipcRenderer.removeListener('updater:event', listener);
+  },
+  onTrayNavigate: (handler) => {
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on('tray:navigate', listener);
+    return () => ipcRenderer.removeListener('tray:navigate', listener);
   }
 });

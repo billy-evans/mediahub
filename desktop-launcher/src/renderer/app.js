@@ -18,7 +18,7 @@
     manifest: null,
     latencyMs: null,
     shortcutsOpen: false,
-    loadedEmbeds: { cinema: false, tvstudio: false, admin: false },
+    loadedEmbeds: { cinema: false, tvstudio: false, admin: false, inbox: false },
     reconnect: {
       active: false,
       affectedViews: new Set(),
@@ -28,7 +28,7 @@
     }
   };
 
-  const EMBED_VIEWS = ['cinema', 'tvstudio', 'admin'];
+  const EMBED_VIEWS = ['cinema', 'tvstudio', 'admin', 'inbox'];
 
   const VIEW_TITLES = {
     hub: 'MediaHub Command Hub',
@@ -36,7 +36,8 @@
     tvstudio: 'TV Control Studio',
     admin: 'Server Admin Panel',
     updates: 'Update Center',
-    settings: 'Launcher Settings'
+    settings: 'Launcher Settings',
+    inbox: 'Ops Inbox'
   };
 
   function esc(str) {
@@ -73,6 +74,9 @@
     } else if (viewId === 'admin' && !state.loadedEmbeds.admin) {
       $('webview-admin').src = `${state.activeServerUrl}/admin.html`;
       state.loadedEmbeds.admin = true;
+    } else if (viewId === 'inbox' && !state.loadedEmbeds.inbox) {
+      $('webview-inbox').src = `${state.activeServerUrl}/inbox`;
+      state.loadedEmbeds.inbox = true;
     }
   }
 
@@ -185,6 +189,29 @@
     }
   }
 
+  async function refreshInboxBadge() {
+    const dot = $('railInboxDot');
+    if (!dot) return;
+    try {
+      const res = await fetch(`${state.activeServerUrl}/api/inbox`, {
+        cache: 'no-store',
+        credentials: 'include',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
+      });
+      if (!res.ok) {
+        dot.classList.add('hidden');
+        return;
+      }
+      const data = await res.json();
+      const summary = data && data.summary;
+      const openNeeds = Number(summary && summary.openNeeds) || 0;
+      const unansweredQuestions = Number(summary && summary.unansweredQuestions) || 0;
+      dot.classList.toggle('hidden', !(openNeeds > 0 || unansweredQuestions > 0));
+    } catch (_) {
+      dot.classList.add('hidden');
+    }
+  }
+
   function isTypingTarget(target) {
     if (!target) return false;
     const tag = (target.tagName || '').toLowerCase();
@@ -249,7 +276,8 @@
     const routes = {
       cinema: state.activeServerUrl,
       tvstudio: `${state.activeServerUrl}/tv-control`,
-      admin: `${state.activeServerUrl}/admin.html`
+      admin: `${state.activeServerUrl}/admin.html`,
+      inbox: `${state.activeServerUrl}/inbox`
     };
     const targets = onlyViews ? Array.from(onlyViews) : Object.keys(routes);
     targets.forEach((key) => {
@@ -421,6 +449,7 @@
         $('hubMobileBuild').textContent = mob && mob.buildCode ? `v${mob.versionName}` : 'GitHub';
         renderChannels(data.channels);
         refreshHubQueue();
+        refreshInboxBadge();
         if (state.reconnect.active) {
           dismissReconnectOverlay({ reloadAffected: true });
         }
@@ -439,6 +468,7 @@
     $('manifestStatusBadge').textContent = 'Offline';
     $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(lastErr && lastErr.message || 'offline')}). Check Tailscale or Launcher Settings.</p>`;
     refreshHubQueue();
+    if ($('railInboxDot')) $('railInboxDot').classList.add('hidden');
     if (EMBED_VIEWS.includes(state.activeView)) {
       showReconnectOverlay(state.activeView, 'Server unreachable — waiting to reconnect');
     }
@@ -518,6 +548,23 @@
       if ($('fallbackUrlInput')) $('fallbackUrlInput').value = state.fallbackServerUrl;
       updateDiagnosticsDisplay();
       api.onUpdateEvent(handleUpdaterEvent);
+      if (api.onTrayNavigate) {
+        api.onTrayNavigate(async (payload) => {
+          const action = payload && payload.action;
+          if (!action) return;
+          if (action === 'switch-route') {
+            if (state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl) {
+              state.preferredRoute = state.activeServerUrl === state.fallbackServerUrl ? 'primary' : 'fallback';
+              await refreshServerManifest();
+            }
+            return;
+          }
+          if (VIEW_TITLES[action]) {
+            setShortcutsModalOpen(false);
+            switchView(action);
+          }
+        });
+      }
     }
 
     document.querySelectorAll('.rail-item').forEach((btn) => {
@@ -583,6 +630,19 @@
         if (e && (e.errorCode === -3 || e.isMainFrame === false)) return;
         showReconnectOverlay(viewKey, 'Connection lost — waiting for server');
       });
+      wv.addEventListener('render-process-gone', (e) => {
+        if (e && e.details && e.details.reason === 'clean-exit') return;
+        showReconnectOverlay(viewKey, `${VIEW_TITLES[viewKey] || 'View'} crashed — recovering…`);
+      });
+      wv.addEventListener('unresponsive', () => {
+        showReconnectOverlay(viewKey, `${VIEW_TITLES[viewKey] || 'View'} unresponsive — recovering…`);
+      });
+      wv.addEventListener('responsive', () => {
+        state.reconnect.affectedViews.delete(viewKey);
+        if (state.reconnect.affectedViews.size === 0 && state.reconnect.active) {
+          dismissReconnectOverlay();
+        }
+      });
       wv.addEventListener('did-finish-load', () => {
         state.reconnect.affectedViews.delete(viewKey);
         if (state.reconnect.affectedViews.size === 0 && state.reconnect.active) {
@@ -595,6 +655,7 @@
       if (state.activeView === 'cinema' && $('webview-cinema').reload) $('webview-cinema').reload();
       if (state.activeView === 'tvstudio' && $('webview-tvstudio').reload) $('webview-tvstudio').reload();
       if (state.activeView === 'admin' && $('webview-admin').reload) $('webview-admin').reload();
+      if (state.activeView === 'inbox' && $('webview-inbox').reload) $('webview-inbox').reload();
     });
     $('openExternalBtn').addEventListener('click', () => {
       if (api) api.openExternal(state.serverUrl);
@@ -635,7 +696,7 @@
         if (api && api.clearCache) {
           await api.clearCache();
         }
-        ['webview-cinema', 'webview-tvstudio', 'webview-admin'].forEach((id) => {
+        ['webview-cinema', 'webview-tvstudio', 'webview-admin', 'webview-inbox'].forEach((id) => {
           const wv = $(id);
           if (wv && wv.src && typeof wv.reloadIgnoringCache === 'function') {
             wv.reloadIgnoringCache();
@@ -665,7 +726,7 @@
         state.fallbackServerUrl = updated.fallbackServerUrl || '';
         state.preferredRoute = 'auto';
         state.activeServerUrl = state.serverUrl;
-        state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false };
+        state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false, inbox: false };
         $('settingsSaveMsg').textContent = 'Saved! Reconnecting…';
         await refreshServerManifest();
       } catch (err) {
@@ -707,7 +768,7 @@
         }
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings' };
+        const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings', '7': 'inbox' };
         if (map[e.key]) {
           e.preventDefault();
           setShortcutsModalOpen(false);

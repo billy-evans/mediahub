@@ -33,6 +33,7 @@ import local.mediahub.tv.core.MediaItemDto
 import local.mediahub.tv.core.ProfileDto
 import local.mediahub.tv.core.ProfilesResponse
 import local.mediahub.tv.core.RowDto
+import local.mediahub.tv.core.SharedQueueItemDto
 import local.mediahub.tv.core.TvControlClient
 import local.mediahub.tv.core.TvDesignConfigDto
 import local.mediahub.tv.ui.components.ToastState
@@ -450,6 +451,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
     var onRestartRequested: (() -> Unit)? = null
     var onDpadKeyRequested: ((String) -> Unit)? = null
+    var sharedQueue by mutableStateOf<List<SharedQueueItemDto>>(emptyList())
+        private set
 
     private var cachedDeviceId: String = ""
 
@@ -464,10 +467,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         },
         onCommand = { cmdObj -> handleRemoteCommand(cmdObj) },
         onConnectionChanged = { connected -> controlConnected = connected },
+        onQueueUpdated = { refreshSharedQueue() },
         cacheSizeBytesProvider = {
             runCatching { getApplication<Application>().imageLoader.diskCache?.size ?: 0L }.getOrDefault(0L)
         }
     )
+
+    fun refreshSharedQueue() {
+        viewModelScope.launch {
+            val items = runCatching { api.getSharedQueue() }.getOrNull() ?: return@launch
+            sharedQueue = SharedQueueShelfPolicy.visibleItems(items)
+        }
+    }
+
+    fun playSharedQueueItem(item: SharedQueueItemDto) {
+        val (season, episode) = UpNextPolicy.quickPlaySeasonEpisode(item)
+        sharedQueue = sharedQueue.filterNot { it.id == item.id }
+        viewModelScope.launch {
+            runCatching { api.consumeSharedQueueItem(item.id) }
+        }
+        quickPlay(item.mediaType, item.tmdbId, season, episode)
+    }
 
     init {
         // Resolve the intro preference up front so the shell can decide whether

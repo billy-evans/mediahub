@@ -216,17 +216,59 @@ function createWindow() {
 // Minimal crisp 16x16 dark-red MediaHub play badge PNG (never invisible in tray)
 const TRAY_ICON_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWElEQVR42mP4z8DwnwEHDAMGoAEYqYGRgYHhP6aYMQOG/0g8BgZ0w+A0shgjAyMDFoAkgKwB2QCQATgNGD4A3QBqGMDAwIArgGoGI0M2AGQANQxgoIYBAB5YFRH3y2x3AAAAAElFTkSuQmCC';
 
+function focusOrCreateWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function sendTrayNavigate(action) {
+  focusOrCreateWindow();
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const dispatch = () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('tray:navigate', { action });
+    }
+  };
+  if (mainWindow.webContents.isLoading()) {
+    mainWindow.webContents.once('did-finish-load', dispatch);
+  } else {
+    dispatch();
+  }
+}
+
+function updateTrayMenu() {
+  if (!tray) return;
+  const cfg = loadConfig();
+  const hasFallback = Boolean(cfg.fallbackServerUrl && cfg.fallbackServerUrl !== cfg.serverUrl);
+  const template = [
+    { label: 'Open MediaHub Launcher', click: () => focusOrCreateWindow() },
+    { type: 'separator' },
+    { label: 'Launch Cinema', click: () => sendTrayNavigate('cinema') },
+    { label: 'TV Control Studio', click: () => sendTrayNavigate('tvstudio') },
+    { label: 'Open Ops Inbox', click: () => sendTrayNavigate('inbox') },
+    { label: 'Update Center', click: () => sendTrayNavigate('updates') }
+  ];
+  if (hasFallback) {
+    template.push({ label: 'Switch Server Route', click: () => sendTrayNavigate('switch-route') });
+  }
+  template.push(
+    { type: 'separator' },
+    { label: 'Check for Updates', click: () => { if (autoUpdater && app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); } },
+    { label: 'Quit', click: () => app.quit() }
+  );
+  tray.setContextMenu(Menu.buildFromTemplate(template));
+}
+
 function setupTray() {
   try {
     const icon = nativeImage.createFromDataURL(TRAY_ICON_DATA_URL);
     tray = new Tray(icon);
     tray.setToolTip('MediaHub Launcher');
-    tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Open MediaHub Launcher', click: () => { if (mainWindow) { mainWindow.show(); mainWindow.focus(); } } },
-      { label: 'Check for Updates', click: () => { if (autoUpdater && app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); } },
-      { type: 'separator' },
-      { label: 'Quit', click: () => app.quit() }
-    ]));
+    updateTrayMenu();
   } catch (_) {
     // Headless Linux without tray support is fine
   }
@@ -249,7 +291,9 @@ ipcMain.handle('config:setServerUrls', (_ev, { serverUrl, fallbackServerUrl } = 
   if (cleanFb && !/^https?:\/\/.+/i.test(cleanFb)) {
     throw new Error('Fallback Server URL must start with http:// or https://');
   }
-  return saveConfig({ serverUrl: clean, fallbackServerUrl: cleanFb });
+  const saved = saveConfig({ serverUrl: clean, fallbackServerUrl: cleanFb });
+  updateTrayMenu();
+  return saved;
 });
 
 ipcMain.handle('window:toggleFullscreen', () => {
@@ -276,7 +320,9 @@ ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
   if (!/^https?:\/\/.+/i.test(clean)) {
     throw new Error('Server URL must start with http:// or https://');
   }
-  return saveConfig({ serverUrl: clean });
+  const saved = saveConfig({ serverUrl: clean });
+  updateTrayMenu();
+  return saved;
 });
 
 ipcMain.handle('updater:check', async () => {

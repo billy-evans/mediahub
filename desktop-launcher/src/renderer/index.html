@@ -44,6 +44,11 @@
           <span class="rail-icon">☰</span>
           <span>Launcher Settings</span>
         </button>
+        <button type="button" class="rail-item" data-view="inbox">
+          <span class="rail-icon">✉</span>
+          <span>Ops Inbox</span>
+          <span id="railInboxDot" class="rail-dot hidden"></span>
+        </button>
       </nav>
 
       <div class="rail-footer">
@@ -170,6 +175,9 @@
       <section id="view-admin" class="view view-embed">
         <webview id="webview-admin" class="embed-frame" allowpopups></webview>
       </section>
+      <section id="view-inbox" class="view view-embed">
+        <webview id="webview-inbox" class="embed-frame" allowpopups></webview>
+      </section>
 
       <!-- UPDATE CENTER VIEW -->
       <section id="view-updates" class="view">
@@ -275,8 +283,8 @@
       </div>
       <div class="shortcuts-list">
         <div class="shortcut-row">
-          <span class="shortcut-desc">Switch views (Hub, Cinema, TV Studio, Admin, Updates, Settings)</span>
-          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>1</kbd><span class="key-sep">–</span><kbd>6</kbd></span>
+          <span class="shortcut-desc">Switch views (Hub, Cinema, TV Studio, Admin, Updates, Settings, Ops Inbox)</span>
+          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>1</kbd><span class="key-sep">–</span><kbd>7</kbd></span>
         </div>
         <div class="shortcut-row">
           <span class="shortcut-desc">Refresh active view &amp; server status</span>

@@ -54,6 +54,7 @@ class TvControlClient(
     private val onDesignConfig: (TvDesignConfigDto, String) -> Unit,
     private val onCommand: (JsonObject) -> Unit,
     private val onConnectionChanged: (Boolean) -> Unit,
+    private val onQueueUpdated: () -> Unit = {},
     private val cacheSizeBytesProvider: () -> Long = { 0L }
 ) {
 
@@ -271,6 +272,12 @@ class TvControlClient(
             "tv-command" -> {
                 withContext(Dispatchers.Main) {
                     onCommand(obj)
+                }
+            }
+
+            "queue-update" -> {
+                withContext(Dispatchers.Main) {
+                    onQueueUpdated()
                 }
             }
         }
