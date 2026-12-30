@@ -50,6 +50,39 @@
       .replace(/"/g, '&quot;');
   }
 
+  function getActiveEmbedWebview() {
+    if (!EMBED_VIEWS.includes(state.activeView)) return null;
+    return $(`webview-${state.activeView}`);
+  }
+
+  function updateWebviewNavButtons() {
+    const group = $('webviewNavGroup');
+    const backBtn = $('navBackBtn');
+    const fwdBtn = $('navForwardBtn');
+    if (!group || !backBtn || !fwdBtn) return;
+    const isEmbed = EMBED_VIEWS.includes(state.activeView);
+    group.classList.toggle('hidden', !isEmbed);
+    if (!isEmbed) {
+      backBtn.disabled = true;
+      fwdBtn.disabled = true;
+      return;
+    }
+    const wv = getActiveEmbedWebview();
+    let canBack = false;
+    let canForward = false;
+    if (wv) {
+      try {
+        canBack = typeof wv.canGoBack === 'function' && Boolean(wv.canGoBack());
+        canForward = typeof wv.canGoForward === 'function' && Boolean(wv.canGoForward());
+      } catch (_) {
+        canBack = false;
+        canForward = false;
+      }
+    }
+    backBtn.disabled = !canBack;
+    fwdBtn.disabled = !canForward;
+  }
+
   function switchView(viewId) {
     if (!VIEW_TITLES[viewId]) return;
     state.activeView = viewId;
@@ -66,6 +99,7 @@
     }
 
     syncReconnectOverlayVisibility();
+    updateWebviewNavButtons();
 
     if (viewId === 'cinema' && !state.loadedEmbeds.cinema) {
       $('webview-cinema').src = state.activeServerUrl;
@@ -725,6 +759,26 @@
       btn.addEventListener('click', () => switchView(btn.getAttribute('data-jump')));
     });
     $('launchCinemaPrimaryBtn').addEventListener('click', () => switchView('cinema'));
+    $('navBackBtn').addEventListener('click', () => {
+      const wv = getActiveEmbedWebview();
+      try {
+        if (wv && typeof wv.canGoBack === 'function' && wv.canGoBack()) {
+          wv.goBack();
+        }
+      } catch (_) {
+        // Ignore if webview not ready
+      }
+    });
+    $('navForwardBtn').addEventListener('click', () => {
+      const wv = getActiveEmbedWebview();
+      try {
+        if (wv && typeof wv.canGoForward === 'function' && wv.canGoForward()) {
+          wv.goForward();
+        }
+      } catch (_) {
+        // Ignore if webview not ready
+      }
+    });
     $('serverRouteBtn').addEventListener('click', async () => {
       if (!state.fallbackServerUrl || state.fallbackServerUrl === state.serverUrl) return;
       state.preferredRoute = state.activeServerUrl === state.fallbackServerUrl ? 'primary' : 'fallback';
@@ -799,6 +853,16 @@
         if (state.reconnect.affectedViews.size === 0 && state.reconnect.active) {
           dismissReconnectOverlay();
         }
+        if (state.activeView === viewKey) updateWebviewNavButtons();
+      });
+      wv.addEventListener('dom-ready', () => {
+        if (state.activeView === viewKey) updateWebviewNavButtons();
+      });
+      wv.addEventListener('did-navigate', () => {
+        if (state.activeView === viewKey) updateWebviewNavButtons();
+      });
+      wv.addEventListener('did-navigate-in-page', () => {
+        if (state.activeView === viewKey) updateWebviewNavButtons();
       });
     });
     $('refreshHubBtn').addEventListener('click', () => {
@@ -923,6 +987,23 @@
         e.preventDefault();
         api.toggleFullscreen();
         return;
+      }
+      if (e.key === 'F5' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        $('refreshHubBtn').click();
+        return;
+      }
+      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          $('navBackBtn').click();
+          return;
+        }
+        if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          $('navForwardBtn').click();
+          return;
+        }
       }
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
         if (e.key === '=' || e.key === '+') {

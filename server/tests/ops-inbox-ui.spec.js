@@ -54,6 +54,16 @@ test.describe('Interactive Ops Inbox E2E (/inbox)', () => {
       const persistedRow = page.locator('#notesList .note-row', { hasText: uniqueText });
       await expect(persistedRow).toBeVisible({ timeout: 5000 });
 
+      // Verify Updates All / Optional Only filter pills and Refresh button
+      await expect(page.locator('#filterUpdatesAllBtn')).toHaveAttribute('aria-pressed', 'true');
+      await page.locator('#filterUpdatesOptionalBtn').click();
+      await expect(page.locator('#filterUpdatesOptionalBtn')).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#filterUpdatesAllBtn')).toHaveAttribute('aria-pressed', 'false');
+      await page.locator('#filterUpdatesAllBtn').click();
+      await expect(page.locator('#filterUpdatesAllBtn')).toHaveAttribute('aria-pressed', 'true');
+      await page.locator('#refreshInboxBtn').click();
+      await expect(page.locator('#liveStatusPill')).toContainText('synced', { timeout: 5000 });
+
       // Verify single-line pills & zero horizontal overflow on desktop (1440x900) and mobile (390x844)
       for (const vp of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
         await page.setViewportSize(vp);

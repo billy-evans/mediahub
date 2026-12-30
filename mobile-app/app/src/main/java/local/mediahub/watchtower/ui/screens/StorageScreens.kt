@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import kotlinx.coroutines.launch
 import local.mediahub.watchtower.data.NetResult
+import local.mediahub.watchtower.data.UnpinnedDownloadCandidate
 import local.mediahub.watchtower.di.Graph
 import local.mediahub.watchtower.domain.*
 import local.mediahub.watchtower.ui.components.*
@@ -146,8 +147,27 @@ fun StorageScreen(nav: NavHostController) {
     val state by loadable.state.collectAsState()
     val scope = rememberCoroutineScope()
     var freeGb by remember { mutableStateOf("") }
+    var unpinned by remember { mutableStateOf<List<UnpinnedDownloadCandidate>>(emptyList()) }
+    var loadingCleanup by remember { mutableStateOf(true) }
+    var cleanupBusy by remember { mutableStateOf(false) }
+    var cleanupMessage by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<UnpinnedDownloadCandidate?>(null) }
 
-    LaunchedEffect(Unit) { loadable.load() }
+    fun refreshCleanup() {
+        scope.launch {
+            loadingCleanup = true
+            when (val r = repo.unpinnedDownloads()) {
+                is NetResult.Ok -> unpinned = r.value
+                is NetResult.Err -> cleanupMessage = "Cleanup scan failed: ${r.message}"
+            }
+            loadingCleanup = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        loadable.load()
+        refreshCleanup()
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,6 +189,106 @@ fun StorageScreen(nav: NavHostController) {
                                 SegmentedBar(d)
                                 Spacer(Modifier.height(6.dp))
                                 Text(f.note ?: "", style = MaterialTheme.typography.bodySmall, color = WtTextFaint)
+                            }
+                        }
+                    }
+                    item {
+                        val reclaimableBytes = unpinned.sumOf { it.sizeBytes }
+                        WatchCard(accent = if (unpinned.isNotEmpty()) WtWarning else WtHealthy) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    "SMART STORAGE CLEANUP",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = WtTextFaint,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (unpinned.isNotEmpty()) {
+                                    StatusPill("${Fmt.bytes(reclaimableBytes)} freeable", WtWarning)
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Unpinned downloads only — permanent pinned titles are never shown here.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = WtTextMuted
+                            )
+                            cleanupMessage?.let { msg ->
+                                Spacer(Modifier.height(6.dp))
+                                Text(
+                                    msg,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (msg.startsWith("Deleted")) WtHealthy else WtDanger,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            if (loadingCleanup && unpinned.isEmpty()) {
+                                Text("Scanning unpinned downloads…", style = MaterialTheme.typography.bodySmall, color = WtTextMuted)
+                            } else if (unpinned.isEmpty()) {
+                                Text("All completed downloads are pinned or drive is clean.", style = MaterialTheme.typography.bodySmall, color = WtTextMuted)
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    unpinned.take(15).forEach { item ->
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(WtElevated)
+                                                .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(
+                                                    item.title,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = WtText,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    buildString {
+                                                        append(Fmt.bytes(item.sizeBytes))
+                                                        if (item.addedAt.isNotBlank()) {
+                                                            append(" · ")
+                                                            append(item.addedAt.take(10))
+                                                        }
+                                                    },
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = WtTextMuted,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            OutlinedButton(
+                                                onClick = { confirmDelete = item },
+                                                enabled = !cleanupBusy,
+                                                shape = RoundedCornerShape(8.dp),
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(32.dp)
+                                            ) {
+                                                Text(
+                                                    "Delete",
+                                                    color = if (cleanupBusy) WtTextFaint else WtDanger,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -213,5 +333,29 @@ fun StorageScreen(nav: NavHostController) {
             is UiState.Error -> ErrorState(s.message, s.diagnosticId) { scope.launch { loadable.load() } }
             is UiState.Empty -> EmptyState("No storage data", "Nothing to show.")
         }
+    }
+    confirmDelete?.let { candidate ->
+        ConfirmDialog(
+            title = "Delete ${candidate.title}?",
+            impact = "Permanently removes this unpinned download (${Fmt.bytes(candidate.sizeBytes)}) from disk to reclaim storage space.",
+            confirmLabel = "Delete from disk",
+            onConfirm = {
+                confirmDelete = null
+                scope.launch {
+                    cleanupBusy = true
+                    when (val r = repo.deleteDownload(candidate.infoHash)) {
+                        is NetResult.Ok -> {
+                            cleanupMessage = "Deleted ${candidate.title}"
+                            unpinned = unpinned.filterNot { it.infoHash == candidate.infoHash }
+                            loadable.load()
+                            refreshCleanup()
+                        }
+                        is NetResult.Err -> cleanupMessage = "Delete failed: ${r.message}"
+                    }
+                    cleanupBusy = false
+                }
+            },
+            onDismiss = { confirmDelete = null }
+        )
     }
 }

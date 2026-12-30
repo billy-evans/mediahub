@@ -219,6 +219,24 @@ test('Hub Home Ops Inbox quick-tile and Update Center release notes card are wir
   assert.match(APP_JS, /ev\.releaseNotes/);
 });
 
+test('Native webview history navigation (Back/Forward, Alt+Left/Right, F5) is wired cleanly', () => {
+  assert.match(INDEX_HTML, /id="webviewNavGroup"/);
+  assert.match(INDEX_HTML, /id="navBackBtn"/);
+  assert.match(INDEX_HTML, /id="navForwardBtn"/);
+  assert.match(INDEX_HTML, /F5/);
+  assert.match(STYLES_CSS, /\.nav-history-group\b/);
+  assert.match(APP_JS, /function updateWebviewNavButtons\(/);
+  assert.match(APP_JS, /did-navigate/);
+  assert.match(APP_JS, /did-navigate-in-page/);
+  assert.match(APP_JS, /canGoBack/);
+  assert.match(APP_JS, /canGoForward/);
+  assert.match(APP_JS, /goBack/);
+  assert.match(APP_JS, /goForward/);
+  assert.match(APP_JS, /e\.key === 'ArrowLeft'/);
+  assert.match(APP_JS, /e\.key === 'ArrowRight'/);
+  assert.match(APP_JS, /e\.key === 'F5'/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

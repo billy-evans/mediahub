@@ -122,6 +122,66 @@ data class OpsInboxState(
     val summary: OpsInboxSummary = OpsInboxSummary()
 )
 
+@Serializable
+data class CleanupDownloadMeta(
+    val infoHash: String = "",
+    val isPermanent: Boolean = false,
+    val totalSizeBytes: Long = 0L,
+    val fileSizeBytes: Long = 0L,
+    val torrentName: String = "",
+    val completedAt: String = ""
+)
+
+@Serializable
+data class CleanupDownloadRawItem(
+    val title: String = "",
+    val name: String = "",
+    val addedAt: String = "",
+    val lastInfoHash: String = "",
+    val downloadMeta: CleanupDownloadMeta? = null
+)
+
+@Serializable
+data class CleanupDownloadsResponse(
+    val items: List<CleanupDownloadRawItem> = emptyList()
+)
+
+data class UnpinnedDownloadCandidate(
+    val infoHash: String,
+    val title: String,
+    val sizeBytes: Long,
+    val addedAt: String
+)
+
+object StorageCleanupFilter {
+    /**
+     * Strictly excludes pinned (`isPermanent == true`) downloads and items
+     * without a valid hash, sorting oldest-first (then largest-first).
+     */
+    fun unpinnedOnly(items: List<CleanupDownloadRawItem>): List<UnpinnedDownloadCandidate> =
+        items.mapNotNull { item ->
+            val meta = item.downloadMeta ?: return@mapNotNull null
+            if (meta.isPermanent) return@mapNotNull null
+            val hash = meta.infoHash.ifBlank { item.lastInfoHash }.trim()
+            if (hash.isEmpty()) return@mapNotNull null
+            val title = item.title.ifBlank { item.name }
+                .ifBlank { meta.torrentName }
+                .ifBlank { hash.take(12) }
+                .trim()
+            val size = meta.totalSizeBytes.takeIf { it > 0L } ?: meta.fileSizeBytes.coerceAtLeast(0L)
+            val added = item.addedAt.ifBlank { meta.completedAt }.trim()
+            UnpinnedDownloadCandidate(
+                infoHash = hash,
+                title = title,
+                sizeBytes = size,
+                addedAt = added
+            )
+        }.sortedWith(
+            compareBy<UnpinnedDownloadCandidate> { it.addedAt }
+                .thenByDescending { it.sizeBytes }
+        )
+}
+
 class ApiException(
     val status: Int,
     val code: String?,
@@ -368,6 +428,14 @@ class ApiClient(private val store: SessionCookies) {
     suspend fun deleteNote(id: String): OpsInboxState {
         val encoded = URLEncoder.encode(id.trim(), "UTF-8")
         return delete("/api/inbox/notes/$encoded")
+    }
+
+    suspend fun getUnpinnedDownloads(): List<UnpinnedDownloadCandidate> =
+        StorageCleanupFilter.unpinnedOnly(get<CleanupDownloadsResponse>("/api/downloads").items)
+
+    suspend fun deleteDownload(infoHash: String): String {
+        val encoded = URLEncoder.encode(infoHash.trim(), "UTF-8")
+        return raw("DELETE", "/api/downloads/$encoded", null)
     }
 
     suspend fun login(base: String, username: String, password: String): MeUser {

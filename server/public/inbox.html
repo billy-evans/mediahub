@@ -304,6 +304,11 @@
       transition: background-color 0.14s ease, border-color 0.14s ease;
     }
     .reply-chip:hover { background: var(--hover); border-color: var(--local-blue); }
+    .reply-chip.is-active {
+      background: rgba(59, 130, 246, 0.22);
+      border-color: var(--local-blue);
+      color: var(--text);
+    }
 
     .reply-row {
       display: flex;
@@ -437,7 +442,11 @@
           <h2 class="panel-title">Live Updates &amp; Rollback Ledger</h2>
           <p class="panel-sub">Newest releases first. Click Copy on any rollback command to revert cleanly.</p>
         </div>
-        <span id="updatesCountPill" class="pill">0 updates</span>
+        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+          <button type="button" id="filterUpdatesAllBtn" class="reply-chip is-active" data-updates-filter="all" aria-pressed="true">All</button>
+          <button type="button" id="filterUpdatesOptionalBtn" class="reply-chip" data-updates-filter="optional" aria-pressed="false">Optional Only</button>
+          <span id="updatesCountPill" class="pill">0 updates</span>
+        </div>
       </div>
       <div id="updatesList" class="card-list"></div>
     </section>
@@ -451,6 +460,7 @@
       const $ = (id) => document.getElementById(id);
       const drafts = new Map();
       let inboxState = { needs: [], questions: [], notes: [], updates: [], summary: { openNeeds: 0, unansweredQuestions: 0, unreadNotes: 0 } };
+      let updatesFilter = 'all';
       let pollTimer = null;
 
       function esc(str) {
@@ -617,9 +627,27 @@
 
       function renderUpdates() {
         const list = $('updatesList');
-        const updates = Array.isArray(inboxState.updates) ? inboxState.updates : [];
+        const allUpdates = Array.isArray(inboxState.updates) ? inboxState.updates : [];
+        const updates = updatesFilter === 'optional'
+          ? allUpdates.filter((u) => Boolean(u.optional))
+          : allUpdates;
+
+        const allBtn = $('filterUpdatesAllBtn');
+        const optBtn = $('filterUpdatesOptionalBtn');
+        if (allBtn && optBtn) {
+          allBtn.classList.toggle('is-active', updatesFilter === 'all');
+          allBtn.setAttribute('aria-pressed', String(updatesFilter === 'all'));
+          optBtn.classList.toggle('is-active', updatesFilter === 'optional');
+          optBtn.setAttribute('aria-pressed', String(updatesFilter === 'optional'));
+        }
+        $('updatesCountPill').textContent = updatesFilter === 'optional'
+          ? `${updates.length} optional`
+          : `${allUpdates.length} updates`;
+
         if (!updates.length) {
-          list.innerHTML = '<p class="panel-sub">No updates recorded yet.</p>';
+          list.innerHTML = updatesFilter === 'optional'
+            ? '<p class="panel-sub">No optional / AI-initiated updates recorded.</p>'
+            : '<p class="panel-sub">No updates recorded yet.</p>';
           return;
         }
         list.innerHTML = updates.map((u) => `
@@ -657,7 +685,8 @@
           $('authGate').classList.add('hidden');
           $('inboxMain').classList.remove('hidden');
           const pill = $('liveStatusPill');
-          pill.textContent = 'Live · 10s sync';
+          const syncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          pill.textContent = `Live · synced ${syncedAt}`;
           pill.className = 'pill pill-ok';
           renderAll(isBackgroundPoll);
         } catch (err) {
@@ -678,6 +707,13 @@
 
         $('quickNoteInput').addEventListener('input', (e) => {
           drafts.set('note', e.target.value);
+        });
+
+        $('quickNoteInput').addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            $('quickNoteForm').requestSubmit();
+          }
         });
 
         $('quickNoteForm').addEventListener('submit', async (e) => {
@@ -733,6 +769,23 @@
           const inp = e.target.closest('[data-question-input]');
           if (!inp) return;
           drafts.set(`q:${inp.getAttribute('data-question-input')}`, inp.value);
+        });
+
+        $('questionsList').addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            const form = e.target.closest('[data-reply-form]');
+            if (form) {
+              e.preventDefault();
+              form.requestSubmit();
+            }
+          }
+        });
+
+        document.addEventListener('click', (e) => {
+          const filterBtn = e.target.closest('[data-updates-filter]');
+          if (!filterBtn) return;
+          updatesFilter = filterBtn.getAttribute('data-updates-filter') === 'optional' ? 'optional' : 'all';
+          renderUpdates();
         });
 
         async function submitQuestionReply(id, replyText) {

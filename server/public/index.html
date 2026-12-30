@@ -1020,6 +1020,20 @@
       window.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && typeof window.mhDismissTopOverlay === 'function') {
           window.mhDismissTopOverlay();
+          return;
+        }
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const el = document.activeElement;
+          const tag = el && el.tagName ? el.tagName.toUpperCase() : '';
+          if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (el && el.isContentEditable)) return;
+          const shell = document.getElementById('appShell');
+          if (shell && shell.classList.contains('hidden')) return;
+          const searchInp = document.getElementById('navSearchInput');
+          if (searchInp) {
+            e.preventDefault();
+            searchInp.focus();
+            searchInp.select();
+          }
         }
       });
 
@@ -1266,6 +1280,12 @@
     function escapeAttr(s) { return escapeHtml(s); }
 
     function handleNavbarSearchKey(e) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (e.target.value) e.target.value = '';
+        e.target.blur();
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
         const q = e.target.value.trim();

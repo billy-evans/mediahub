@@ -310,6 +310,21 @@ class WatchtowerRepository(
             err("DELETE", "/api/inbox/notes/$id", e)
         }
 
+    suspend fun unpinnedDownloads(): NetResult<List<UnpinnedDownloadCandidate>> =
+        try {
+            NetResult.Ok(api.getUnpinnedDownloads())
+        } catch (e: Exception) {
+            err("GET", "/api/downloads", e)
+        }
+
+    suspend fun deleteDownload(infoHash: String): NetResult<Ack> =
+        try {
+            api.deleteDownload(infoHash)
+            NetResult.Ok(Ack(success = true, message = "Deleted download"))
+        } catch (e: Exception) {
+            err("DELETE", "/api/downloads/$infoHash", e)
+        }
+
     suspend fun downloads(q: String? = null, state: String? = null, sort: String? = null): NetResult<DownloadsResponse> {
         val qs = buildList {
             if (!q.isNullOrBlank()) add("q=${enc(q)}")

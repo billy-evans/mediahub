@@ -201,6 +201,8 @@ function httpReq(port, method, reqPath, { role, body } = {}) {
     assert.strictEqual(bf, wbf, `backdrop-filter (${bf}) must match -webkit-backdrop-filter (${wbf})`);
     assert.ok(html.includes('document.activeElement'), 'Must preserve focused inputs during poll');
     assert.ok(html.includes('drafts'), 'Must preserve typed drafts across poll');
+    assert.ok(html.includes('id="filterUpdatesOptionalBtn"'), 'Missing Optional Only updates filter pill');
+    assert.ok(html.includes('e.ctrlKey || e.metaKey'), 'Missing Ctrl/Cmd+Enter submit support');
     assert.strictEqual(SETTINGS_KEY, 'ops_inbox_state');
   });
 

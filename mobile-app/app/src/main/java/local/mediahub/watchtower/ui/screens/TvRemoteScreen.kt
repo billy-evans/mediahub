@@ -904,11 +904,7 @@ fun TvRemoteScreen(nav: NavHostController) {
                                 colors = ButtonDefaults.buttonColors(containerColor = WtHealthy, contentColor = WtBackground),
                                 shape = RoundedCornerShape(10.dp),
                                 modifier = Modifier.weight(1f)
-                            ) { Text("Push OTA Update", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                            ActionChip("Restart TV", Modifier.weight(1f)) { sendCmd("restart", mapOf("mode" to "in-app")) }
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                            ActionChip("Clear Cache", Modifier.weight(1f)) { sendCmd("clearImageCache") }
+                            ) { Text("Push OTA Update", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) }
                             ActionChip("Full Web Studio ↗", Modifier.weight(1f)) {
                                 val base = serverUrl.trimEnd('/')
                                 if (base.startsWith("http")) {
@@ -918,6 +914,11 @@ fun TvRemoteScreen(nav: NavHostController) {
                                 }
                             }
                         }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            ActionChip("Restart TV", Modifier.weight(1f)) { sendCmd("restart", mapOf("mode" to "in-app")) }
+                            ActionChip("Perf HUD", Modifier.weight(1f)) { sendCmd("togglePerfHud") }
+                        }
+                        ActionChip("Clear Cache", Modifier.fillMaxWidth()) { sendCmd("clearImageCache") }
                     }
                 }
             }

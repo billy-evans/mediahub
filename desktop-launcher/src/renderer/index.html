@@ -68,6 +68,10 @@
           <button type="button" id="serverRouteBtn" class="badge route-pill" disabled title="Configure a Fallback URL in Launcher Settings to switch routes">Connecting…</button>
         </div>
         <div class="topbar-right">
+          <div id="webviewNavGroup" class="nav-history-group hidden">
+            <button type="button" id="navBackBtn" class="btn btn-ghost btn-sm btn-icon" title="Back (Alt+Left)" aria-label="Go Back" disabled>←</button>
+            <button type="button" id="navForwardBtn" class="btn btn-ghost btn-sm btn-icon" title="Forward (Alt+Right)" aria-label="Go Forward" disabled>→</button>
+          </div>
           <button type="button" id="topUpdateBtn" class="btn btn-primary btn-sm hidden">Update Ready</button>
           <button type="button" id="shortcutsBtn" class="btn btn-ghost btn-sm btn-icon" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts" aria-haspopup="dialog" aria-controls="shortcutsModal">?</button>
           <button type="button" id="refreshHubBtn" class="btn btn-sm">Refresh</button>
@@ -309,8 +313,12 @@
           <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>1</kbd><span class="key-sep">–</span><kbd>7</kbd></span>
         </div>
         <div class="shortcut-row">
+          <span class="shortcut-desc">Navigate webview history (Back / Forward)</span>
+          <span class="shortcut-keys"><kbd>Alt</kbd><span class="key-sep">+</span><kbd>←</kbd><span class="key-sep">/</span><kbd>→</kbd></span>
+        </div>
+        <div class="shortcut-row">
           <span class="shortcut-desc">Refresh active view &amp; server status</span>
-          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>R</kbd></span>
+          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>R</kbd><span class="key-sep">/</span><kbd>F5</kbd></span>
         </div>
         <div class="shortcut-row">
           <span class="shortcut-desc">Toggle fullscreen window</span>
