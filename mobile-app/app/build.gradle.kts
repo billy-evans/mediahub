@@ -32,8 +32,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 34
-        versionCode = 12
-        versionName = "1.5.0"
+        versionCode = 13
+        versionName = "1.6.0"
         resourceConfigurations += listOf("en")
 
         val defaultUrl = (project.findProperty("defaultServerUrl") as String?) ?: System.getenv("MEDIAHUB_SERVER_URL") ?: "http://192.168.1.100:3000"

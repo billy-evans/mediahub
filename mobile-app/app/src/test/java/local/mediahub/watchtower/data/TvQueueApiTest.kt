@@ -129,4 +129,72 @@ class TvQueueApiTest {
         assertEquals(400, err.status)
         assertEquals("Shared Up-Next Queue is empty", err.message)
     }
+
+    @Test
+    fun `searchSmart encodes query param and resolves movie and tv items`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """
+                {
+                  "source": "local_warehouse",
+                  "results": [
+                    {"id":603,"media_type":"movie","title":"The Matrix","release_date":"1999-03-31"},
+                    {"id":1396,"media_type":"tv","name":"Breaking Bad","first_air_date":"2008-01-20"},
+                    {"id":0,"media_type":"movie","title":""}
+                  ]
+                }
+                """.trimIndent()
+            )
+        )
+
+        val res = repo.searchSmart("the matrix", limit = 20)
+        val req = server.takeRequest()
+
+        assertTrue(res is NetResult.Ok)
+        val items = (res as NetResult.Ok).value
+        assertEquals("GET", req.method)
+        assertEquals("/api/search/smart?query=the+matrix&limit=20", req.path)
+        assertEquals(2, items.size)
+        assertEquals("The Matrix", items[0].resolvedTitle)
+        assertEquals("movie", items[0].resolvedMediaType)
+        assertEquals("1999", items[0].year)
+        assertEquals("Breaking Bad", items[1].resolvedTitle)
+        assertEquals("tv", items[1].resolvedMediaType)
+        assertEquals("2008", items[1].year)
+    }
+
+    @Test
+    fun `addTvQueueItem posts expected payload and returns updated queue`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody(
+                """{"ok":true,"queue":[{"id":"q-9","tmdbId":1396,"mediaType":"tv","title":"Breaking Bad","season":1,"episode":1}]}"""
+            )
+        )
+
+        val res = repo.addTvQueueItem("tv", 1396, "Breaking Bad", season = 1, episode = 1)
+        val req = server.takeRequest()
+
+        assertTrue(res is NetResult.Ok)
+        val queue = (res as NetResult.Ok).value
+        assertEquals("POST", req.method)
+        assertEquals("/api/tv/control/queue", req.path)
+        assertEquals("""{"mediaType":"tv","tmdbId":1396,"title":"Breaking Bad","season":1,"episode":1}""", req.body.readUtf8())
+        assertEquals(1, queue.size)
+        assertEquals("S01E01", queue[0].badgeLabel())
+    }
+
+    @Test
+    fun `castToTv posts play command with media fields to selected device`() = runTest {
+        server.enqueue(
+            MockResponse().setResponseCode(200).setBody("""{"ok":true,"delivered":1}""")
+        )
+
+        val res = repo.castToTv("tv-living-room", "movie", 603, "The Matrix")
+        val req = server.takeRequest()
+
+        assertTrue(res is NetResult.Ok)
+        assertEquals("POST", req.method)
+        assertEquals("/api/tv/control/devices/tv-living-room/command", req.path)
+        assertEquals("""{"command":"play","mediaType":"movie","tmdbId":603,"title":"The Matrix"}""", req.body.readUtf8())
+    }
 }

@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, session } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, session, powerSaveBlocker, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -14,13 +14,66 @@ try {
 const DEFAULT_CONFIG = {
   serverUrl: process.env.MEDIAHUB_SERVER_URL || 'http://localhost:3000',
   fallbackServerUrl: process.env.MEDIAHUB_FALLBACK_SERVER_URL || '',
-  windowBounds: { width: 1380, height: 860 },
+  windowBounds: { width: 1380, height: 860, x: null, y: null, isMaximized: false },
   maximized: false
 };
 
 let mainWindow = null;
 let tray = null;
 let cachedConfig = null;
+let powerBlockerId = null;
+
+function setKeepAwake(enable) {
+  const shouldBlock = Boolean(enable);
+  if (shouldBlock) {
+    if (powerBlockerId === null || !powerSaveBlocker.isStarted(powerBlockerId)) {
+      powerBlockerId = powerSaveBlocker.start('prevent-display-sleep');
+    }
+  } else if (powerBlockerId !== null) {
+    if (powerSaveBlocker.isStarted(powerBlockerId)) {
+      powerSaveBlocker.stop(powerBlockerId);
+    }
+    powerBlockerId = null;
+  }
+  return { active: powerBlockerId !== null && powerSaveBlocker.isStarted(powerBlockerId) };
+}
+
+function clampWindowBounds(saved) {
+  const width = Math.max(1024, Number(saved?.width) || DEFAULT_CONFIG.windowBounds.width);
+  const height = Math.max(640, Number(saved?.height) || DEFAULT_CONFIG.windowBounds.height);
+  const hasPos = saved?.x !== null && saved?.x !== undefined && saved?.y !== null && saved?.y !== undefined
+    && Number.isFinite(Number(saved.x)) && Number.isFinite(Number(saved.y));
+  const rawRect = {
+    width,
+    height,
+    x: hasPos ? Math.round(Number(saved.x)) : 0,
+    y: hasPos ? Math.round(Number(saved.y)) : 0
+  };
+  try {
+    const display = hasPos
+      ? screen.getDisplayMatching(rawRect)
+      : screen.getPrimaryDisplay();
+    const work = display && display.workArea;
+    if (work && work.width > 0 && work.height > 0) {
+      const clampedW = Math.min(width, Math.max(1024, work.width));
+      const clampedH = Math.min(height, Math.max(640, work.height));
+      if (!hasPos) {
+        return { width: clampedW, height: clampedH };
+      }
+      const maxX = work.x + Math.max(0, work.width - clampedW);
+      const maxY = work.y + Math.max(0, work.height - clampedH);
+      return {
+        width: clampedW,
+        height: clampedH,
+        x: Math.min(Math.max(rawRect.x, work.x), maxX),
+        y: Math.min(Math.max(rawRect.y, work.y), maxY)
+      };
+    }
+  } catch (_) {
+    // Fallback to safe size without position if screen API unavailable
+  }
+  return hasPos ? rawRect : { width, height };
+}
 
 function configPath() {
   return path.join(app.getPath('userData'), 'launcher-config.json');
@@ -96,11 +149,13 @@ function setupAutoUpdater() {
 
 function createWindow() {
   const cfg = loadConfig();
-  const bounds = cfg.windowBounds || DEFAULT_CONFIG.windowBounds;
+  const clamped = clampWindowBounds(cfg.windowBounds || DEFAULT_CONFIG.windowBounds);
+  const shouldMaximize = Boolean(cfg.windowBounds?.isMaximized ?? cfg.maximized);
 
   mainWindow = new BrowserWindow({
-    width: Math.max(1024, Number(bounds.width) || 1380),
-    height: Math.max(640, Number(bounds.height) || 860),
+    width: clamped.width,
+    height: clamped.height,
+    ...(Number.isFinite(clamped.x) && Number.isFinite(clamped.y) ? { x: clamped.x, y: clamped.y } : {}),
     minWidth: 1024,
     minHeight: 640,
     backgroundColor: '#07080C',
@@ -115,17 +170,42 @@ function createWindow() {
     }
   });
 
-  if (cfg.maximized) mainWindow.maximize();
+  if (shouldMaximize) mainWindow.maximize();
 
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
 
+  const persistWindowBounds = ({ debounceMs = 300 } = {}) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const isMaximized = mainWindow.isMaximized();
+    const prev = loadConfig().windowBounds || DEFAULT_CONFIG.windowBounds;
+    const b = isMaximized ? prev : mainWindow.getBounds();
+    saveConfig({
+      windowBounds: {
+        width: b.width,
+        height: b.height,
+        x: Number.isFinite(b.x) ? b.x : null,
+        y: Number.isFinite(b.y) ? b.y : null,
+        isMaximized
+      },
+      maximized: isMaximized
+    }, { debounceMs });
+  };
+
   mainWindow.on('resize', () => {
     if (!mainWindow || mainWindow.isMaximized()) return;
-    const [width, height] = mainWindow.getSize();
-    saveConfig({ windowBounds: { width, height }, maximized: false }, { debounceMs: 300 });
+    persistWindowBounds({ debounceMs: 300 });
   });
-  mainWindow.on('maximize', () => saveConfig({ maximized: true }));
-  mainWindow.on('unmaximize', () => saveConfig({ maximized: false }));
+  mainWindow.on('move', () => {
+    if (!mainWindow || mainWindow.isMaximized()) return;
+    persistWindowBounds({ debounceMs: 300 });
+  });
+  mainWindow.on('maximize', () => persistWindowBounds({ debounceMs: 0 }));
+  mainWindow.on('unmaximize', () => persistWindowBounds({ debounceMs: 0 }));
+  mainWindow.on('minimize', () => setKeepAwake(false));
+  mainWindow.on('closed', () => {
+    setKeepAwake(false);
+    mainWindow = null;
+  });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) shell.openExternal(url);
@@ -178,6 +258,19 @@ ipcMain.handle('window:toggleFullscreen', () => {
   }
 });
 
+ipcMain.handle('window:zoom', (_ev, action) => {
+  if (!mainWindow || mainWindow.isDestroyed()) return { zoomFactor: 1 };
+  const current = mainWindow.webContents.getZoomFactor() || 1;
+  let next = current;
+  if (action === 'in') next = Math.min(1.5, Math.round((current + 0.1) * 10) / 10);
+  else if (action === 'out') next = Math.max(0.7, Math.round((current - 0.1) * 10) / 10);
+  else if (action === 'reset') next = 1;
+  mainWindow.webContents.setZoomFactor(next);
+  return { zoomFactor: next };
+});
+
+ipcMain.handle('power:setKeepAwake', (_ev, enable) => setKeepAwake(enable));
+
 ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
   const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
   if (!/^https?:\/\/.+/i.test(clean)) {
@@ -227,6 +320,11 @@ app.whenReady().then(() => {
   });
 });
 
+app.on('before-quit', () => {
+  setKeepAwake(false);
+});
+
 app.on('window-all-closed', () => {
+  setKeepAwake(false);
   if (process.platform !== 'darwin') app.quit();
 });

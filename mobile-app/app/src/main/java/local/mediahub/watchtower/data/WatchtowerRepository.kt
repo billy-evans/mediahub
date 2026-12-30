@@ -240,6 +240,41 @@ class WatchtowerRepository(
             err("POST", "/api/tv/control/devices/$deviceId/command", e)
         }
 
+    suspend fun searchSmart(query: String, limit: Int = 20): NetResult<List<SmartSearchItem>> =
+        try {
+            NetResult.Ok(api.searchSmart(query, limit))
+        } catch (e: Exception) {
+            err("GET", "/api/search/smart", e)
+        }
+
+    suspend fun addTvQueueItem(
+        mediaType: String,
+        tmdbId: Int,
+        title: String,
+        season: Int? = null,
+        episode: Int? = null
+    ): NetResult<List<TvQueueItem>> =
+        try {
+            NetResult.Ok(api.addTvQueueItem(mediaType, tmdbId, title, season, episode))
+        } catch (e: Exception) {
+            err("POST", "/api/tv/control/queue", e)
+        }
+
+    suspend fun castToTv(
+        deviceId: String,
+        mediaType: String,
+        tmdbId: Int,
+        title: String,
+        season: Int? = null,
+        episode: Int? = null
+    ): NetResult<Ack> =
+        try {
+            api.castToTv(deviceId, mediaType, tmdbId, title, season, episode)
+            NetResult.Ok(Ack(success = true, message = "Casting to TV: $title"))
+        } catch (e: Exception) {
+            err("POST", "/api/tv/control/devices/$deviceId/command", e)
+        }
+
     suspend fun downloads(q: String? = null, state: String? = null, sort: String? = null): NetResult<DownloadsResponse> {
         val qs = buildList {
             if (!q.isNullOrBlank()) add("q=${enc(q)}")

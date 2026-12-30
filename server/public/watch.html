@@ -667,11 +667,11 @@
         <button type="button" id="skipIntroBtn" class="btn-primary hidden" style="position:absolute;right:24px;bottom:108px;z-index:35;padding:0.55rem 1.05rem;border-radius:8px;font-weight:800;font-size:0.86rem;border:1px solid rgba(255,255,255,0.24);background:rgba(15,18,25,0.92);color:#F8FAFC;cursor:pointer;" onclick="event.stopPropagation(); skipActiveIntro();">Skip Intro →</button>
 
         <div id="nextEpisodePrompt" class="next-ep-prompt hidden" onclick="event.stopPropagation()">
-          <div id="nextEpCountdownText" style="font-size: clamp(0.84rem, 1.6vw, 0.98rem); color: var(--text-muted); font-weight: 500;">
+          <div id="nextEpCountdownText" style="font-size: clamp(0.84rem, 1.6vw, 0.98rem); color: var(--text-muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: min(440px, 82vw);">
             Next episode ready
           </div>
           <div style="display: flex; gap: 0.55rem;">
-            <button class="btn btn-primary" onclick="playNextEpisodeNow()">Next Episode</button>
+            <button id="nextEpisodePrimaryBtn" class="btn btn-primary" onclick="playNextEpisodeNow()">Next Episode</button>
             <button id="cancelNextCountdownBtn" class="btn" onclick="cancelNextEpisodeCountdown('Autoplay cancelled')">Stay Here</button>
           </div>
         </div>
@@ -727,6 +727,16 @@
             </div>
 
             <div class="control-group-box">
+              <span class="control-label">Quality</span>
+              <select id="qualitySelect" class="filter-select" aria-label="Video quality cap" onchange="changeQualityCap(this.value)" style="white-space: nowrap;">
+                <option value="orig" selected>Original</option>
+                <option value="1080">1080p (8M)</option>
+                <option value="720">720p (4M)</option>
+                <option value="480">480p (1.5M)</option>
+              </select>
+            </div>
+
+            <div class="control-group-box">
               <span class="control-label">Speed</span>
               <select id="speedSelect" class="filter-select" aria-label="Playback speed" onchange="changePlaybackSpeed(this.value)" style="max-width: clamp(68px, 14vw, 72px);">
                 <option value="0.5">0.5x</option>
@@ -758,6 +768,7 @@
               <button type="button" id="subOffsetReset" class="sync-reset" onclick="resetSubtitleOffset()" aria-label="Reset subtitle sync offset to zero" title="Reset sync">Reset</button>
             </div>
 
+            <button type="button" id="pipToggleBtn" class="btn hidden" onclick="togglePictureInPicture()" title="Picture-in-Picture" aria-label="Toggle Picture-in-Picture" style="white-space: nowrap;">PiP</button>
             <button type="button" class="btn" onclick="triggerLocalCast()" title="Cast to Device">Cast</button>
             <button type="button" class="btn btn-icon" onclick="toggleFullscreenMode()" title="Fullscreen" aria-label="Toggle fullscreen">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path></svg>
@@ -818,6 +829,9 @@
     let isTranscodingAudio = false;
     let transcodeStartOffsetSec = 0;
     let selectedAudioTrackIndex = 0;
+    let selectedQualityCap = 'orig';
+    let sharedQueueUpNextItem = null;
+    let sharedQueueChecked = false;
     let totalDurationKnownSec = 0;
     let subtitleOffsetSec = 0;
     let autoFallbackTriggered = false;
@@ -850,6 +864,10 @@
       setupInactivityTimer();
       setupSubtitleOverlay();
       await loadUserSubtitleStyling();
+      if (document.pictureInPictureEnabled) {
+        const pipBtn = document.getElementById('pipToggleBtn');
+        if (pipBtn) pipBtn.classList.remove('hidden');
+      }
       await initializePlayerFromUrl();
 
       // Double-click on video: fullscreen on fine-pointer (cursor) devices only.
@@ -1340,6 +1358,9 @@
           audioTrack: String(selectedAudioTrackIndex),
           start: String(Math.floor(transcodeStartOffsetSec))
         });
+        if (selectedQualityCap && selectedQualityCap !== 'orig') {
+          params.set('quality', selectedQualityCap);
+        }
         if (activePlaySession.mediaType === 'tv') {
           params.set('season', String(activePlaySession.seasonNumber));
           params.set('episode', String(activePlaySession.episodeNumber));
@@ -1411,6 +1432,13 @@
         broadcastPartyAction('play');
       };
 
+      video.onended = () => {
+        syncWatchProgressNow('Completed');
+        if (!partyGuestMode && !nextEpPromptShown && activePlaySession && activePlaySession.mediaType !== 'tv') {
+          maybePromptSharedQueueUpNext();
+        }
+      };
+
       if (progressSyncTimer) clearInterval(progressSyncTimer);
       progressSyncTimer = setInterval(() => syncWatchProgressNow('Watching'), 5000);
     }
@@ -1429,18 +1457,66 @@
 
     function changeAudioTrack(val) {
       const currentPos = getEffectiveCurrentTime();
-      if (val === 'native') {
+      if (val === 'native' && selectedQualityCap === 'orig') {
         isTranscodingAudio = false;
         document.getElementById('audioModeBadge').classList.add('hidden');
       } else {
         const parts = val.split(':');
         isTranscodingAudio = true;
-        selectedAudioTrackIndex = parseInt(parts[1] || '0', 10);
-        document.getElementById('audioModeBadge').classList.remove('hidden');
+        selectedAudioTrackIndex = val === 'native' ? 0 : parseInt(parts[1] || '0', 10);
+        const badge = document.getElementById('audioModeBadge');
+        badge.textContent = selectedQualityCap !== 'orig'
+          ? `FFmpeg Transcode (${selectedQualityCap}p)`
+          : 'FFmpeg Transcode Bridge';
+        badge.classList.remove('hidden');
       }
       document.getElementById('loadingOverlay').classList.remove('hidden');
       document.getElementById('loadingText').textContent = 'Switching stream pipeline...';
       launchVideoPlayback(currentPos);
+    }
+
+    function changeQualityCap(val) {
+      const allowed = new Set(['orig', '1080', '720', '480']);
+      const nextCap = allowed.has(val) ? val : 'orig';
+      if (nextCap === selectedQualityCap) return;
+      const currentPos = getEffectiveCurrentTime();
+      selectedQualityCap = nextCap;
+      const badge = document.getElementById('audioModeBadge');
+      const audioSel = document.getElementById('audioTrackSelect');
+      if (selectedQualityCap !== 'orig') {
+        isTranscodingAudio = true;
+        if (badge) {
+          badge.textContent = `FFmpeg Transcode (${selectedQualityCap}p)`;
+          badge.classList.remove('hidden');
+        }
+      } else {
+        const wantsNative = (!audioSel || audioSel.value === 'native') &&
+          !chapterMeta.needsAudioTranscode &&
+          !chapterMeta.needsVideoTranscode;
+        isTranscodingAudio = !wantsNative;
+        if (badge) {
+          badge.textContent = 'FFmpeg Transcode Bridge';
+          badge.classList.toggle('hidden', !isTranscodingAudio);
+        }
+      }
+      document.getElementById('loadingOverlay').classList.remove('hidden');
+      document.getElementById('loadingText').textContent = selectedQualityCap !== 'orig'
+        ? `Switching to ${selectedQualityCap}p bandwidth cap...`
+        : 'Switching to Original quality...';
+      launchVideoPlayback(currentPos);
+    }
+
+    async function togglePictureInPicture() {
+      if (!document.pictureInPictureEnabled) return;
+      const video = document.getElementById('mhVideo');
+      if (!video) return;
+      try {
+        if (document.pictureInPictureElement) {
+          await document.exitPictureInPicture();
+        } else {
+          await video.requestPictureInPicture();
+        }
+      } catch (_) {}
     }
 
     function changePlaybackSpeed(val) {
@@ -1994,11 +2070,18 @@
         );
         introBtn.classList.toggle('hidden', !inIntro);
       }
-      if (!activePlaySession || activePlaySession.mediaType !== 'tv') return;
+      if (!activePlaySession) return;
       if (partyGuestMode) return; // guests follow the host to the next episode instead of advancing on their own
       const cur = getEffectiveCurrentTime();
       const dur = getEffectiveDuration();
       if (!dur || dur < 60) return;
+
+      if (activePlaySession.mediaType !== 'tv') {
+        if (!nextEpPromptShown && ((chapterMeta.hasCreditsChapter && chapterMeta.creditsStartSec > 0 && cur >= chapterMeta.creditsStartSec) || cur / dur >= 0.96)) {
+          maybePromptSharedQueueUpNext();
+        }
+        return;
+      }
 
       if (chapterMeta.hasCreditsChapter && chapterMeta.creditsStartSec > 0) {
         if (cur >= chapterMeta.creditsStartSec && !nextEpPromptShown) {
@@ -2012,16 +2095,35 @@
       }
     }
 
-    function showNextEpisodePrompt(startCountdown) {
+    async function maybePromptSharedQueueUpNext() {
+      if (sharedQueueChecked || nextEpPromptShown || partyGuestMode || !activePlaySession) return;
+      sharedQueueChecked = true;
+      try {
+        const res = await apiFetch('/api/tv/control/queue');
+        const queue = Array.isArray(res && res.queue) ? res.queue : [];
+        const top = queue[0];
+        if (!top || !top.id || !top.tmdbId || !top.title) return;
+        if (String(top.tmdbId) === String(activePlaySession.tmdbId)) return;
+        sharedQueueUpNextItem = top;
+        showNextEpisodePrompt(true, top);
+      } catch (_) {}
+    }
+
+    function showNextEpisodePrompt(startCountdown, queueItem = null) {
       nextEpPromptShown = true;
       const promptBox = document.getElementById('nextEpisodePrompt');
       const textEl = document.getElementById('nextEpCountdownText');
       const cancelBtn = document.getElementById('cancelNextCountdownBtn');
+      const primaryBtn = document.getElementById('nextEpisodePrimaryBtn');
       promptBox.classList.remove('hidden');
+
+      if (primaryBtn) {
+        primaryBtn.textContent = queueItem ? 'Play Now' : 'Next Episode';
+      }
 
       if (!startCountdown) {
         nextEpCountdownCancelled = true;
-        textEl.textContent = 'Up Next: Ready when you are';
+        textEl.textContent = queueItem ? `Up Next (Shared Queue): ${queueItem.title}` : 'Up Next: Ready when you are';
         cancelBtn.classList.add('hidden');
         return;
       }
@@ -2029,7 +2131,10 @@
       nextEpSecondsRemaining = 10;
       nextEpCountdownCancelled = false;
       cancelBtn.classList.remove('hidden');
-      textEl.textContent = `Next episode starting in ${nextEpSecondsRemaining}s...`;
+      const formatLabel = (sec) => queueItem
+        ? `Up Next (Shared Queue): ${queueItem.title} in ${sec}s...`
+        : `Next episode starting in ${sec}s...`;
+      textEl.textContent = formatLabel(nextEpSecondsRemaining);
 
       nextEpCountdownTimer = setInterval(() => {
         if (nextEpCountdownCancelled) {
@@ -2041,7 +2146,7 @@
           clearInterval(nextEpCountdownTimer);
           playNextEpisodeNow();
         } else {
-          textEl.textContent = `Next episode starting in ${nextEpSecondsRemaining}s...`;
+          textEl.textContent = formatLabel(nextEpSecondsRemaining);
         }
       }, 1000);
     }
@@ -2057,7 +2162,30 @@
     }
 
     async function playNextEpisodeNow() {
-      if (!activePlaySession || activePlaySession.mediaType !== 'tv') return;
+      if (!activePlaySession) return;
+      if (sharedQueueUpNextItem) {
+        const item = sharedQueueUpNextItem;
+        sharedQueueUpNextItem = null;
+        await syncWatchProgressNow('Completed');
+        apiFetch('/api/tv/control/queue/consume', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: item.id })
+        }).catch(() => {});
+        const params = new URLSearchParams({
+          type: item.mediaType === 'tv' ? 'tv' : 'movie',
+          tmdb: String(item.tmdbId)
+        });
+        if (item.mediaType === 'tv') {
+          params.set('season', String(item.season || 1));
+          params.set('episode', String(item.episode || 1));
+        }
+        if (activePartyRoomId) params.set('party', activePartyRoomId);
+        window.location.href = `/watch.html?${params.toString()}`;
+        return;
+      }
+
+      if (activePlaySession.mediaType !== 'tv') return;
       await syncWatchProgressNow('Completed');
 
       const nextEp = activePlaySession.episodeNumber + 1;

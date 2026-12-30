@@ -12,6 +12,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -26,6 +28,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
@@ -35,6 +38,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import local.mediahub.watchtower.data.NetResult
+import local.mediahub.watchtower.data.SmartSearchItem
 import local.mediahub.watchtower.data.TvFleetDevice
 import local.mediahub.watchtower.data.TvQueueItem
 import local.mediahub.watchtower.di.Graph
@@ -60,6 +64,10 @@ fun TvRemoteScreen(nav: NavHostController) {
     var queue by remember { mutableStateOf<List<TvQueueItem>>(emptyList()) }
     var loadingQueue by remember { mutableStateOf(false) }
     var queueBusy by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    var searchResults by remember { mutableStateOf<List<SmartSearchItem>>(emptyList()) }
+    var searching by remember { mutableStateOf(false) }
+    var searchExecuted by remember { mutableStateOf(false) }
 
     fun fetchLogs() {
         val target = selectedId.takeIf { it.isNotBlank() && it != "all" }
@@ -203,6 +211,72 @@ fun TvRemoteScreen(nav: NavHostController) {
                     statusBanner = "Shared queue cleared"
                 }
                 is NetResult.Err -> statusBanner = "Clear queue failed: ${r.message}"
+            }
+            queueBusy = false
+        }
+    }
+
+    fun runSmartSearch() {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            searchResults = emptyList()
+            searchExecuted = false
+            return
+        }
+        scope.launch {
+            searching = true
+            when (val r = repo.searchSmart(q, limit = 20)) {
+                is NetResult.Ok -> {
+                    searchResults = r.value.take(6)
+                    searchExecuted = true
+                }
+                is NetResult.Err -> {
+                    statusBanner = "Search failed: ${r.message}"
+                    searchExecuted = true
+                }
+            }
+            searching = false
+        }
+    }
+
+    fun queueSearchItem(item: SmartSearchItem) {
+        if (queueBusy) return
+        val isTv = item.resolvedMediaType == "tv"
+        scope.launch {
+            queueBusy = true
+            when (val r = repo.addTvQueueItem(
+                mediaType = item.resolvedMediaType,
+                tmdbId = item.id,
+                title = item.resolvedTitle,
+                season = if (isTv) 1 else null,
+                episode = if (isTv) 1 else null
+            )) {
+                is NetResult.Ok -> {
+                    queue = r.value
+                    statusBanner = "Queued: ${item.resolvedTitle}"
+                }
+                is NetResult.Err -> statusBanner = "Queue add failed: ${r.message}"
+            }
+            queueBusy = false
+        }
+    }
+
+    fun castSearchItem(item: SmartSearchItem) {
+        if (queueBusy) return
+        val target = selectedId.ifBlank { "all" }
+        val isTv = item.resolvedMediaType == "tv"
+        scope.launch {
+            queueBusy = true
+            when (val r = repo.castToTv(
+                deviceId = target,
+                mediaType = item.resolvedMediaType,
+                tmdbId = item.id,
+                title = item.resolvedTitle,
+                season = if (isTv) 1 else null,
+                episode = if (isTv) 1 else null
+            )) {
+                is NetResult.Ok -> statusBanner = r.value.message ?: "Casting to TV: ${item.resolvedTitle}"
+                is NetResult.Err -> statusBanner = "Cast failed: ${r.message}"
             }
             queueBusy = false
         }
@@ -646,6 +720,165 @@ fun TvRemoteScreen(nav: NavHostController) {
                             Text(
                                 if (queueBusy) "Updating Queue…" else "Play Next on TV",
                                 fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        HorizontalDivider(color = WtBorder)
+
+                        // Compact Search & Queue / Cast bar
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                singleLine = true,
+                                placeholder = {
+                                    Text(
+                                        "Search movie or show…",
+                                        color = WtTextMuted,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                textStyle = MaterialTheme.typography.bodySmall.copy(color = WtText),
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                keyboardActions = KeyboardActions(onSearch = { runSmartSearch() }),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = WtInfo,
+                                    unfocusedBorderColor = WtBorder,
+                                    focusedContainerColor = WtBackground,
+                                    unfocusedContainerColor = WtBackground,
+                                    cursorColor = WtAccent,
+                                    focusedTextColor = WtText,
+                                    unfocusedTextColor = WtText
+                                ),
+                                modifier = Modifier.weight(1f)
+                            )
+                            Button(
+                                onClick = { runSmartSearch() },
+                                enabled = !searching && searchQuery.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = WtInfo,
+                                    contentColor = WtText,
+                                    disabledContainerColor = WtElevated,
+                                    disabledContentColor = WtTextFaint
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    if (searching) "…" else "Search",
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+
+                        if (searchResults.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                searchResults.forEach { result ->
+                                    val isTv = result.resolvedMediaType == "tv"
+                                    val displayTitle = if (result.year.isNotBlank()) {
+                                        "${result.resolvedTitle} (${result.year})"
+                                    } else {
+                                        result.resolvedTitle
+                                    }
+                                    Surface(
+                                        color = WtBackground,
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, WtBorder),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp)
+                                        ) {
+                                            Surface(
+                                                color = WtElevated,
+                                                shape = RoundedCornerShape(6.dp),
+                                                border = BorderStroke(1.dp, WtBorder)
+                                            ) {
+                                                Text(
+                                                    result.badgeLabel(),
+                                                    color = if (isTv) WtInfo else WtTextMuted,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp)
+                                                )
+                                            }
+                                            Text(
+                                                displayTitle,
+                                                color = WtText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            OutlinedButton(
+                                                onClick = { queueSearchItem(result) },
+                                                enabled = !queueBusy,
+                                                border = BorderStroke(1.dp, WtBorderStrong),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = WtElevated,
+                                                    contentColor = WtText,
+                                                    disabledContentColor = WtTextFaint
+                                                ),
+                                                shape = RoundedCornerShape(7.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(30.dp)
+                                            ) {
+                                                Text(
+                                                    "+ Queue",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                            Button(
+                                                onClick = { castSearchItem(result) },
+                                                enabled = !queueBusy,
+                                                colors = ButtonDefaults.buttonColors(
+                                                    containerColor = WtAccent,
+                                                    contentColor = WtText,
+                                                    disabledContainerColor = WtElevated,
+                                                    disabledContentColor = WtTextFaint
+                                                ),
+                                                shape = RoundedCornerShape(7.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                                modifier = Modifier.height(30.dp)
+                                            ) {
+                                                Text(
+                                                    "▶ Cast",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    softWrap = false
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (searchExecuted && !searching) {
+                            Text(
+                                "No matches found",
+                                color = WtTextMuted,
+                                style = MaterialTheme.typography.bodySmall,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis

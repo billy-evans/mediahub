@@ -108,6 +108,30 @@ test('Auto-updater banner supports 1-click restart-to-install and full status sy
   assert.match(APP_JS, /\$\('topUpdateBtn'\)\.addEventListener\('click',\s*\(\)\s*=>\s*\{\s*if\s*\(state\.updaterStatus === 'downloaded'\)\s*\{\s*if\s*\(api && api\.installUpdate\)\s*api\.installUpdate\(\);/s);
 });
 
+test('Cinema display sleep blocker (powerSaveBlocker) is wired cleanly', () => {
+  assert.match(MAIN_JS, /powerSaveBlocker\.start\(['"]prevent-display-sleep['"]\)/);
+  assert.match(MAIN_JS, /ipcMain\.handle\(['"]power:setKeepAwake['"]/);
+  assert.match(MAIN_JS, /mainWindow\.on\(['"]minimize['"]/);
+  assert.match(MAIN_JS, /app\.on\(['"]before-quit['"]/);
+  assert.match(PRELOAD_JS, /setKeepAwake:\s*\(enable\)\s*=>\s*ipcRenderer\.invoke\(['"]power:setKeepAwake['"]/);
+  assert.match(APP_JS, /api\.setKeepAwake\(viewId === 'cinema'/);
+  assert.match(APP_JS, /visibilitychange/);
+});
+
+test('Window bounds clamping, zoom controls, and placeholder version fallback are wired', () => {
+  assert.match(MAIN_JS, /screen\.getDisplayMatching/);
+  assert.match(MAIN_JS, /workArea/);
+  assert.match(MAIN_JS, /isMaximized/);
+  assert.match(MAIN_JS, /ipcMain\.handle\(['"]window:zoom['"]/);
+  assert.match(PRELOAD_JS, /zoom:\s*\(action\)\s*=>\s*ipcRenderer\.invoke\(['"]window:zoom['"]/);
+  assert.match(APP_JS, /api\.zoom\('in'\)/);
+  assert.match(APP_JS, /api\.zoom\('out'\)/);
+  assert.match(APP_JS, /api\.zoom\('reset'\)/);
+  assert.doesNotMatch(INDEX_HTML, /v1\.5\.0/);
+  assert.match(INDEX_HTML, /Launcher v—/);
+  assert.match(INDEX_HTML, /id="hubDesktopVer"[^>]*>v—</);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

@@ -9,7 +9,7 @@
     fallbackServerUrl: '',
     activeServerUrl: 'http://localhost:3000',
     preferredRoute: 'auto',
-    appVersion: '1.7.0',
+    appVersion: '—',
     platform: '',
     arch: '',
     activeView: 'hub',
@@ -48,6 +48,10 @@
       sec.classList.toggle('active', sec.id === `view-${viewId}`);
     });
     $('stageTitle').textContent = VIEW_TITLES[viewId];
+
+    if (api && api.setKeepAwake) {
+      api.setKeepAwake(viewId === 'cinema' && !document.hidden);
+    }
 
     if (viewId === 'cinema' && !state.loadedEmbeds.cinema) {
       $('webview-cinema').src = state.activeServerUrl;
@@ -432,6 +436,23 @@
         api.toggleFullscreen();
         return;
       }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        if (e.key === '=' || e.key === '+') {
+          e.preventDefault();
+          if (api && api.zoom) api.zoom('in');
+          return;
+        }
+        if (e.key === '-' || e.key === '_') {
+          e.preventDefault();
+          if (api && api.zoom) api.zoom('out');
+          return;
+        }
+        if (e.key === '0') {
+          e.preventDefault();
+          if (api && api.zoom) api.zoom('reset');
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
         const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings' };
         if (map[e.key]) {
@@ -443,6 +464,15 @@
           $('refreshHubBtn').click();
         }
       }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+      if (api && api.setKeepAwake) {
+        api.setKeepAwake(!document.hidden && state.activeView === 'cinema');
+      }
+    });
+    window.addEventListener('beforeunload', () => {
+      if (api && api.setKeepAwake) api.setKeepAwake(false);
     });
 
     refreshServerManifest();

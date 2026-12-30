@@ -7,6 +7,8 @@ contextBridge.exposeInMainWorld('mediahubLauncher', {
   setServerUrl: (url) => ipcRenderer.invoke('config:setServerUrl', url),
   setServerUrls: (urls) => ipcRenderer.invoke('config:setServerUrls', urls),
   toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
+  zoom: (action) => ipcRenderer.invoke('window:zoom', action),
+  setKeepAwake: (enable) => ipcRenderer.invoke('power:setKeepAwake', Boolean(enable)),
   checkUpdates: () => ipcRenderer.invoke('updater:check'),
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),

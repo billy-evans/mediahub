@@ -2,6 +2,7 @@ package local.mediahub.watchtower.data
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -39,6 +40,31 @@ data class TvQueueResponse(
     val ok: Boolean = true,
     val queue: List<TvQueueItem> = emptyList(),
     val removedId: String? = null
+)
+
+@Serializable
+data class SmartSearchItem(
+    val id: Int = 0,
+    @SerialName("media_type") val mediaType: String = "",
+    val title: String = "",
+    val name: String = "",
+    @SerialName("release_date") val releaseDate: String = "",
+    @SerialName("first_air_date") val firstAirDate: String = ""
+) {
+    val resolvedTitle: String get() = title.ifBlank { name }.trim()
+    val resolvedMediaType: String get() = when {
+        mediaType.equals("tv", ignoreCase = true) -> "tv"
+        mediaType.equals("movie", ignoreCase = true) -> "movie"
+        firstAirDate.isNotBlank() && releaseDate.isBlank() -> "tv"
+        else -> "movie"
+    }
+    val year: String get() = (releaseDate.ifBlank { firstAirDate }).take(4)
+    fun badgeLabel(): String = if (resolvedMediaType == "tv") "TV" else "Movie"
+}
+
+@Serializable
+data class SmartSearchResponse(
+    val results: List<SmartSearchItem> = emptyList()
 )
 
 class ApiException(
@@ -210,6 +236,58 @@ class ApiClient(private val store: SessionCookies) {
     suspend fun playNextQueued(deviceId: String): String {
         val target = URLEncoder.encode(deviceId.ifBlank { "all" }, "UTF-8")
         val body = buildJsonObject { put("command", "playNextQueued") }.toString()
+        return raw("POST", "/api/tv/control/devices/$target/command", body)
+    }
+
+    suspend fun searchSmart(query: String, limit: Int = 20): List<SmartSearchItem> {
+        val clean = query.trim()
+        if (clean.isEmpty()) return emptyList()
+        val encoded = URLEncoder.encode(clean, "UTF-8")
+        return get<SmartSearchResponse>("/api/search/smart?query=$encoded&limit=$limit")
+            .results
+            .filter { it.id > 0 && it.resolvedTitle.isNotBlank() }
+    }
+
+    suspend fun addTvQueueItem(
+        mediaType: String,
+        tmdbId: Int,
+        title: String,
+        season: Int? = null,
+        episode: Int? = null
+    ): List<TvQueueItem> {
+        val isTv = mediaType.equals("tv", ignoreCase = true)
+        val body = buildJsonObject {
+            put("mediaType", if (isTv) "tv" else "movie")
+            put("tmdbId", tmdbId)
+            put("title", title.trim())
+            if (isTv) {
+                season?.takeIf { it > 0 }?.let { put("season", it) }
+                episode?.takeIf { it > 0 }?.let { put("episode", it) }
+            }
+        }.toString()
+        return post<TvQueueResponse>("/api/tv/control/queue", body).queue
+    }
+
+    suspend fun castToTv(
+        deviceId: String,
+        mediaType: String,
+        tmdbId: Int,
+        title: String,
+        season: Int? = null,
+        episode: Int? = null
+    ): String {
+        val target = URLEncoder.encode(deviceId.ifBlank { "all" }, "UTF-8")
+        val isTv = mediaType.equals("tv", ignoreCase = true)
+        val body = buildJsonObject {
+            put("command", "play")
+            put("mediaType", if (isTv) "tv" else "movie")
+            put("tmdbId", tmdbId)
+            put("title", title.trim())
+            if (isTv) {
+                put("season", (season ?: 1).coerceAtLeast(1))
+                put("episode", (episode ?: 1).coerceAtLeast(1))
+            }
+        }.toString()
         return raw("POST", "/api/tv/control/devices/$target/command", body)
     }
 

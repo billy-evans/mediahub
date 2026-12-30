@@ -23,6 +23,7 @@ const { parseTvInfo, parseEpisodeFile, fileMatchesEpisode } = require('./lib/tv-
 const { createTvControlPlane } = require('./lib/tv-control');
 const { createUpdatesRouter } = require('./lib/updates');
 const { createNotifier } = require('./lib/notifier');
+const { normalizeQualityPreset, buildTranscodeFfmpegArgs } = require('./lib/stream-quality');
 const { createDownloadProbe, getRemuxCandidatePath, matchDriveForPath } = require('./lib/download-probe');
 
 const app = express();
@@ -9181,7 +9182,8 @@ app.get('/api/subtitles/file/:infoHash/:index', requireAuthOrShare, async (req, 
 // ============================================================================
 app.get('/api/stream/transcode/:infoHash', requireAuthOrShare, async (req, res) => {
   const { infoHash } = req.params;
-  const { season, episode, audioTrack = '0', start = '0' } = req.query;
+  const { season, episode, audioTrack = '0', start = '0', quality = 'orig' } = req.query;
+  const qualityPreset = normalizeQualityPreset(quality);
 
   const quota = registerActiveStream(req.user?.id, req.user?.maxStreams || 3);
   if (!quota.allowed) {
@@ -9227,12 +9229,15 @@ app.get('/api/stream/transcode/:infoHash', requireAuthOrShare, async (req, res) 
       return res.status(404).send('Media file not ready on disk for transcoding.');
     }
 
-    // Fast non-blocking probe to check if video stream is HEVC / 10-bit
-    const probe = await probeFileFast(targetPath, 1500);
-    const vStream = (probe?.streams || []).find(s => s.codec_type === 'video') || {};
-    const vCodec = String(vStream.codec_name || 'h264').toLowerCase();
-    const pixFmt = String(vStream.pix_fmt || '').toLowerCase();
-    const videoIsNative = BROWSER_NATIVE_VIDEO_CODECS.has(vCodec) && !pixFmt.includes('10le');
+    // Fast non-blocking probe only when quality=orig (never spawn extra probes!)
+    let videoIsNative = false;
+    if (qualityPreset.id === 'orig') {
+      const probe = await probeFileFast(targetPath, 1500);
+      const vStream = (probe?.streams || []).find(s => s.codec_type === 'video') || {};
+      const vCodec = String(vStream.codec_name || 'h264').toLowerCase();
+      const pixFmt = String(vStream.pix_fmt || '').toLowerCase();
+      videoIsNative = BROWSER_NATIVE_VIDEO_CODECS.has(vCodec) && !pixFmt.includes('10le');
+    }
 
     const startSec = Math.max(0, parseFloat(start) || 0);
     const audioIdx = Math.max(0, parseInt(audioTrack, 10) || 0);
@@ -9242,25 +9247,13 @@ app.get('/api/stream/transcode/:infoHash', requireAuthOrShare, async (req, res) 
       'Cache-Control': 'no-cache, no-store'
     });
 
-    const ffArgs = [
-      ...(startSec > 0 ? ['-ss', String(startSec)] : []),
-      ...(videoIsNative
-        ? []
-        : ['-hwaccel', 'vaapi', '-hwaccel_device', '/dev/dri/renderD128', '-hwaccel_output_format', 'vaapi']),
-      '-i', targetPath,
-      '-map', '0:v:0',
-      '-map', `0:a:${audioIdx}?`,
-      '-sn',
-      ...(videoIsNative
-        ? ['-c:v', 'copy']
-        : ['-c:v', 'h264_vaapi', '-qp', '24']),
-      '-c:a', 'aac',
-      '-b:a', '192k',
-      '-ac', '2',
-      '-f', 'mp4',
-      '-movflags', 'frag_keyframe+empty_moov+default_base_moof',
-      'pipe:1'
-    ];
+    const ffArgs = buildTranscodeFfmpegArgs({
+      targetPath,
+      startSec,
+      audioIdx,
+      videoIsNative,
+      quality: qualityPreset.id
+    });
 
     const ffProc = spawn('ffmpeg', ffArgs, { stdio: ['ignore', 'pipe', 'ignore'] });
     pipeMediaStream(ffProc.stdout, res, () => { try { ffProc.kill('SIGKILL'); } catch (_) {} });
