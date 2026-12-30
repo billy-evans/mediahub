@@ -20,6 +20,7 @@
     latencyMs: null,
     serverHealth: null,
     alwaysOnTop: false,
+    minimizeToTray: false,
     shortcutsOpen: false,
     loadedEmbeds: { cinema: false, tvstudio: false, admin: false, inbox: false },
     reconnect: {
@@ -749,6 +750,8 @@
       $('hubDesktopVer').textContent = `v${state.appVersion}`;
       $('serverUrlInput').value = state.serverUrl;
       if ($('fallbackUrlInput')) $('fallbackUrlInput').value = state.fallbackServerUrl;
+      state.minimizeToTray = Boolean(cfg.minimizeToTray);
+      if ($('minimizeToTrayToggle')) $('minimizeToTrayToggle').checked = state.minimizeToTray;
       updatePinButton(Boolean(cfg.alwaysOnTop));
       updateDiagnosticsDisplay();
       api.onUpdateEvent(handleUpdaterEvent);
@@ -968,6 +971,22 @@
         msg.textContent = 'Copied ✓';
       } catch (_) {
         msg.textContent = 'Copy failed.';
+      }
+    });
+
+    $('minimizeToTrayToggle').addEventListener('change', async (e) => {
+      const enabled = Boolean(e.target.checked);
+      const msg = $('behaviorSaveMsg');
+      if (!api || !api.setBehavior) return;
+      try {
+        const updated = await api.setBehavior({ minimizeToTray: enabled });
+        state.minimizeToTray = Boolean(updated && updated.minimizeToTray);
+        msg.textContent = state.minimizeToTray
+          ? 'Saved — closing the window will hide MediaHub to the system tray.'
+          : 'Saved — closing the window will quit MediaHub.';
+      } catch (err) {
+        e.target.checked = state.minimizeToTray;
+        msg.textContent = err && err.message ? err.message : 'Failed to save behavior setting.';
       }
     });
 

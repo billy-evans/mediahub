@@ -253,6 +253,21 @@
 
         <div class="panel-card" style="max-width:640px;margin-top:1rem;">
           <div class="panel-head">
+            <h3>Window &amp; Tray Behavior</h3>
+            <span class="badge">Saved Locally</span>
+          </div>
+          <label class="toggle-row" for="minimizeToTrayToggle">
+            <div class="toggle-copy">
+              <span class="toggle-title">Minimize to tray when closing window</span>
+              <span class="muted">Keep MediaHub running in the system tray instead of exiting. Use Tray → Quit to exit completely.</span>
+            </div>
+            <input type="checkbox" id="minimizeToTrayToggle" class="toggle-input" />
+          </label>
+          <span id="behaviorSaveMsg" class="muted" style="display:block;margin-top:0.5rem;"></span>
+        </div>
+
+        <div class="panel-card" style="max-width:640px;margin-top:1rem;">
+          <div class="panel-head">
             <h3>Launcher Diagnostics &amp; Cache</h3>
             <span class="badge badge-blue">Runtime Info</span>
           </div>

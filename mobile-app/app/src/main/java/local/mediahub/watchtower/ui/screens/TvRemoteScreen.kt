@@ -41,6 +41,7 @@ import local.mediahub.watchtower.data.NetResult
 import local.mediahub.watchtower.data.SmartSearchItem
 import local.mediahub.watchtower.data.TvFleetDevice
 import local.mediahub.watchtower.data.TvQueueItem
+import local.mediahub.watchtower.data.TvRemoteCommands
 import local.mediahub.watchtower.di.Graph
 import local.mediahub.watchtower.ui.theme.*
 
@@ -68,6 +69,8 @@ fun TvRemoteScreen(nav: NavHostController) {
     var searchResults by remember { mutableStateOf<List<SmartSearchItem>>(emptyList()) }
     var searching by remember { mutableStateOf(false) }
     var searchExecuted by remember { mutableStateOf(false) }
+    var tvVolume by remember { mutableStateOf(50) }
+    var tvMuted by remember { mutableStateOf(false) }
 
     fun fetchLogs() {
         val target = selectedId.takeIf { it.isNotBlank() && it != "all" }
@@ -407,6 +410,23 @@ fun TvRemoteScreen(nav: NavHostController) {
                             ActionChip("Back", Modifier.weight(1f)) { sendCmd("dpad", mapOf("key" to "back")) }
                             ActionChip("Home", Modifier.weight(1f)) { sendCmd("dpad", mapOf("key" to "home")) }
                             ActionChip("Menu", Modifier.weight(1f)) { sendCmd("dpad", mapOf("key" to "menu")) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            ActionChip("Play/Pause", Modifier.weight(1.25f)) { sendCmd("toggle") }
+                            ActionChip("Vol −", Modifier.weight(1f)) {
+                                tvVolume = TvRemoteCommands.stepVolume(tvVolume, -10)
+                                tvMuted = false
+                                sendCmd("setVolume", mapOf("volume" to tvVolume))
+                            }
+                            ActionChip(if (tvMuted) "Unmute" else "Mute", Modifier.weight(1f)) {
+                                tvMuted = !tvMuted
+                                sendCmd("mute", mapOf("muted" to tvMuted))
+                            }
+                            ActionChip("Vol +", Modifier.weight(1f)) {
+                                tvVolume = TvRemoteCommands.stepVolume(tvVolume, 10)
+                                tvMuted = false
+                                sendCmd("setVolume", mapOf("volume" to tvVolume))
+                            }
                         }
                     }
                 }

@@ -619,6 +619,8 @@
         <div class="shortcut-row"><span>Toggle Fullscreen</span><span class="kbd-tag">F</span></div>
         <div class="shortcut-row"><span>Picture-in-Picture</span><span class="kbd-tag">P</span></div>
         <div class="shortcut-row"><span>Mute / Unmute</span><span class="kbd-tag">M</span></div>
+        <div class="shortcut-row"><span>Volume Up / Down (5%)</span><span class="kbd-tag">↑ / ↓</span></div>
+        <div class="shortcut-row"><span>Skip Intro (when shown)</span><span class="kbd-tag">S</span></div>
         <div class="shortcut-row"><span>Skip Backward / Forward 10s</span><span class="kbd-tag">← / →</span></div>
         <div class="shortcut-row"><span>Subtitle Sync Offset (-0.1s / +0.1s)</span><span class="kbd-tag">[ / ]</span></div>
         <div class="shortcut-row"><span>Toggle Shortcuts Guide</span><span class="kbd-tag">?</span></div>
@@ -872,6 +874,46 @@
       try { localStorage.setItem('mh_pref_speed', String(n)); } catch (_) {}
     }
 
+    function readSavedVolumePref() {
+      try {
+        const raw = localStorage.getItem('mh_pref_volume');
+        if (raw === null || raw === '') return 1;
+        const n = parseFloat(raw);
+        if (Number.isFinite(n)) return Math.min(1, Math.max(0, n));
+      } catch (_) {}
+      return 1;
+    }
+
+    function saveVolumePref(val) {
+      const n = parseFloat(val);
+      if (!Number.isFinite(n)) return;
+      const clamped = Math.round(Math.min(1, Math.max(0, n)) * 100) / 100;
+      try { localStorage.setItem('mh_pref_volume', String(clamped)); } catch (_) {}
+    }
+
+    function readSavedMutedPref() {
+      try {
+        return localStorage.getItem('mh_pref_muted') === '1';
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function saveMutedPref(muted) {
+      try { localStorage.setItem('mh_pref_muted', muted ? '1' : '0'); } catch (_) {}
+    }
+
+    function applySavedVolumePrefs(video) {
+      if (!video) return;
+      const vol = readSavedVolumePref();
+      const muted = readSavedMutedPref();
+      video.volume = vol;
+      video.muted = muted;
+      const slider = document.getElementById('volumeSlider');
+      if (slider) slider.value = String(vol);
+      updateMuteIcon();
+    }
+
     let selectedQualityCap = readSavedQualityPref();
     let preferredPlaybackSpeed = readSavedSpeedPref();
     let sharedQueueUpNextItem = null;
@@ -915,7 +957,10 @@
       const spSel = document.getElementById('speedSelect');
       if (spSel) spSel.value = String(preferredPlaybackSpeed);
       const vidInit = document.getElementById('mhVideo');
-      if (vidInit) vidInit.playbackRate = preferredPlaybackSpeed;
+      if (vidInit) {
+        vidInit.playbackRate = preferredPlaybackSpeed;
+        applySavedVolumePrefs(vidInit);
+      }
       if (document.pictureInPictureEnabled) {
         const pipBtn = document.getElementById('pipToggleBtn');
         if (pipBtn) pipBtn.classList.remove('hidden');
@@ -1398,8 +1443,7 @@
 
     function launchVideoPlayback(startAtSec = 0) {
       const video = document.getElementById('mhVideo');
-      video.muted = false;
-      updateMuteIcon();
+      applySavedVolumePrefs(video);
 
       document.getElementById('loadingOverlay').classList.remove('hidden');
       document.getElementById('loadingFallbackActions').classList.add('hidden');
@@ -1448,6 +1492,7 @@
           video.currentTime = Math.min(startAtSec, maxSafe || startAtSec);
         }
         video.playbackRate = preferredPlaybackSpeed || 1.0;
+        applySavedVolumePrefs(video);
         // In a party, a paused room stays paused when a stream (re)loads
         const partyWantsPause = Boolean(activePartyRoomId && partyLastState && partyLastState.isPlaying === false);
         if (!partyWantsPause) video.play().catch(() => {});
@@ -2403,14 +2448,27 @@
     function toggleMuteState() {
       const video = document.getElementById('mhVideo');
       video.muted = !video.muted;
+      saveMutedPref(video.muted);
       updateMuteIcon();
     }
 
     function handleVolumeSlider(val) {
       const video = document.getElementById('mhVideo');
-      video.volume = parseFloat(val);
+      const clamped = Math.min(1, Math.max(0, parseFloat(val) || 0));
+      video.volume = clamped;
       if (video.volume > 0 && video.muted) video.muted = false;
+      saveVolumePref(clamped);
+      saveMutedPref(video.muted);
+      const slider = document.getElementById('volumeSlider');
+      if (slider) slider.value = String(clamped);
       updateMuteIcon();
+    }
+
+    function adjustVolumeBy(delta) {
+      const video = document.getElementById('mhVideo');
+      if (!video) return;
+      const next = Math.round(Math.min(1, Math.max(0, (video.volume || 0) + delta)) * 100) / 100;
+      handleVolumeSlider(next);
     }
 
     function updateMuteIcon() {
@@ -2470,6 +2528,18 @@
         } else if (e.key === 'm' || e.key === 'M') {
           e.preventDefault();
           toggleMuteState();
+        } else if (e.code === 'ArrowUp') {
+          e.preventDefault();
+          adjustVolumeBy(0.05);
+        } else if (e.code === 'ArrowDown') {
+          e.preventDefault();
+          adjustVolumeBy(-0.05);
+        } else if ((e.key === 's' || e.key === 'S') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const skipBtn = document.getElementById('skipIntroBtn');
+          if (skipBtn && !skipBtn.classList.contains('hidden')) {
+            e.preventDefault();
+            skipActiveIntro();
+          }
         } else if (e.code === 'ArrowLeft') {
           e.preventDefault();
           skipSeconds(-10);

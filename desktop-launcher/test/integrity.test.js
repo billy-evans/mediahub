@@ -253,6 +253,22 @@ test('Persistent zoomFactor and Always-On-Top mini-cinema pin (Ctrl+Shift+P) are
   assert.match(APP_JS, /e\.shiftKey && !e\.altKey && e\.key\.toLowerCase\(\) === 'p'/);
 });
 
+test('Opt-in Minimize-to-Tray on close releases powerSaveBlocker and persists via config:setBehavior', () => {
+  assert.match(MAIN_JS, /minimizeToTray:\s*false/);
+  assert.match(MAIN_JS, /let isQuitting = false;/);
+  assert.match(MAIN_JS, /ipcMain\.handle\(['"]config:setBehavior['"]/);
+  assert.match(MAIN_JS, /mainWindow\.on\(['"]close['"]/);
+  assert.match(MAIN_JS, /ev\.preventDefault\(\)/);
+  assert.match(MAIN_JS, /mainWindow\.hide\(\)/);
+  assert.match(MAIN_JS, /isQuitting = true;\s*app\.quit\(\)/);
+  assert.match(PRELOAD_JS, /setBehavior:\s*\(behavior\)\s*=>\s*ipcRenderer\.invoke\(['"]config:setBehavior['"]/);
+  assert.match(INDEX_HTML, /id="minimizeToTrayToggle"/);
+  assert.match(INDEX_HTML, /id="behaviorSaveMsg"/);
+  assert.match(STYLES_CSS, /\.toggle-row\b/);
+  assert.match(STYLES_CSS, /\.toggle-title\b[^}]*white-space:\s*nowrap/s);
+  assert.match(APP_JS, /api\.setBehavior/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

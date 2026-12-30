@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('mediahubLauncher', {
   getConfig: () => ipcRenderer.invoke('config:get'),
   setServerUrl: (url) => ipcRenderer.invoke('config:setServerUrl', url),
   setServerUrls: (urls) => ipcRenderer.invoke('config:setServerUrls', urls),
+  setBehavior: (behavior) => ipcRenderer.invoke('config:setBehavior', behavior),
   toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
   toggleAlwaysOnTop: () => ipcRenderer.invoke('window:toggleAlwaysOnTop'),
   zoom: (action) => ipcRenderer.invoke('window:zoom', action),

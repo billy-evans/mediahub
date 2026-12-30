@@ -16,7 +16,8 @@ const DEFAULT_CONFIG = {
   fallbackServerUrl: process.env.MEDIAHUB_FALLBACK_SERVER_URL || '',
   windowBounds: { width: 1380, height: 860, x: null, y: null, isMaximized: false },
   maximized: false,
-  zoomFactor: 1
+  zoomFactor: 1,
+  minimizeToTray: false
 };
 
 function clampZoomFactor(raw) {
@@ -29,6 +30,7 @@ let mainWindow = null;
 let tray = null;
 let cachedConfig = null;
 let powerBlockerId = null;
+let isQuitting = false;
 
 function setKeepAwake(enable) {
   const shouldBlock = Boolean(enable);
@@ -214,6 +216,15 @@ function createWindow() {
   mainWindow.on('maximize', () => persistWindowBounds({ debounceMs: 0 }));
   mainWindow.on('unmaximize', () => persistWindowBounds({ debounceMs: 0 }));
   mainWindow.on('minimize', () => setKeepAwake(false));
+  mainWindow.on('hide', () => setKeepAwake(false));
+  mainWindow.on('close', (ev) => {
+    const currentCfg = loadConfig();
+    if (!isQuitting && currentCfg.minimizeToTray && tray && !tray.isDestroyed()) {
+      ev.preventDefault();
+      setKeepAwake(false);
+      mainWindow.hide();
+    }
+  });
   mainWindow.on('closed', () => {
     setKeepAwake(false);
     mainWindow = null;
@@ -270,7 +281,7 @@ function updateTrayMenu() {
   template.push(
     { type: 'separator' },
     { label: 'Check for Updates', click: () => { if (autoUpdater && app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); } },
-    { label: 'Quit', click: () => app.quit() }
+    { label: 'Quit', click: () => { isQuitting = true; app.quit(); } }
   );
   tray.setContextMenu(Menu.buildFromTemplate(template));
 }
@@ -346,6 +357,10 @@ ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
   return saved;
 });
 
+ipcMain.handle('config:setBehavior', (_ev, { minimizeToTray } = {}) => {
+  return saveConfig({ minimizeToTray: Boolean(minimizeToTray) });
+});
+
 ipcMain.handle('updater:check', async () => {
   if (!autoUpdater || !app.isPackaged) {
     return { status: 'dev-mode', version: app.getVersion(), message: 'Auto-updates run automatically in packaged releases.' };
@@ -362,6 +377,7 @@ ipcMain.handle('updater:download', async () => {
 
 ipcMain.handle('updater:install', () => {
   if (autoUpdater && app.isPackaged) {
+    isQuitting = true;
     autoUpdater.quitAndInstall(false, true);
   }
 });
@@ -388,6 +404,7 @@ app.whenReady().then(() => {
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
   setKeepAwake(false);
 });
 
