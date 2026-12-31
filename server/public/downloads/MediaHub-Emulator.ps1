@@ -1,13 +1,14 @@
 ﻿<#
 .SYNOPSIS
-  MediaHub 1-Click Windows Android Emulator & APK Installer
+  MediaHub 1-Click Windows Android & Google TV Emulator Hub
 .DESCRIPTION
-  Auto-configures Android SDK command-line tools, Android TV (API 34 Google TV x86_64)
-  and Android Phone (API 34 Play Store x86_64) AVDs under %LOCALAPPDATA%\MediaHubEmulator,
-  downloads SHA-256 verified MediaHub APKs from your MediaHub server (LAN, Tailscale, or HTTPS),
-  and installs/updates them cleanly via adb.
+  Auto-configures portable Java 17 (if missing), Android SDK command-line tools,
+  Google TV (x86_64) and Android Phone (Play Store x86_64) AVDs under
+  %LOCALAPPDATA%\MediaHubEmulator, downloads SHA-256 verified MediaHub APKs from
+  your MediaHub server (LAN, Tailscale, or Public HTTPS), installs them via adb,
+  and auto-launches MediaHub with full laptop keyboard D-pad navigation.
 .PARAMETER ServerUrl
-  Base URL of your MediaHub server (e.g. https://mediahub.example.com or http://100.x.y.z:3000).
+  Base URL of your MediaHub server (e.g. https://direct.mediahub.example.com or http://100.x.y.z:3000).
 #>
 param(
   [string]$ServerUrl = ""
@@ -18,14 +19,16 @@ $ErrorActionPreference = "Stop"
 
 $RootDir     = Join-Path $env:LOCALAPPDATA "MediaHubEmulator"
 $SdkDir      = Join-Path $RootDir "sdk"
+$JdkDir      = Join-Path $RootDir "jdk17"
 $CmdToolsDir = Join-Path $SdkDir "cmdline-tools\latest"
 $ApkCacheDir = Join-Path $RootDir "apks"
 $AvdHome     = Join-Path $RootDir "avd"
 $ConfigFile  = Join-Path $RootDir "config.json"
 
 $CmdToolsZipUrl = "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip"
-$TvImage        = "system-images;android-34;google-tv;x86_64"
-$PhoneImage     = "system-images;android-34;google_apis_playstore;x86_64"
+$Jdk17ZipUrl    = "https://api.adoptium.net/v3/binary/latest/17/ga/windows/x64/jdk/hotspot/normal/eclipse"
+$TvImage        = "system-images;android-36;google-tv;x86_64"
+$PhoneImage     = "system-images;android-36;google_apis_playstore;x86_64"
 $TvAvdName      = "MediaHub_TV"
 $PhoneAvdName   = "MediaHub_Phone"
 
@@ -47,6 +50,66 @@ function Write-Warn($msg) {
   Write-Host "  [WARN] $msg" -ForegroundColor Yellow
 }
 
+function Test-Java17Available {
+  param([string]$JavaExe)
+  if (-not $JavaExe -or -not (Test-Path $JavaExe)) { return $false }
+  try {
+    $verOut = (& $JavaExe -version 2>&1 | Out-String)
+    if ($verOut -match 'version\s+"(\d+)') {
+      return ([int]$Matches[1] -ge 17)
+    }
+  } catch {}
+  return $false
+}
+
+function Ensure-Java17 {
+  # 1. Check portable JDK already downloaded
+  $portableBin = Get-ChildItem -Path $JdkDir -Filter "java.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($portableBin -and (Test-Java17Available $portableBin.FullName)) {
+    $homeDir = Split-Path (Split-Path $portableBin.FullName -Parent) -Parent
+    $env:JAVA_HOME = $homeDir
+    $env:PATH = "$(Join-Path $homeDir 'bin');$env:PATH"
+    Write-Ok "Using portable Java 17 ($homeDir)."
+    return
+  }
+
+  # 2. Check existing JAVA_HOME, PATH, or Android Studio bundled JBR
+  $candidates = @()
+  if ($env:JAVA_HOME) { $candidates += (Join-Path $env:JAVA_HOME "bin\java.exe") }
+  $cmdJava = Get-Command java -ErrorAction SilentlyContinue
+  if ($cmdJava) { $candidates += $cmdJava.Source }
+  $candidates += @(
+    "C:\Program Files\Android\Android Studio\jbr\bin\java.exe",
+    "C:\Program Files\Eclipse Adoptium\jdk-17\bin\java.exe"
+  )
+  foreach ($cand in $candidates) {
+    if (Test-Java17Available $cand) {
+      $homeDir = Split-Path (Split-Path $cand -Parent) -Parent
+      $env:JAVA_HOME = $homeDir
+      Write-Ok "Found Java 17+ ($homeDir)."
+      return
+    }
+  }
+
+  # 3. Download portable Eclipse Temurin JDK 17 (no admin rights required)
+  Write-Step "Downloading portable Java 17 (required by Android SDK tools)..."
+  $zipPath = Join-Path $RootDir "jdk17.zip"
+  if (Test-Path $JdkDir) { Remove-Item -Recurse -Force $JdkDir }
+  New-Item -ItemType Directory -Force -Path $JdkDir | Out-Null
+  Invoke-WebRequest -Uri $Jdk17ZipUrl -OutFile $zipPath -UseBasicParsing
+  Expand-Archive -Path $zipPath -DestinationPath $JdkDir -Force
+  Remove-Item -Force $zipPath -ErrorAction SilentlyContinue
+
+  $portableBin = Get-ChildItem -Path $JdkDir -Filter "java.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+  if (-not $portableBin) {
+    throw "Failed to locate java.exe after extracting portable JDK 17."
+  }
+  $homeDir = Split-Path (Split-Path $portableBin.FullName -Parent) -Parent
+  $env:JAVA_HOME = $homeDir
+  $env:PATH = "$(Join-Path $homeDir 'bin');$env:PATH"
+  Write-Ok "Installed portable Java 17 into $homeDir"
+}
+
 function Resolve-ServerUrl {
   param([string]$InputUrl)
   $url = $InputUrl.Trim()
@@ -59,7 +122,7 @@ function Resolve-ServerUrl {
   while (-not ($url -match '^https?://[^/\s]+')) {
     Write-Host ""
     Write-Host "Enter your MediaHub Server URL (LAN, Tailscale, or Public HTTPS)" -ForegroundColor White
-    Write-Host "Example: https://mediahub.example.com" -ForegroundColor DarkGray
+    Write-Host "Example: https://direct.mediahub.example.com" -ForegroundColor DarkGray
     $url = (Read-Host "Server URL").Trim()
   }
   $url = $url.TrimEnd("/")
@@ -92,7 +155,7 @@ function Ensure-CommandLineTools {
 function Invoke-SdkManager {
   param([string[]]$Packages)
   $sdkManager = Join-Path $CmdToolsDir "bin\sdkmanager.bat"
-  $yesInput = ("y`n" * 30)
+  $yesInput = ("y`n" * 40)
   $yesInput | & $sdkManager "--sdk_root=$SdkDir" @Packages
 }
 
@@ -108,6 +171,37 @@ function Ensure-BaseSdk {
   Write-Ok "Base Android SDK components ready."
 }
 
+function Configure-AvdHardware {
+  param([string]$AvdName)
+  $cfgPath = Join-Path $AvdHome "$AvdName.avd\config.ini"
+  if (-not (Test-Path $cfgPath)) { return }
+  $lines = Get-Content -Path $cfgPath -ErrorAction SilentlyContinue
+  $settings = @{
+    "hw.keyboard"  = "yes"
+    "hw.dPad"      = "yes"
+    "hw.gpu.enabled" = "yes"
+    "hw.ramSize"   = "2048"
+  }
+  $out = @()
+  $seen = @{}
+  foreach ($line in $lines) {
+    $matched = $false
+    foreach ($k in $settings.Keys) {
+      if ($line -match "^$([regex]::Escape($k))\s*=") {
+        $out += "$k=$($settings[$k])"
+        $seen[$k] = $true
+        $matched = $true
+        break
+      }
+    }
+    if (-not $matched) { $out += $line }
+  }
+  foreach ($k in $settings.Keys) {
+    if (-not $seen.ContainsKey($k)) { $out += "$k=$($settings[$k])" }
+  }
+  Set-Content -Path $cfgPath -Value $out -Encoding ASCII
+}
+
 function Ensure-Avd {
   param(
     [string]$AvdName,
@@ -117,16 +211,18 @@ function Ensure-Avd {
   $avdManager = Join-Path $CmdToolsDir "bin\avdmanager.bat"
   $existing = & $avdManager list avd -c 2>$null
   if ($existing -contains $AvdName) {
+    Configure-AvdHardware -AvdName $AvdName
     Write-Ok "AVD '$AvdName' already exists."
     return
   }
 
-  Write-Step "Installing system image ($SystemImage)..."
+  Write-Step "Installing Google system image ($SystemImage) — first run downloads ~1.2 GB..."
   Invoke-SdkManager @($SystemImage)
 
-  Write-Step "Creating AVD '$AvdName'..."
+  Write-Step "Creating AVD '$AvdName' ($DeviceProfile)..."
   "no" | & $avdManager create avd --force --name $AvdName --package $SystemImage --device $DeviceProfile
-  Write-Ok "Created AVD '$AvdName'."
+  Configure-AvdHardware -AvdName $AvdName
+  Write-Ok "Created AVD '$AvdName' with laptop keyboard D-pad navigation enabled."
 }
 
 function Download-VerifiedApk {
@@ -166,10 +262,10 @@ function Download-VerifiedApk {
 
 function Wait-ForEmulatorBoot {
   $adb = Join-Path $SdkDir "platform-tools\adb.exe"
-  Write-Step "Waiting for emulator to finish booting..."
+  Write-Step "Waiting for Google TV / Android emulator to finish booting..."
   & $adb wait-for-device | Out-Null
-  for ($i = 0; $i -lt 90; $i++) {
-    $booted = (& $adb shell getprop sys.boot_completed 2>$null).Trim()
+  for ($i = 0; $i -lt 120; $i++) {
+    $booted = ((& $adb shell getprop sys.boot_completed 2>$null) | Out-String).Trim()
     if ($booted -eq "1") {
       Write-Ok "Emulator booted."
       return
@@ -177,6 +273,23 @@ function Wait-ForEmulatorBoot {
     Start-Sleep -Seconds 2
   }
   Write-Warn "Boot wait timed out — attempting APK install anyway."
+}
+
+function Launch-InstalledMediaHubApp {
+  param([string]$Hint)
+  $adb = Join-Path $SdkDir "platform-tools\adb.exe"
+  try {
+    $pkgs = (& $adb shell pm list packages 2>$null) | ForEach-Object { ($_ -replace '^package:', '').Trim() }
+    $target = $pkgs | Where-Object { $_ -like "*$Hint*" } | Select-Object -First 1
+    if ($target) {
+      Write-Step "Launching $target ..."
+      & $adb shell monkey -p $target -c android.intent.category.LEANBACK_LAUNCHER 1 2>$null | Out-Null
+      if ($LASTEXITCODE -ne 0) {
+        & $adb shell monkey -p $target 1 2>$null | Out-Null
+      }
+      Write-Ok "Launched $target on emulator."
+    }
+  } catch {}
 }
 
 function Install-Channels {
@@ -205,22 +318,25 @@ function Start-MediaHubEmulator {
     [string]$SystemImage,
     [string]$DeviceProfile,
     [string]$BaseUrl,
-    [string[]]$Channels
+    [string[]]$Channels,
+    [string]$LaunchHint
   )
+  Ensure-Java17
   Ensure-CommandLineTools
   Ensure-BaseSdk
   Ensure-Avd -AvdName $AvdName -SystemImage $SystemImage -DeviceProfile $DeviceProfile
 
   $emu = Join-Path $SdkDir "emulator\emulator.exe"
-  Write-Step "Launching emulator '$AvdName'..."
+  Write-Step "Launching emulator '$AvdName' (Tip: Arrow keys = D-Pad, Enter = OK, Esc/Backspace = Back)..."
   Start-Process -FilePath $emu -ArgumentList @("-avd", $AvdName, "-gpu", "auto", "-no-snapshot-load")
   Wait-ForEmulatorBoot
   Install-Channels -BaseUrl $BaseUrl -Channels $Channels
+  if ($LaunchHint) { Launch-InstalledMediaHubApp -Hint $LaunchHint }
   Write-Host "`nAll set! '$AvdName' is running with the latest MediaHub apps." -ForegroundColor Green
 }
 
 Write-Host "=====================================================" -ForegroundColor Red
-Write-Host "   MediaHub 1-Click Windows Android Emulator Hub" -ForegroundColor White
+Write-Host "   MediaHub 1-Click Windows Android / Google TV Hub" -ForegroundColor White
 Write-Host "=====================================================" -ForegroundColor Red
 
 $ActiveServer = Resolve-ServerUrl -InputUrl $ServerUrl
@@ -228,20 +344,21 @@ Write-Ok "Using MediaHub Server: $ActiveServer"
 
 Write-Host ""
 Write-Host "Choose an action:" -ForegroundColor White
-Write-Host "  1) Launch Android TV Emulator (Google TV + MediaHub TV APK)"
-Write-Host "  2) Launch Android Phone Emulator (Watchtower + Mobile Cinema APKs)"
+Write-Host "  1) Launch Google TV Emulator (1080p Google TV + MediaHub TV APK)"
+Write-Host "  2) Launch Android Phone Emulator (Pixel 7 + MediaHub Android APK)"
 Write-Host "  3) Update All MediaHub APKs on Running Emulator"
 Write-Host ""
 $choice = (Read-Host "Select [1-3]").Trim()
 
 switch ($choice) {
   "1" {
-    Start-MediaHubEmulator -AvdName $TvAvdName -SystemImage $TvImage -DeviceProfile "tv_1080p" -BaseUrl $ActiveServer -Channels @("tv")
+    Start-MediaHubEmulator -AvdName $TvAvdName -SystemImage $TvImage -DeviceProfile "tv_1080p" -BaseUrl $ActiveServer -Channels @("tv") -LaunchHint "mediahubtv"
   }
   "2" {
-    Start-MediaHubEmulator -AvdName $PhoneAvdName -SystemImage $PhoneImage -DeviceProfile "pixel_7" -BaseUrl $ActiveServer -Channels @("mobile", "mobile-cinema")
+    Start-MediaHubEmulator -AvdName $PhoneAvdName -SystemImage $PhoneImage -DeviceProfile "pixel_7" -BaseUrl $ActiveServer -Channels @("mobile-cinema", "mobile") -LaunchHint "mediahubmobile"
   }
   "3" {
+    Ensure-Java17
     Ensure-CommandLineTools
     Ensure-BaseSdk
     $adb = Join-Path $SdkDir "platform-tools\adb.exe"
@@ -250,7 +367,7 @@ switch ($choice) {
       throw "No running Android emulator detected. Launch option 1 or 2 first."
     }
     Write-Step "Updating all available MediaHub APKs on running emulator..."
-    Install-Channels -BaseUrl $ActiveServer -Channels @("tv", "mobile", "mobile-cinema")
+    Install-Channels -BaseUrl $ActiveServer -Channels @("tv", "mobile-cinema", "mobile")
     Write-Host "`nUpdate complete!" -ForegroundColor Green
   }
   default {
