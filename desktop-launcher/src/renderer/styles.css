@@ -325,6 +325,12 @@ html, body {
   margin-bottom: 0.9rem;
 }
 .panel-head h3 { margin: 0; font-size: 0.98rem; font-weight: 800; }
+.panel-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
 
 .quick-grid {
   display: grid;
@@ -373,6 +379,7 @@ html, body {
   border-radius: 10px;
 }
 .channel-meta { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.channel-actions { display: flex; align-items: center; gap: 0.5rem; flex-shrink: 0; }
 .channel-title { font-size: 0.86rem; font-weight: 700; }
 .channel-sub { font-size: 0.74rem; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

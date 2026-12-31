@@ -31,6 +31,7 @@ class SettingsStore(private val context: Context) {
         val LAST_OPENED_AT = longPreferencesKey("last_opened_at_ms")
         val PLAY_INTRO = booleanPreferencesKey("play_intro")
         val INTRO_ID = stringPreferencesKey("intro_id")
+        val PLAYBACK_SPEED = stringPreferencesKey("playback_speed")
     }
 
     val serverUrl: Flow<String> = context.dataStore.data.map { prefs ->
@@ -132,6 +133,17 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setIntroId(id: String) {
         context.dataStore.edit { it[Keys.INTRO_ID] = id }
+    }
+
+    val playbackSpeed: Flow<Float> = context.dataStore.data.map { prefs ->
+        PlaybackSpeedPolicy.parse(prefs[Keys.PLAYBACK_SPEED])
+    }
+
+    suspend fun playbackSpeedOnce(): Float = playbackSpeed.first()
+
+    suspend fun setPlaybackSpeed(speed: Float) {
+        val clamped = PlaybackSpeedPolicy.clamp(speed)
+        context.dataStore.edit { it[Keys.PLAYBACK_SPEED] = clamped.toString() }
     }
 
     /* ------------------------------------------------------- player memory */

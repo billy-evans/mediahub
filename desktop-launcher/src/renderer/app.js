@@ -120,28 +120,55 @@
 
   function renderChannels(channels) {
     const entries = [
-      { key: 'tv', label: 'Android TV / Google TV' },
-      { key: 'mobile', label: 'MediaHub Mobile' },
-      { key: 'desktop', label: 'Desktop Launcher' }
+      { key: 'tv', label: 'Android TV / Google TV', hasApk: true },
+      { key: 'mobile', label: 'MediaHub Mobile', hasApk: true },
+      { key: 'desktop', label: 'Desktop Launcher', hasApk: false }
     ];
-    const html = entries.map(({ key, label }) => {
+    const buildRows = (includeCopyBtn) => entries.map(({ key, label, hasApk }) => {
       const ch = channels && channels[key];
       const badge = ch && ch.available
         ? `<span class="badge badge-ok">v${esc(ch.versionName)} · Build ${esc(ch.buildCode)}</span>`
         : `<span class="badge">GitHub Releases</span>`;
       const shaText = ch && ch.sha256 ? `SHA-256 ${esc(ch.sha256.slice(0, 12))}…` : 'Auto-synced via GitHub';
+      const copyBtn = includeCopyBtn && hasApk
+        ? `<button type="button" class="btn btn-ghost btn-sm copy-apk-btn" data-apk-channel="${esc(key)}" data-label="Copy APK Link">Copy APK Link</button>`
+        : '';
       return `
         <div class="channel-row">
           <div class="channel-meta">
             <span class="channel-title">${esc(label)}</span>
             <span class="channel-sub">${shaText}</span>
           </div>
-          ${badge}
+          <div class="channel-actions">
+            ${copyBtn}
+            ${badge}
+          </div>
         </div>
       `;
     }).join('');
-    $('channelsList').innerHTML = html;
-    $('updatesChannelsDetail').innerHTML = html;
+    $('channelsList').innerHTML = buildRows(false);
+    $('updatesChannelsDetail').innerHTML = buildRows(true);
+  }
+
+  async function copyTextToClipboard(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
   function formatQueueBadge(item) {
@@ -898,6 +925,23 @@
     $('openExternalBtn').addEventListener('click', () => {
       if (api) api.openExternal(state.serverUrl);
     });
+    $('openAppsHubBtn').addEventListener('click', () => {
+      if (api && api.openExternal) {
+        api.openExternal(`${state.activeServerUrl}/apps`);
+      }
+    });
+    $('updatesChannelsDetail').addEventListener('click', async (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('.copy-apk-btn') : null;
+      if (!btn) return;
+      const ch = btn.getAttribute('data-apk-channel');
+      if (ch !== 'tv' && ch !== 'mobile') return;
+      const url = `${state.activeServerUrl}/api/updates/download/${ch}`;
+      const ok = await copyTextToClipboard(url);
+      const orig = btn.getAttribute('data-label') || 'Copy APK Link';
+      btn.textContent = ok ? 'Copied ✓' : 'Copy Failed';
+      clearTimeout(btn._resetTimer);
+      btn._resetTimer = setTimeout(() => { btn.textContent = orig; }, 2200);
+    });
     $('checkUpdatesBtn').addEventListener('click', async () => {
       if (!api) return;
       const res = await api.checkUpdates();
@@ -954,24 +998,8 @@
     $('copyDiagBtn').addEventListener('click', async () => {
       const msg = $('clearCacheMsg');
       const payload = JSON.stringify(buildDiagnosticsSnapshot(), null, 2);
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(payload);
-        } else {
-          const ta = document.createElement('textarea');
-          ta.value = payload;
-          ta.setAttribute('readonly', '');
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-        }
-        msg.textContent = 'Copied ✓';
-      } catch (_) {
-        msg.textContent = 'Copy failed.';
-      }
+      const ok = await copyTextToClipboard(payload);
+      msg.textContent = ok ? 'Copied ✓' : 'Copy failed.';
     });
 
     $('minimizeToTrayToggle').addEventListener('change', async (e) => {

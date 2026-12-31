@@ -106,6 +106,8 @@ test('public/watch.html inline JS parses cleanly and wires Quality, PiP, and Sha
   assert.ok(html.includes('mh_pref_volume') && html.includes('mh_pref_muted'), 'Missing persistent volume/muted preferences');
   assert.ok(html.includes("e.code === 'ArrowUp'") && html.includes("e.code === 'ArrowDown'"), 'Missing ArrowUp/ArrowDown volume shortcuts');
   assert.ok(html.includes("e.key === 's'") && html.includes('skipActiveIntro()'), 'Missing S Skip Intro shortcut');
+  assert.ok(html.includes("e.key === 'j'") && html.includes("e.key === 'k'") && html.includes("e.key === 'l'"), 'Missing J/K/L playback shortcuts');
+  assert.ok(html.includes('/^[0-9]$/.test(e.key)') && html.includes('seekToEffectiveTime'), 'Missing 0-9 percentage seek shortcuts');
   assert.ok(html.includes('/api/tv/control/queue'), 'Missing Shared Queue fetch');
   assert.ok(html.includes('/api/tv/control/queue/consume'), 'Missing Shared Queue consume');
 });

@@ -615,13 +615,14 @@
           <strong style="font-size: clamp(1.0rem, 1.8vw, 1.1rem);">Keyboard Shortcuts</strong>
           <button type="button" class="btn" style="padding: 0.25rem 0.6rem;" onclick="toggleShortcutsModal(false)">Close</button>
         </div>
-        <div class="shortcut-row"><span>Play / Pause</span><span class="kbd-tag">Space</span></div>
+        <div class="shortcut-row"><span>Play / Pause</span><span class="kbd-tag">Space / K</span></div>
         <div class="shortcut-row"><span>Toggle Fullscreen</span><span class="kbd-tag">F</span></div>
         <div class="shortcut-row"><span>Picture-in-Picture</span><span class="kbd-tag">P</span></div>
         <div class="shortcut-row"><span>Mute / Unmute</span><span class="kbd-tag">M</span></div>
         <div class="shortcut-row"><span>Volume Up / Down (5%)</span><span class="kbd-tag">↑ / ↓</span></div>
         <div class="shortcut-row"><span>Skip Intro (when shown)</span><span class="kbd-tag">S</span></div>
-        <div class="shortcut-row"><span>Skip Backward / Forward 10s</span><span class="kbd-tag">← / →</span></div>
+        <div class="shortcut-row"><span>Skip Backward / Forward 10s</span><span class="kbd-tag">← / → · J / L</span></div>
+        <div class="shortcut-row"><span>Jump to 0%–90% of Video</span><span class="kbd-tag">0–9</span></div>
         <div class="shortcut-row"><span>Subtitle Sync Offset (-0.1s / +0.1s)</span><span class="kbd-tag">[ / ]</span></div>
         <div class="shortcut-row"><span>Toggle Shortcuts Guide</span><span class="kbd-tag">?</span></div>
         <div class="shortcut-row"><span>Exit Fullscreen / Player</span><span class="kbd-tag">Esc</span></div>
@@ -2514,9 +2515,21 @@
         if (e.key === '?' || (e.shiftKey && e.code === 'Slash')) {
           e.preventDefault();
           toggleShortcutsModal();
-        } else if (e.code === 'Space') {
+        } else if (e.code === 'Space' || ((e.key === 'k' || e.key === 'K') && !e.ctrlKey && !e.metaKey && !e.altKey)) {
           e.preventDefault();
           togglePlayPause();
+        } else if ((e.key === 'j' || e.key === 'J') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          skipSeconds(-10);
+        } else if ((e.key === 'l' || e.key === 'L') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          e.preventDefault();
+          skipSeconds(10);
+        } else if (/^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+          const dur = getEffectiveDuration();
+          if (dur > 0) {
+            e.preventDefault();
+            seekToEffectiveTime((parseInt(e.key, 10) / 10) * dur);
+          }
         } else if (e.key === 'f' || e.key === 'F') {
           e.preventDefault();
           toggleFullscreenMode();

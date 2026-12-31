@@ -269,6 +269,16 @@ test('Opt-in Minimize-to-Tray on close releases powerSaveBlocker and persists vi
   assert.match(APP_JS, /api\.setBehavior/);
 });
 
+test('Update Center /apps install hub button and 1-click Copy APK Link buttons are wired', () => {
+  assert.match(INDEX_HTML, /id="openAppsHubBtn"/);
+  assert.match(STYLES_CSS, /\.panel-head-actions\b/);
+  assert.match(STYLES_CSS, /\.channel-actions\b/);
+  assert.match(APP_JS, /api\.openExternal\(`\$\{state\.activeServerUrl\}\/apps`\)/);
+  assert.match(APP_JS, /copy-apk-btn/);
+  assert.match(APP_JS, /\/api\/updates\/download\/\$\{ch\}/);
+  assert.match(APP_JS, /async function copyTextToClipboard\(/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

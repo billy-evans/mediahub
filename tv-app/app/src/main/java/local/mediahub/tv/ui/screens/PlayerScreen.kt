@@ -122,6 +122,7 @@ import local.mediahub.tv.ui.components.tvVerticalScrollViewport
 import local.mediahub.tv.core.LocalProxy
 import local.mediahub.tv.core.MediaHubJson
 import local.mediahub.tv.core.ProgressUpdate
+import local.mediahub.tv.core.PlaybackSpeedPolicy
 import local.mediahub.tv.core.SharedQueueItemDto
 import local.mediahub.tv.core.StreamMetaDto
 import local.mediahub.tv.core.SubPrefsDto
@@ -313,8 +314,22 @@ fun PlayerScreen(
     var audioDelayPanelOpen by remember { mutableStateOf(false) }
     var statsPanelOpen by remember { mutableStateOf(false) }
     var playerMenuOpen by remember { mutableStateOf(false) }
-    var playbackSpeed by remember { mutableStateOf(1.0f) }
+    var playbackSpeed by remember { mutableStateOf(PlaybackSpeedPolicy.DEFAULT_SPEED) }
     var sleepRemainingSec by remember { mutableStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        playbackSpeed = runCatching { vm.container.settings.playbackSpeedOnce() }
+            .getOrDefault(PlaybackSpeedPolicy.DEFAULT_SPEED)
+    }
+
+    LaunchedEffect(playbackSpeed, engine, exoPlayer, vlcPlayer, prepared) {
+        val clamped = PlaybackSpeedPolicy.clamp(playbackSpeed)
+        if (engine == Engine.Exo) {
+            exoPlayer?.setPlaybackSpeed(clamped)
+        } else {
+            vlcPlayer?.rate = clamped
+        }
+    }
 
     LaunchedEffect(sleepRemainingSec > 0) {
         if (sleepRemainingSec <= 0) return@LaunchedEffect
@@ -2285,16 +2300,15 @@ fun PlayerScreen(
     }
 
     if (playerMenuOpen) {
-        val speedSteps = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
         val sleepStepsSec = listOf(0, 15 * 60, 30 * 60, 60 * 60)
         TvActionMenu(
             title = "Playback options",
             actions = listOf(
                 "Speed: ${if (playbackSpeed == 1.0f) "1.0× (Normal)" else "${playbackSpeed}×"}" to {
-                    val curIdx = speedSteps.indexOfFirst { kotlin.math.abs(it - playbackSpeed) < 0.01f }.coerceAtLeast(1)
-                    val nextSpeed = speedSteps[(curIdx + 1) % speedSteps.size]
+                    val nextSpeed = PlaybackSpeedPolicy.nextStep(playbackSpeed)
                     playbackSpeed = nextSpeed
                     if (engine == Engine.Exo) exoPlayer?.setPlaybackSpeed(nextSpeed) else vlcPlayer?.rate = nextSpeed
+                    scope.launch { runCatching { vm.container.settings.setPlaybackSpeed(nextSpeed) } }
                     vm.toasts.info("Playback speed: ${nextSpeed}×")
                 },
                 "Sleep timer: ${if (sleepRemainingSec <= 0) "Off" else "${(sleepRemainingSec + 59) / 60}m left"}" to {

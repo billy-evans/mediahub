@@ -908,13 +908,20 @@ function openSse(port, reqPath, roleHeader) {
       assert.strictEqual(adbCalls[1].args[4], 'start');
     });
 
-    await check('History, rollback, export/import, dpad command, and server-health endpoints work end-to-end', async () => {
+    await check('History, rollback, export/import, dpad & clearImageCache commands, and server-health endpoints work end-to-end', async () => {
       const dpadRes = await httpRequest(port, 'POST', '/api/tv/control/devices/living-room-tv/command', {
         roleHeader: 'admin',
         body: { command: 'dpad', key: 'down' }
       });
       assert.strictEqual(dpadRes.status, 200);
       assert.strictEqual(dpadRes.json.command, 'dpad');
+
+      const clearCacheRes = await httpRequest(port, 'POST', '/api/tv/control/devices/living-room-tv/command', {
+        roleHeader: 'admin',
+        body: { command: 'clearImageCache' }
+      });
+      assert.strictEqual(clearCacheRes.status, 200);
+      assert.strictEqual(clearCacheRes.json.command, 'clearImageCache');
 
       const hist = await httpRequest(port, 'GET', '/api/tv/control/history', { roleHeader: 'admin' });
       assert.strictEqual(hist.status, 200);
