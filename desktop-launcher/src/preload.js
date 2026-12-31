@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('mediahubLauncher', {
   toggleAlwaysOnTop: () => ipcRenderer.invoke('window:toggleAlwaysOnTop'),
   zoom: (action) => ipcRenderer.invoke('window:zoom', action),
   setKeepAwake: (enable) => ipcRenderer.invoke('power:setKeepAwake', Boolean(enable)),
+  setMediaKeysActive: (enable) => ipcRenderer.invoke('player:setMediaKeysActive', Boolean(enable)),
   checkUpdates: () => ipcRenderer.invoke('updater:check'),
   downloadUpdate: () => ipcRenderer.invoke('updater:download'),
   installUpdate: () => ipcRenderer.invoke('updater:install'),
@@ -29,5 +30,10 @@ contextBridge.exposeInMainWorld('mediahubLauncher', {
     const listener = (_event, payload) => handler(payload);
     ipcRenderer.on('tray:navigate', listener);
     return () => ipcRenderer.removeListener('tray:navigate', listener);
+  },
+  onMediaKey: (handler) => {
+    const listener = (_event, payload) => handler(payload);
+    ipcRenderer.on('player:mediaKey', listener);
+    return () => ipcRenderer.removeListener('player:mediaKey', listener);
   }
 });

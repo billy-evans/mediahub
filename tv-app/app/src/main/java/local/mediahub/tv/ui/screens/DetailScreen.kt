@@ -1689,7 +1689,8 @@ internal fun DetailActionRow(
     onDownFromActions: (() -> Unit)? = null
 ) {
     val label = formatDetailPlayLabel(playTarget, mediaType, resolving)
-    val totalActions = 4 + (if (playTarget.canResume) 1 else 0) + (if (trailerKey.isNotBlank()) 1 else 0)
+    val showSources = !local.mediahub.tv.BuildConfig.IS_PLAY_STORE
+    val totalActions = (if (showSources) 4 else 3) + (if (playTarget.canResume) 1 else 0) + (if (trailerKey.isNotBlank()) 1 else 0)
     fun actionNav(index: Int): Modifier = Modifier
         .onFocusChanged { if (it.hasFocus) onHeroFocus() }
         .strictRowEdges(index = index, count = totalActions)
@@ -1780,14 +1781,16 @@ internal fun DetailActionRow(
             onClick = onAddToQueue
         )
 
-        val sourcesIdx = nextIdx++
-        TvButton(
-            text = if (localOnServer) "Sources · Ready" else "Sources",
-            icon = Icons.Rounded.Storage,
-            style = TvButtonStyle.Secondary,
-            modifier = actionNav(sourcesIdx).rememberRowItem("detail-actions", sourcesIdx),
-            onClick = onSources
-        )
+        if (showSources) {
+            val sourcesIdx = nextIdx++
+            TvButton(
+                text = if (localOnServer) "Sources · Ready" else "Sources",
+                icon = Icons.Rounded.Storage,
+                style = TvButtonStyle.Secondary,
+                modifier = actionNav(sourcesIdx).rememberRowItem("detail-actions", sourcesIdx),
+                onClick = onSources
+            )
+        }
 
         if (trailerKey.isNotBlank()) {
             val trailerIdx = nextIdx

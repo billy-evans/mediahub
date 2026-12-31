@@ -61,7 +61,8 @@
       home: 'cinemaTabHome',
       search: 'cinemaTabSearch',
       browse: 'cinemaTabBrowse',
-      mylist: 'cinemaTabMylist'
+      mylist: 'cinemaTabMylist',
+      downloads: 'cinemaTabDownloads'
     };
     Object.keys(map).forEach((key) => {
       const el = $(map[key]);
@@ -69,6 +70,7 @@
     });
     if (tabName === 'browse') loadBrowseCatalog();
     if (tabName === 'mylist') loadWatchlist();
+    if (tabName === 'downloads') loadCinemaDownloads();
   }
 
   async function loadCinemaHome() {
@@ -164,6 +166,88 @@
       : (Array.isArray(res.data && res.data.items) ? res.data.items : (Array.isArray(res.data && res.data.watchlist) ? res.data.watchlist : []));
     watchlistSet = new Set(items.map((i) => String(i.tmdbId || i.tmdb_id || i.id)));
     grid.innerHTML = items.length ? items.map(renderPosterCard).join('') : '<p class="muted">Your list is empty.</p>';
+  }
+
+  function renderDiskBarsInto(diskEl, disks) {
+    if (!diskEl) return;
+    if (!disks.length) {
+      diskEl.innerHTML = '<p class="muted">No disk metrics reported.</p>';
+      return;
+    }
+    diskEl.innerHTML = disks.map((d) => {
+      const usedPct = Math.max(0, Math.min(100, Math.round(Number(d.usedPct ?? d.usePercent ?? d.percentUsed) || 0)));
+      const freePct = 100 - usedPct;
+      const barCls = freePct < 8 ? 'disk-bar-fill-danger' : (freePct < 15 ? 'disk-bar-fill-warn' : 'disk-bar-fill-ok');
+      const badgeCls = freePct < 8 ? 'badge badge-red' : (freePct < 15 ? 'badge badge-warn' : 'badge badge-ok');
+      const mount = d.mount || d.path || d.label || 'Disk';
+      const avail = d.available || d.freeHuman || (d.freeBytes ? formatBytes(d.freeBytes) : `${freePct}% free`);
+      return `
+        <div class="disk-row">
+          <div class="disk-head">
+            <strong>${esc(mount)}</strong>
+            <span class="${badgeCls}">${usedPct}% used · ${esc(avail)}</span>
+          </div>
+          <div class="progress-track"><div class="${barCls}" style="width:${usedPct}%"></div></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function loadCinemaDownloads() {
+    const diskEl = $('cinemaDownloadsDiskBars');
+    const listEl = $('cinemaDownloadsList');
+    if (!ctx || !listEl) return;
+
+    const healthRes = await ctx.apiRequest({ path: '/api/tv/control/server-health' });
+    if (healthRes.ok && healthRes.data) {
+      const h = healthRes.data;
+      const disks = Array.isArray(h.disks) ? h.disks : (Array.isArray(h.storage) ? h.storage : []);
+      renderDiskBarsInto(diskEl, disks);
+    } else if (diskEl) {
+      diskEl.innerHTML = '<p class="muted">Storage metrics unavailable.</p>';
+    }
+
+    let dlRes = await ctx.apiRequest({ path: '/api/downloads' });
+    if (dlRes.status === 404) {
+      dlRes = await ctx.apiRequest({ path: '/api/tv/control/downloads' });
+    }
+    if (!dlRes.ok) {
+      listEl.innerHTML = dlRes.status === 401 || dlRes.status === 403
+        ? '<p class="muted">Sign in to view downloaded titles.</p>'
+        : '<p class="muted">Downloads unavailable.</p>';
+      return;
+    }
+    const items = Array.isArray(dlRes.data)
+      ? dlRes.data
+      : (Array.isArray(dlRes.data && dlRes.data.downloads) ? dlRes.data.downloads : (Array.isArray(dlRes.data && dlRes.data.items) ? dlRes.data.items : []));
+    if (!items.length) {
+      listEl.innerHTML = '<p class="muted">No downloaded titles on server yet.</p>';
+      return;
+    }
+    listEl.innerHTML = items.map((item) => {
+      const hash = item.infoHash || item.info_hash || item.hash || '';
+      const title = item.title || item.name || hash.slice(0, 12);
+      const sizeText = item.sizeHuman || formatBytes(item.sizeBytes || item.size || 0);
+      const resBadge = item.resolution ? `<span class="badge badge-blue">${esc(item.resolution)}</span>` : '';
+      const codecBadge = item.codec ? `<span class="badge">${esc(item.codec)}</span>` : '';
+      const sizeBadge = `<span class="badge">${esc(sizeText)}</span>`;
+      const actionRight = item.isPermanent === true
+        ? '<span class="badge badge-ok">Pinned</span>'
+        : `<button type="button" class="btn btn-ghost btn-sm" data-cinema-del-download="${esc(hash)}" data-delete-title="${esc(title)}">Delete</button>`;
+      return `
+        <div class="channel-row">
+          <div class="channel-meta">
+            <span class="channel-title">${esc(title)}</span>
+            <span class="channel-sub">${esc(item.mediaType === 'tv' ? 'TV' : 'Movie')}</span>
+          </div>
+          <div class="channel-actions">
+            ${resBadge}${codecBadge}${sizeBadge}
+            <button type="button" class="btn btn-primary btn-sm" data-play-download-hash="${esc(hash)}" data-play-download-title="${esc(title)}" data-play-download-type="${esc(item.mediaType || 'movie')}" data-play-download-tmdb="${esc(item.tmdbId || 0)}">▶ Play</button>
+            ${actionRight}
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 
   async function resolveAndPlayItem(item) {
@@ -671,6 +755,33 @@
       cinemaSearchTimer = setTimeout(() => runCinemaSearch(e.target.value), 260);
     });
     $('browseReloadBtn').addEventListener('click', loadBrowseCatalog);
+    $('cinemaDownloadsRefreshBtn').addEventListener('click', loadCinemaDownloads);
+    $('cinemaDownloadsList').addEventListener('click', async (e) => {
+      const playBtn = e.target && e.target.closest ? e.target.closest('[data-play-download-hash]') : null;
+      if (playBtn) {
+        const hash = playBtn.getAttribute('data-play-download-hash');
+        if (!hash) return;
+        window.MediaHubPlayer.open({
+          tmdbId: Number(playBtn.getAttribute('data-play-download-tmdb')) || 0,
+          mediaType: playBtn.getAttribute('data-play-download-type') || 'movie',
+          title: playBtn.getAttribute('data-play-download-title') || 'Downloaded Title'
+        }, hash);
+        return;
+      }
+      const delBtn = e.target && e.target.closest ? e.target.closest('[data-cinema-del-download]') : null;
+      if (delBtn) {
+        const hash = delBtn.getAttribute('data-cinema-del-download');
+        const title = delBtn.getAttribute('data-delete-title') || hash;
+        if (!hash || !window.confirm(`Delete unpinned download "${title}" from disk?`)) return;
+        delBtn.disabled = true;
+        let res = await ctx.apiRequest({ method: 'DELETE', path: `/api/downloads/${encodeURIComponent(hash)}` });
+        if (res.status === 404) {
+          res = await ctx.apiRequest({ method: 'DELETE', path: `/api/tv/control/downloads/${encodeURIComponent(hash)}` });
+        }
+        if (res.ok) await loadCinemaDownloads();
+        else delBtn.disabled = false;
+      }
+    });
 
     $('view-cinema').addEventListener('click', (e) => {
       const card = e.target && e.target.closest ? e.target.closest('[data-open-detail]') : null;

@@ -38,7 +38,7 @@ class LocalProxy(private val api: ApiClient) {
     @Synchronized
     fun start(): Int {
         if (port != 0) return port
-        val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val socket = ServerSocket(0, 8, InetAddress.getLoopbackAddress())
         serverSocket = socket
         port = socket.localPort
         thread(isDaemon = true, name = "mh-stream-proxy") {
@@ -67,7 +67,7 @@ class LocalProxy(private val api: ApiClient) {
         val schemeEnd = absoluteUrl.indexOf("://")
         val pathStart = if (schemeEnd >= 0) absoluteUrl.indexOf('/', schemeEnd + 3) else -1
         val path = if (pathStart >= 0) absoluteUrl.substring(pathStart) else "/"
-        return "http://127.0.0.1:${start()}$path"
+        return "http://${InetAddress.getLoopbackAddress().hostAddress}:${start()}$path"
     }
 
     private fun serve(socket: Socket) {

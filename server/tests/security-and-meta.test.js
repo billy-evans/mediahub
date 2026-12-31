@@ -18,9 +18,10 @@ console.log('PASS  server.js enforces explicit CORS origin allowlist');
 
 // 2. Verify security headers middleware is mounted
 assert.ok(serverSrc.includes('X-Content-Type-Options'), 'Missing X-Content-Type-Options header');
+assert.ok(serverSrc.includes("X-Frame-Options', 'SAMEORIGIN'"), 'Missing X-Frame-Options: SAMEORIGIN header');
 assert.ok(serverSrc.includes('Referrer-Policy'), 'Missing Referrer-Policy header');
 assert.ok(serverSrc.includes('Permissions-Policy'), 'Missing Permissions-Policy header');
-console.log('PASS  server.js sets standard security headers');
+console.log('PASS  server.js sets standard security headers (including X-Frame-Options: SAMEORIGIN)');
 
 // 3. Verify gzip compression skips streaming and SSE routes
 assert.ok(serverSrc.includes("p.startsWith('/api/stream/')"), 'Gzip middleware must skip /api/stream/');
@@ -75,4 +76,13 @@ assert.ok(modalJs.includes('id="modalQueueTvBtn"') && modalJs.includes('/api/tv/
 assert.ok(modalJs.includes('id="modalDirectPlayTvBtn"') && modalJs.includes('/api/tv/control/devices/all/command'), 'Missing Play on TV button in modal.js');
 console.log('PASS  index.html /apps link and admin-only modal TV handoff buttons are wired');
 
-console.log('\n10/10 security, cold-start, health & cross-browser hygiene checks passed.');
+// 11. Verify /api/inbox/chat* (20/min) and /api/inbox write (60/min) rate limiters
+assert.ok(serverSrc.includes('const inboxChatLimiter = rateLimit('), 'Missing inboxChatLimiter');
+assert.ok(serverSrc.includes('const inboxWriteLimiter = rateLimit('), 'Missing inboxWriteLimiter');
+assert.ok(serverSrc.includes("app.use('/api/inbox/chats', inboxChatLimiter)"), 'inboxChatLimiter not mounted on /api/inbox/chats');
+assert.ok(serverSrc.includes("app.use('/api/inbox/chat', inboxChatLimiter)"), 'inboxChatLimiter not mounted on /api/inbox/chat');
+assert.ok(serverSrc.includes("app.use('/api/inbox', inboxWriteLimiter)"), 'inboxWriteLimiter not mounted on /api/inbox');
+assert.ok(serverSrc.includes("message: { error: 'Too many requests' }"), 'Missing 429 Too many requests JSON message');
+console.log('PASS  server.js rate-limits /api/inbox/chat* (20/min) and /api/inbox writes (60/min)');
+
+console.log('\n11/11 security, cold-start, health & cross-browser hygiene checks passed.');

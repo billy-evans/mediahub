@@ -14,6 +14,7 @@ const {
   CHATS_SETTINGS_KEY,
   normalizeChatsState
 } = require('../lib/inbox-chat');
+const { createNotifier } = require('../lib/notifier');
 
 function loadDotEnv(envPath) {
   if (!fs.existsSync(envPath)) return;
@@ -84,6 +85,8 @@ function parseFlags(argv) {
     const a = argv[i];
     if (a === '--optional') {
       out.optional = true;
+    } else if (a === '--notify') {
+      out.notify = true;
     } else if (a.startsWith('--') && i + 1 < argv.length) {
       out[a.slice(2)] = argv[++i];
     }
@@ -131,7 +134,12 @@ function parseFlags(argv) {
         ...state,
         updates: [entry, ...state.updates].slice(0, MAX_UPDATES)
       });
-      console.log(JSON.stringify({ ok: true, update: saved.updates[0], summary: computeSummary(saved) }));
+      let notifyResult = null;
+      if (flags.notify) {
+        const notifier = createNotifier();
+        notifyResult = await notifier.notifyBuildPublished('mediahub', entry.version, entry.summary);
+      }
+      console.log(JSON.stringify({ ok: true, update: saved.updates[0], notify: notifyResult, summary: computeSummary(saved) }));
     } else if (cmd === 'ack-notes') {
       const state = await readState(pool);
       const nextNotes = state.notes.map((n) => ({ ...n, ack: true }));

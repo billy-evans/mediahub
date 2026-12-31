@@ -10,7 +10,8 @@ const {
   nativeImage,
   session,
   powerSaveBlocker,
-  screen
+  screen,
+  globalShortcut
 } = require('electron');
 const fs = require('fs');
 const path = require('path');
@@ -60,9 +61,17 @@ const DEFAULT_CONFIG = {
   maximized: false,
   zoomFactor: 1,
   minimizeToTray: false,
+  defaultView: 'hub',
   playbackSpeed: 1,
   preferredQuality: 'orig'
 };
+
+const ALLOWED_STARTUP_VIEWS = ['hub', 'cinema', 'tvstudio', 'inbox'];
+
+function sanitizeDefaultView(raw) {
+  const v = String(raw || 'hub').trim();
+  return ALLOWED_STARTUP_VIEWS.includes(v) ? v : 'hub';
+}
 
 function clampZoomFactor(raw) {
   const n = Number(raw);
@@ -87,6 +96,27 @@ let cachedConfig = null;
 let powerBlockerId = null;
 let isQuitting = false;
 let activeServerUrl = '';
+let mediaKeysActive = false;
+
+function setMediaKeysActive(enable) {
+  const shouldRegister = Boolean(enable);
+  try {
+    if (shouldRegister && !mediaKeysActive) {
+      const ok = globalShortcut.register('MediaPlayPause', () => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('player:mediaKey', { key: 'MediaPlayPause' });
+        }
+      });
+      mediaKeysActive = Boolean(ok);
+    } else if (!shouldRegister && mediaKeysActive) {
+      globalShortcut.unregister('MediaPlayPause');
+      mediaKeysActive = false;
+    }
+  } catch (_) {
+    mediaKeysActive = false;
+  }
+  return { active: mediaKeysActive };
+}
 
 function setKeepAwake(enable) {
   const shouldBlock = Boolean(enable);
@@ -185,6 +215,7 @@ function publicConfigView() {
     activeServerUrl: activeServerUrl || cfg.serverUrl || '',
     hasSession: Boolean(cfg.sessionToken),
     minimizeToTray: Boolean(cfg.minimizeToTray),
+    defaultView: sanitizeDefaultView(cfg.defaultView),
     zoomFactor: clampZoomFactor(cfg.zoomFactor),
     playbackSpeed: clampPlaybackSpeed(cfg.playbackSpeed),
     preferredQuality: sanitizeQuality(cfg.preferredQuality),
@@ -422,18 +453,26 @@ function createWindow() {
   });
   mainWindow.on('maximize', () => persistWindowBounds({ debounceMs: 0 }));
   mainWindow.on('unmaximize', () => persistWindowBounds({ debounceMs: 0 }));
-  mainWindow.on('minimize', () => setKeepAwake(false));
-  mainWindow.on('hide', () => setKeepAwake(false));
+  mainWindow.on('minimize', () => {
+    setKeepAwake(false);
+    setMediaKeysActive(false);
+  });
+  mainWindow.on('hide', () => {
+    setKeepAwake(false);
+    setMediaKeysActive(false);
+  });
   mainWindow.on('close', (ev) => {
     const currentCfg = loadConfig();
     if (!isQuitting && currentCfg.minimizeToTray && tray && !tray.isDestroyed()) {
       ev.preventDefault();
       setKeepAwake(false);
+      setMediaKeysActive(false);
       mainWindow.hide();
     }
   });
   mainWindow.on('closed', () => {
     setKeepAwake(false);
+    setMediaKeysActive(false);
     mainWindow = null;
   });
 
@@ -532,8 +571,11 @@ ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
   return publicConfigView();
 });
 
-ipcMain.handle('config:setBehavior', (_ev, { minimizeToTray } = {}) => {
-  saveConfig({ minimizeToTray: Boolean(minimizeToTray) });
+ipcMain.handle('config:setBehavior', (_ev, patch = {}) => {
+  const nextPatch = {};
+  if (patch.minimizeToTray !== undefined) nextPatch.minimizeToTray = Boolean(patch.minimizeToTray);
+  if (patch.defaultView !== undefined) nextPatch.defaultView = sanitizeDefaultView(patch.defaultView);
+  saveConfig(nextPatch);
   return publicConfigView();
 });
 
@@ -637,6 +679,8 @@ ipcMain.handle('window:zoom', (_ev, action) => {
 
 ipcMain.handle('power:setKeepAwake', (_ev, enable) => setKeepAwake(enable));
 
+ipcMain.handle('player:setMediaKeysActive', (_ev, enable) => setMediaKeysActive(enable));
+
 ipcMain.handle('updater:check', async () => {
   if (!autoUpdater || !app.isPackaged) {
     return { status: 'dev-mode', version: app.getVersion(), message: 'Auto-updates run automatically in packaged releases.' };
@@ -692,9 +736,15 @@ if (!gotTheLock) {
 app.on('before-quit', () => {
   isQuitting = true;
   setKeepAwake(false);
+  setMediaKeysActive(false);
+});
+
+app.on('will-quit', () => {
+  setMediaKeysActive(false);
 });
 
 app.on('window-all-closed', () => {
   setKeepAwake(false);
+  setMediaKeysActive(false);
   if (process.platform !== 'darwin') app.quit();
 });

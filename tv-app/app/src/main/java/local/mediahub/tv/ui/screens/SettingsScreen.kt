@@ -716,7 +716,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                         readOnly = !editingFallback,
                         placeholder = {
                             Text(
-                                text = "Optional — e.g. https://hub.tailnet.ts.net",
+                                text = "Optional — e.g. https://media.example.com",
                                 color = MediaHubColors.TextDim,
                                 maxLines = 1,
                                 softWrap = false,
@@ -818,6 +818,8 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                     }
 
                     Spacer(Modifier.height(16.dp))
+                    val showSelfUpdate = local.mediahub.tv.core.TvPlatformUpdater.isSelfUpdateSupported
+                    val footerCount = if (showSelfUpdate) 5 else 4
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         TvButton(
                             text = if (busy) "Saving…" else "Save & reconnect",
@@ -826,7 +828,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             focusRequester = saveFocus,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(0, 5, blockDown = true)
+                                .strictRowEdges(0, footerCount, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { saveServerSettings() }
                         )
@@ -836,30 +838,32 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             enabled = !testingServers,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(1, 5, blockDown = true)
+                                .strictRowEdges(1, footerCount, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { testServers() }
                         )
-                        TvButton(
-                            text = when {
-                                vm.updateDownloading -> "Downloading ${vm.updateProgress}%"
-                                vm.updateChecking -> "Checking…"
-                                vm.availableUpdate != null -> "Update (Build ${vm.availableUpdate!!.buildCode})"
-                                else -> "Check updates"
-                            },
-                            style = TvButtonStyle.Secondary,
-                            modifier = Modifier
-                                .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(2, 5, blockDown = true)
-                                .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
-                            onClick = { vm.installAvailableUpdate() }
-                        )
+                        if (showSelfUpdate) {
+                            TvButton(
+                                text = when {
+                                    vm.updateDownloading -> "Downloading ${vm.updateProgress}%"
+                                    vm.updateChecking -> "Checking…"
+                                    vm.availableUpdate != null -> "Update (Build ${vm.availableUpdate!!.buildCode})"
+                                    else -> "Check updates"
+                                },
+                                style = TvButtonStyle.Secondary,
+                                modifier = Modifier
+                                    .tvVerticalScrollItem(scrollController, isBottomItem = true)
+                                    .strictRowEdges(2, footerCount, blockDown = true)
+                                    .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
+                                onClick = { vm.installAvailableUpdate() }
+                            )
+                        }
                         TvButton(
                             text = CacheFormat.clearCacheButtonLabel(vm.imageCacheBytes),
                             style = TvButtonStyle.Secondary,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(3, 5, blockDown = true)
+                                .strictRowEdges(if (showSelfUpdate) 3 else 2, footerCount, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = { vm.clearImageCache() }
                         )
@@ -868,7 +872,7 @@ fun SettingsScreen(vm: AppViewModel, onClose: () -> Unit) {
                             style = TvButtonStyle.Secondary,
                             modifier = Modifier
                                 .tvVerticalScrollItem(scrollController, isBottomItem = true)
-                                .strictRowEdges(4, 5, blockDown = true)
+                                .strictRowEdges(if (showSelfUpdate) 4 else 3, footerCount, blockDown = true)
                                 .onFocusChanged { if (it.hasFocus) focusInSubtitles = false },
                             onClick = onClose
                         )

@@ -92,6 +92,7 @@ app.use(cors({
 }));
 app.use((_req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), geolocation=()');
   next();
@@ -2553,6 +2554,24 @@ const tvControl = createTvControlPlane({
   publicDir: path.join(__dirname, 'public')
 });
 app.use(tvControl.router);
+const inboxChatLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many requests' }
+});
+const inboxWriteLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: (req) => req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS',
+  message: { error: 'Too many requests' }
+});
+app.use('/api/inbox/chat', inboxChatLimiter);
+app.use('/api/inbox/chats', inboxChatLimiter);
+app.use('/api/inbox', inboxWriteLimiter);
 app.use(createOpsInboxRouter({ pool, requireAdmin, logAuditEvent }).router);
 app.use(createInboxChatRouter({
   pool,

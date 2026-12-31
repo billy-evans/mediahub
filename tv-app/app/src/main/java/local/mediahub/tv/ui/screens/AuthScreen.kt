@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -92,6 +93,7 @@ fun AuthScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
                         AuthMode.Choose -> ChoosePanel(
                             onLink = { mode = AuthMode.Link },
                             onPassword = { mode = AuthMode.Password },
+                            onDemoMode = { vm.enterDemoMode() },
                             onSettings = onOpenSettings,
                             serverUrl = vm.serverUrl
                         )
@@ -111,6 +113,7 @@ fun AuthScreen(vm: AppViewModel, onOpenSettings: () -> Unit) {
 private fun ChoosePanel(
     onLink: () -> Unit,
     onPassword: () -> Unit,
+    onDemoMode: () -> Unit,
     onSettings: () -> Unit,
     serverUrl: String
 ) {
@@ -126,11 +129,12 @@ private fun ChoosePanel(
         style = MaterialTheme.typography.bodyLarge
     )
     Spacer(Modifier.height(24.dp))
-    // Explicit left/right between the two choices. Geometric focus search did
-    // not move from the first button to the second on the TV, so the password
-    // option was unreachable with the remote even though it was on screen.
+    // Explicit left/right between the choices. Geometric focus search did
+    // not move reliably between buttons on the TV, so every horizontal hop
+    // is wired explicitly.
     val linkFocus = remember { FocusRequester() }
     val passFocus = remember { FocusRequester() }
+    val demoFocus = remember { FocusRequester() }
     RequestFocusOnAppear(linkFocus)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         TvButton(
@@ -149,9 +153,22 @@ private fun ChoosePanel(
             style = TvButtonStyle.Secondary,
             focusRequester = passFocus,
             modifier = Modifier
-                .blockDpadEdges(right = true, up = true)
-                .focusProperties { left = linkFocus },
+                .blockDpadEdges(up = true)
+                .focusProperties {
+                    left = linkFocus
+                    right = demoFocus
+                },
             onClick = onPassword
+        )
+        TvButton(
+            text = "Try Demo Mode",
+            icon = Icons.Rounded.PlayArrow,
+            style = TvButtonStyle.Secondary,
+            focusRequester = demoFocus,
+            modifier = Modifier
+                .blockDpadEdges(right = true, up = true)
+                .focusProperties { left = passFocus },
+            onClick = onDemoMode
         )
     }
     Spacer(Modifier.height(20.dp))

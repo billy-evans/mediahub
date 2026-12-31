@@ -1173,7 +1173,7 @@ private fun ServerControlsSection(
         readOnly = !model.editingFallback,
         placeholder = {
             Text(
-                text = "Optional — e.g. https://hub.tailnet.ts.net",
+                text = "Optional — e.g. https://media.example.com",
                 color = MediaHubColors.TextDim,
                 maxLines = 1,
                 softWrap = false,
@@ -1351,45 +1351,57 @@ private fun TelemetryPanel(
             TelemetryLine("Fallback", model.fallbackUrl)
         }
         if (focusableManage) {
+            val showSelfUpdate = local.mediahub.tv.core.TvPlatformUpdater.isSelfUpdateSupported
+            val btnCount = if (showSelfUpdate) 4 else 3
+            var btnIdx = 0
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (showSelfUpdate) {
+                    val idx = btnIdx++
+                    TvButton(
+                        text = model.updateLabel,
+                        style = TvButtonStyle.Primary,
+                        focusRequester = firstFocus,
+                        modifier = Modifier
+                            .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
+                            .strictRowEdges(index = idx, count = btnCount, blockDown = true)
+                            .onPreviewKeyEvent { ev ->
+                                if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                                when {
+                                    ev.key == Key.DirectionLeft && onLeftEdge != null -> { onLeftEdge(); true }
+                                    ev.key == Key.DirectionUp && onNavigateUp != null -> { onNavigateUp(); true }
+                                    else -> false
+                                }
+                            },
+                        onClick = callbacks.onCheckOrInstallUpdate
+                    )
+                }
+                val profilesIdx = btnIdx++
                 TvButton(
-                    text = model.updateLabel,
-                    style = TvButtonStyle.Primary,
-                    focusRequester = firstFocus,
+                    text = "Manage profiles",
+                    icon = Icons.Rounded.Group,
+                    style = if (showSelfUpdate) TvButtonStyle.Secondary else TvButtonStyle.Primary,
+                    focusRequester = if (showSelfUpdate) null else firstFocus,
                     modifier = Modifier
                         .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                        .strictRowEdges(index = 0, count = 4, blockDown = true)
+                        .strictRowEdges(index = profilesIdx, count = btnCount, blockDown = true)
                         .onPreviewKeyEvent { ev ->
                             if (ev.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                             when {
-                                ev.key == Key.DirectionLeft && onLeftEdge != null -> { onLeftEdge(); true }
+                                !showSelfUpdate && ev.key == Key.DirectionLeft && onLeftEdge != null -> { onLeftEdge(); true }
                                 ev.key == Key.DirectionUp && onNavigateUp != null -> { onNavigateUp(); true }
                                 else -> false
                             }
                         },
-                    onClick = callbacks.onCheckOrInstallUpdate
-                )
-                TvButton(
-                    text = "Manage profiles",
-                    icon = Icons.Rounded.Group,
-                    style = TvButtonStyle.Secondary,
-                    modifier = Modifier
-                        .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                        .strictRowEdges(index = 1, count = 4, blockDown = true)
-                        .onPreviewKeyEvent { ev ->
-                            if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
-                                onNavigateUp(); true
-                            } else false
-                        },
                     onClick = callbacks.onManageProfiles
                 )
+                val cacheIdx = btnIdx++
                 TvButton(
                     text = CacheFormat.clearCacheButtonLabel(model.imageCacheBytes),
                     style = TvButtonStyle.Secondary,
                     modifier = Modifier
                         .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                        .strictRowEdges(index = 2, count = 4, blockDown = true)
+                        .strictRowEdges(index = cacheIdx, count = btnCount, blockDown = true)
                         .onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
                                 onNavigateUp(); true
@@ -1397,12 +1409,13 @@ private fun TelemetryPanel(
                         },
                     onClick = callbacks.onClearImageCache
                 )
+                val restartIdx = btnIdx
                 TvButton(
                     text = "Restart app",
                     style = TvButtonStyle.Secondary,
                     modifier = Modifier
                         .then(if (scrollController != null) Modifier.tvVerticalScrollItem(scrollController, isTopItem = true, isBottomItem = true) else Modifier)
-                        .strictRowEdges(index = 3, count = 4, blockDown = true)
+                        .strictRowEdges(index = restartIdx, count = btnCount, blockDown = true)
                         .onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp && onNavigateUp != null) {
                                 onNavigateUp(); true

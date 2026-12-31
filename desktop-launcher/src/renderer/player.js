@@ -225,6 +225,9 @@
     if (playerState.ctx && playerState.ctx.setKeepAwake) {
       playerState.ctx.setKeepAwake(false);
     }
+    if (playerState.ctx && playerState.ctx.setMediaKeysActive) {
+      playerState.ctx.setMediaKeysActive(false);
+    }
   }
 
   async function open(item, infoHash) {
@@ -254,6 +257,7 @@
 
     overlay.classList.remove('hidden');
     if (playerState.ctx.setKeepAwake) playerState.ctx.setKeepAwake(true);
+    if (playerState.ctx.setMediaKeysActive) playerState.ctx.setMediaKeysActive(true);
 
     const startSec = Number(item.startSec) || 0;
     video.src = buildStreamUrl(playerState.ctx.getActiveServerUrl(), infoHash, playerState.quality, startSec);
@@ -380,11 +384,22 @@
     });
   }
 
+  function handleMediaKey(payload) {
+    if (!playerState.open || !payload) return;
+    const video = getVideo();
+    if (!video) return;
+    if (payload.key === 'MediaPlayPause') {
+      if (video.paused) video.play().catch(() => {});
+      else video.pause();
+    }
+  }
+
   window.MediaHubPlayer = {
     init,
     open,
     close,
     handleKeydown,
+    handleMediaKey,
     isOpen: () => playerState.open
   };
 })();

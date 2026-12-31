@@ -976,14 +976,16 @@ private fun FloatingGlassCardDetailLayout(
                                 onClick = callbacks.onAddToQueue
                             )
                         )
-                        add(
-                            GlassAction(
-                                label = if (model.localOnServer) "Sources · Ready" else "Sources",
-                                icon = Icons.Rounded.Storage,
-                                style = TvButtonStyle.Secondary,
-                                onClick = callbacks.onSources
+                        if (!local.mediahub.tv.BuildConfig.IS_PLAY_STORE) {
+                            add(
+                                GlassAction(
+                                    label = if (model.localOnServer) "Sources · Ready" else "Sources",
+                                    icon = Icons.Rounded.Storage,
+                                    style = TvButtonStyle.Secondary,
+                                    onClick = callbacks.onSources
+                                )
                             )
-                        )
+                        }
                         if (model.trailerKey.isNotBlank()) {
                             add(
                                 GlassAction(

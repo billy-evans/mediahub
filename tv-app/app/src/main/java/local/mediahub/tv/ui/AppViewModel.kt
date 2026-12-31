@@ -429,6 +429,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var showPerfHud by mutableStateOf(false)
     var availableUpdate by mutableStateOf<local.mediahub.tv.core.AppUpdateInfo?>(null)
         private set
+    var isDemoMode by mutableStateOf(false)
+        private set
     var updateChecking by mutableStateOf(false)
         private set
     var updateDownloading by mutableStateOf(false)
@@ -674,8 +676,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         runCatching { container.settings.setLastOpenedAt(System.currentTimeMillis()) }
     }
 
+    fun enterDemoMode() {
+        isDemoMode = true
+        bootError = null
+        showWelcome = false
+        showProfileGate = false
+        tab = "home"
+        stack.clear()
+        homeError = null
+        homeLoading = false
+        homeWarming = false
+        homeRows = local.mediahub.tv.core.TvDemoCatalog.buildDemoRows()
+        homeLoaded = true
+        phase = SessionPhase.Ready
+        toasts.info("Demo Mode — open-source cinema showcase")
+    }
+
     fun signOut() {
         viewModelScope.launch {
+            isDemoMode = false
             controlClient.stop()
             hub.logout()
             me = null
@@ -1018,7 +1037,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         return false
     }
 
-    fun quickPlay(mediaType: String, tmdbId: Int, season: Int, episode: Int) {        viewModelScope.launch {
+    fun quickPlay(mediaType: String, tmdbId: Int, season: Int, episode: Int) {
+        val demo = local.mediahub.tv.core.TvDemoCatalog.byId(tmdbId)
+        if (demo != null) {
+            push(
+                Route.Player(
+                    mediaType = "movie",
+                    tmdbId = demo.id,
+                    title = demo.title,
+                    infoHash = "demo-${demo.id}",
+                    isLocal = false,
+                    posterPath = demo.posterUrl,
+                    backdropPath = demo.backdropUrl,
+                    trailerUrl = demo.streamUrl
+                )
+            )
+            return
+        }
+        viewModelScope.launch {
             try {
                 val details = runCatching { hub.enriched(mediaType, tmdbId) }.getOrNull()?.details
                 val progress = runCatching { hub.resolveProgress(mediaType, tmdbId, season, episode) }.getOrNull()
@@ -1026,6 +1062,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val playable = PlaybackResolver(hub).resolve(mediaType, tmdbId, season, episode, title = title)
 
                 if (playable == null) {
+                    if (local.mediahub.tv.BuildConfig.IS_PLAY_STORE) {
+                        toasts.show("Title is not available on your connected server")
+                        return@launch
+                    }
                     toasts.show("No sources yet — pick one in Sources")
                     push(
                         Route.Sources(
@@ -1090,6 +1130,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun push(route: Route) {
+        if (isDemoMode && route is Route.Detail) {
+            val demo = local.mediahub.tv.core.TvDemoCatalog.byId(route.tmdbId)
+            if (demo != null) {
+                stack.pushCollapsing(
+                    Route.Player(
+                        mediaType = "movie",
+                        tmdbId = demo.id,
+                        title = demo.title,
+                        infoHash = "demo-${demo.id}",
+                        isLocal = false,
+                        posterPath = demo.posterUrl,
+                        backdropPath = demo.backdropUrl,
+                        trailerUrl = demo.streamUrl
+                    )
+                )
+                return
+            }
+        }
         // Collapse loops: going back to a page that is already on the stack
         // discards everything from the earlier visit onwards, so Back walks
         // c → b → a rather than repeating c → b → c → b → a.
@@ -1179,6 +1237,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     fun loadHome(force: Boolean = false) {
+        if (isDemoMode) {
+            homeRows = local.mediahub.tv.core.TvDemoCatalog.buildDemoRows()
+            homeLoaded = true
+            homeLoading = false
+            homeWarming = false
+            homeError = null
+            return
+        }
         if (homeLoaded && !force) return
         if (force) {
             // A reload rebuilds every shelf from its first slice, so the paging
@@ -1481,11 +1547,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun checkForUpdates(manual: Boolean = true) {
+        if (!local.mediahub.tv.core.TvPlatformUpdater.isSelfUpdateSupported) return
         if (updateChecking || updateDownloading) return
         viewModelScope.launch {
             updateChecking = true
             try {
-                val found = local.mediahub.tv.core.AppUpdater.checkForUpdate(api)
+                val found = local.mediahub.tv.core.TvPlatformUpdater.checkForUpdate(api)
                 availableUpdate = found
                 if (found != null) {
                     toasts.info("Update ready: v${found.versionName} (Build ${found.buildCode})")
@@ -1501,6 +1568,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun installAvailableUpdate() {
+        if (!local.mediahub.tv.core.TvPlatformUpdater.isSelfUpdateSupported) return
         val info = availableUpdate
         if (info == null) {
             checkForUpdates(manual = true)
@@ -1513,13 +1581,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 toasts.info("Downloading MediaHub v${info.versionName} (Build ${info.buildCode})…")
                 val app = getApplication<Application>()
-                val apkFile = local.mediahub.tv.core.AppUpdater.downloadAndVerify(
+                val apkFile = local.mediahub.tv.core.TvPlatformUpdater.downloadAndVerify(
                     api = api,
                     context = app,
                     info = info,
                     onProgress = { pct -> updateProgress = pct }
                 )
-                val launched = local.mediahub.tv.core.AppUpdater.launchInstaller(app, apkFile)
+                val launched = local.mediahub.tv.core.TvPlatformUpdater.launchInstaller(app, apkFile)
                 if (!launched) {
                     toasts.info("Allow installs from MediaHub, then press Update again")
                 }

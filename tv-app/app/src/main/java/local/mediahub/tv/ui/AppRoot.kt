@@ -141,7 +141,11 @@ fun AppRoot(
             when (vm.phase) {
                 SessionPhase.Booting -> BootScreen()
 
-                SessionPhase.Failed -> BootScreen(error = vm.bootError, onRetry = { vm.retry() })
+                SessionPhase.Failed -> BootScreen(
+                    error = vm.bootError,
+                    onRetry = { vm.retry() },
+                    onDemoMode = { vm.enterDemoMode() }
+                )
 
                 SessionPhase.SignedOut -> {
                     var showSettings by remember { mutableStateOf(false) }
@@ -788,9 +792,12 @@ private fun MainShell(vm: AppViewModel) {
 
         ToastHost(vm.toasts)
 
-        // 1-Click OTA Update Banner on Home whenever a newer build is ready or downloading
+        // 1-Click OTA Update Banner on Home whenever a newer build is ready or downloading (direct flavor only)
         val pendingUpdate = vm.availableUpdate
-        if ((pendingUpdate != null || vm.updateDownloading) && vm.stack.isEmpty() && vm.tab == "home" && !vm.showWelcome && !vm.showProfileGate) {
+        if (local.mediahub.tv.core.TvPlatformUpdater.isSelfUpdateSupported &&
+            (pendingUpdate != null || vm.updateDownloading) &&
+            vm.stack.isEmpty() && vm.tab == "home" && !vm.showWelcome && !vm.showProfileGate
+        ) {
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
@@ -928,19 +935,21 @@ private fun ItemActionMenu(
         add((if (hasProgress) "Resume" else "Play") to {
             vm.quickPlay(item.mediaType, tmdbId, season, episode)
         })
-        add("Sources" to {
-            vm.push(
-                Route.Sources(
-                    mediaType = item.mediaType,
-                    tmdbId = tmdbId,
-                    title = item.resolvedTitle,
-                    season = season,
-                    episode = episode,
-                    posterPath = item.posterPath,
-                    backdropPath = item.backdropPath
+        if (!BuildConfig.IS_PLAY_STORE) {
+            add("Sources" to {
+                vm.push(
+                    Route.Sources(
+                        mediaType = item.mediaType,
+                        tmdbId = tmdbId,
+                        title = item.resolvedTitle,
+                        season = season,
+                        episode = episode,
+                        posterPath = item.posterPath,
+                        backdropPath = item.backdropPath
+                    )
                 )
-            )
-        })
+            })
+        }
         add("Open details" to onOpen)
         add((if (inList) "Remove from My List" else "Add to My List") to { toggle() })
         if (hasProgress) {

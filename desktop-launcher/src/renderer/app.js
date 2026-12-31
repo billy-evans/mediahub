@@ -22,6 +22,7 @@
     serverHealth: null,
     alwaysOnTop: false,
     minimizeToTray: false,
+    defaultView: 'hub',
     shortcutsOpen: false,
     user: null,
     profiles: [],
@@ -680,14 +681,21 @@
       state.platform = cfg.platform || '';
       state.arch = cfg.arch || '';
       state.minimizeToTray = Boolean(cfg.minimizeToTray);
+      state.defaultView = cfg.defaultView || 'hub';
       $('versionLabel').textContent = `Desktop v${state.appVersion}`;
       $('hubDesktopVer').textContent = `v${state.appVersion}`;
       $('serverUrlInput').value = state.serverUrl;
       $('fallbackUrlInput').value = state.fallbackServerUrl;
       $('minimizeToTrayToggle').checked = state.minimizeToTray;
+      if ($('defaultViewSelect')) $('defaultViewSelect').value = state.defaultView;
       updatePinButton(Boolean(cfg.alwaysOnTop));
       updateDiagnosticsDisplay();
       api.onUpdateEvent(handleUpdaterEvent);
+      if (api.onMediaKey) {
+        api.onMediaKey((payload) => {
+          if (window.MediaHubPlayer) window.MediaHubPlayer.handleMediaKey(payload);
+        });
+      }
       if (api.onTrayNavigate) {
         api.onTrayNavigate(async (payload) => {
           const action = payload && payload.action;
@@ -712,6 +720,7 @@
         apiRequest,
         getActiveServerUrl: () => state.activeServerUrl || state.serverUrl,
         setKeepAwake: (on) => { if (api && api.setKeepAwake) api.setKeepAwake(on); },
+        setMediaKeysActive: (on) => { if (api && api.setMediaKeysActive) api.setMediaKeysActive(on); },
         savePlayerPrefs: (prefs) => { if (api && api.setPlayerPrefs) api.setPlayerPrefs(prefs); },
         playMediaItem: (item) => window.MediaHubViews && window.MediaHubViews.resolveAndPlayItem(item),
         initialSpeed: cfg.playbackSpeed || 1,
@@ -880,7 +889,11 @@
       if (state.profiles.length > 1) openSetupAuthModal('profiles');
       else {
         closeSetupAuthModal();
-        if (state.activeView === 'cinema' && window.MediaHubViews) window.MediaHubViews.loadCinemaHome();
+        if (state.activeView === 'hub' && state.defaultView && state.defaultView !== 'hub') {
+          switchView(state.defaultView);
+        } else if (state.activeView === 'cinema' && window.MediaHubViews) {
+          window.MediaHubViews.loadCinemaHome();
+        }
       }
     });
     $('profilePickerGrid').addEventListener('click', async (e) => {
@@ -941,6 +954,19 @@
       } catch (err) {
         e.target.checked = state.minimizeToTray;
         msg.textContent = err && err.message ? err.message : 'Failed to save behavior setting.';
+      }
+    });
+    $('defaultViewSelect').addEventListener('change', async (e) => {
+      const nextView = e.target.value;
+      const msg = $('behaviorSaveMsg');
+      if (!api || !api.setBehavior) return;
+      try {
+        const updated = await api.setBehavior({ defaultView: nextView });
+        state.defaultView = (updated && updated.defaultView) || 'hub';
+        msg.textContent = `Saved — startup view set to ${VIEW_TITLES[state.defaultView] || state.defaultView}.`;
+      } catch (err) {
+        e.target.value = state.defaultView;
+        msg.textContent = err && err.message ? err.message : 'Failed to save default view.';
       }
     });
     $('serverSettingsForm').addEventListener('submit', async (e) => {
@@ -1034,13 +1060,13 @@
     });
 
     document.addEventListener('visibilitychange', () => {
-      if (api && api.setKeepAwake) {
-        const playing = Boolean(window.MediaHubPlayer && window.MediaHubPlayer.isOpen());
-        api.setKeepAwake(!document.hidden && playing);
-      }
+      const playing = Boolean(window.MediaHubPlayer && window.MediaHubPlayer.isOpen());
+      if (api && api.setKeepAwake) api.setKeepAwake(!document.hidden && playing);
+      if (api && api.setMediaKeysActive) api.setMediaKeysActive(!document.hidden && playing);
     });
     window.addEventListener('beforeunload', () => {
       if (api && api.setKeepAwake) api.setKeepAwake(false);
+      if (api && api.setMediaKeysActive) api.setMediaKeysActive(false);
     });
 
     if (!state.serverUrl) {
@@ -1049,6 +1075,8 @@
       const online = await refreshServerState();
       if (online && !state.user) {
         openSetupAuthModal('login');
+      } else if (online && state.user && state.defaultView && state.defaultView !== 'hub') {
+        switchView(state.defaultView);
       }
     }
     setInterval(refreshServerState, 30000);

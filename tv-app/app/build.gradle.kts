@@ -17,7 +17,7 @@ val defaultServerUrl = (project.findProperty("serverUrl") as String?)
 
 android {
     namespace = "local.mediahub.tv"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "local.mediahub.tv"
@@ -26,11 +26,12 @@ android {
         // ran nothing.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 28
-        targetSdk = 34
-        versionCode = 162
+        targetSdk = 35
+        versionCode = 163
         versionName = "1.0.0"
 
-        buildConfigField("String", "DEFAULT_SERVER_URL", "\"$defaultServerUrl\"")
+        // DEFAULT_SERVER_URL is configured per flavor below: direct preserves
+        // the LAN default; playStore ships empty for public zero-leak hygiene.
 
         // Frame-time telemetry, off in shipped builds and switched on with
         //   ./gradlew :app:assembleRelease -PframeStats=true
@@ -42,12 +43,28 @@ android {
             ((project.findProperty("frameStats") as String?)?.toBoolean() ?: false).toString()
         )
 
-        // The Google TV Streamer this ships to runs 32-bit userspace
-        // (zygote32, abilist = armeabi-v7a), so only that ABI is ever loaded.
-        // Shipping the other three copies of VLC's native libraries cost ~139 MB
-        // of APK for code no device here can execute.
-        ndk {
-            abiFilters += listOf("armeabi-v7a")
+        // ABI filters are configured per distribution flavor below:
+        // direct ships 32-bit ARM for the Google TV Streamer; playStore ships
+        // both 32-bit and 64-bit ARM to satisfy Google Play's 64-bit policy.
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+            buildConfigField("boolean", "IS_PLAY_STORE", "false")
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"$defaultServerUrl\"")
+            ndk {
+                abiFilters += listOf("armeabi-v7a")
+            }
+        }
+        create("playStore") {
+            dimension = "distribution"
+            buildConfigField("boolean", "IS_PLAY_STORE", "true")
+            buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            }
         }
     }
 
@@ -66,11 +83,9 @@ android {
         debug {
             if (hasSigning) signingConfig = signingConfigs.getByName("mediahub")
             isDebuggable = true
-            // The emulator this is tested on is x86; the television is 32-bit
-            // ARM. Release keeps the ARM-only filter, so nothing extra ships.
+            // Add x86 for local emulator testing while preserving flavor ARM ABIs.
             ndk {
-                abiFilters.clear()
-                abiFilters += listOf("armeabi-v7a", "x86")
+                abiFilters += listOf("x86")
             }
         }
         release {

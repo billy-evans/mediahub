@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -27,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -35,13 +37,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import local.mediahub.tv.ui.components.TvButton
 import local.mediahub.tv.ui.components.TvButtonStyle
+import local.mediahub.tv.ui.components.strictRowEdges
 import local.mediahub.tv.ui.theme.MediaHubColors
 
 @Composable
-fun BootScreen(error: String? = null, onRetry: (() -> Unit)? = null) {
+fun BootScreen(
+    error: String? = null,
+    onRetry: (() -> Unit)? = null,
+    onDemoMode: (() -> Unit)? = null
+) {
     // A failed boot is the only thing on screen; unless its Try again button
     // holds the remote, the D-pad does nothing at all.
     val retryFocus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
+    val demoFocus = androidx.compose.runtime.remember { androidx.compose.ui.focus.FocusRequester() }
     if (error != null) {
         local.mediahub.tv.ui.components.RequestFocusOnAppear(retryFocus, key = error)
     }
@@ -87,12 +95,36 @@ fun BootScreen(error: String? = null, onRetry: (() -> Unit)? = null) {
                     textAlign = TextAlign.Center
                 )
                 Spacer(Modifier.height(14.dp))
-                TvButton(
-                    text = "Try again",
-                    style = TvButtonStyle.Primary,
-                    focusRequester = retryFocus,
-                    onClick = { onRetry?.invoke() }
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    val count = if (onDemoMode != null) 2 else 1
+                    TvButton(
+                        text = "Try again",
+                        style = TvButtonStyle.Primary,
+                        focusRequester = retryFocus,
+                        modifier = Modifier
+                            .strictRowEdges(0, count, blockUp = true, blockDown = true)
+                            .then(
+                                if (onDemoMode != null) {
+                                    Modifier.focusProperties { right = demoFocus }
+                                } else {
+                                    Modifier
+                                }
+                            ),
+                        onClick = { onRetry?.invoke() }
+                    )
+                    if (onDemoMode != null) {
+                        TvButton(
+                            text = "Try Demo Mode",
+                            icon = Icons.Rounded.PlayArrow,
+                            style = TvButtonStyle.Secondary,
+                            focusRequester = demoFocus,
+                            modifier = Modifier
+                                .strictRowEdges(1, count, blockUp = true, blockDown = true)
+                                .focusProperties { left = retryFocus },
+                            onClick = onDemoMode
+                        )
+                    }
+                }
             }
         }
     }

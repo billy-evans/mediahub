@@ -168,6 +168,27 @@ test('Native Independent Gemini Chat in Ops Inbox and Server Ops / Live TV Inspe
   assert.match(VIEWS_JS, /\/api\/downloads\//);
 });
 
+test('Cinema Downloads sub-tab, configurable Default Startup View, and active-player-only Media Keys are wired', () => {
+  assert.match(INDEX_HTML, /data-cinema-tab="downloads"/);
+  assert.match(INDEX_HTML, /id="cinemaTabDownloads"/);
+  assert.match(INDEX_HTML, /id="cinemaDownloadsDiskBars"/);
+  assert.match(INDEX_HTML, /id="cinemaDownloadsList"/);
+  assert.match(INDEX_HTML, /id="defaultViewSelect"/);
+  assert.match(VIEWS_JS, /async function loadCinemaDownloads\(/);
+  assert.match(VIEWS_JS, /item\.isPermanent === true/);
+  assert.match(MAIN_JS, /ALLOWED_STARTUP_VIEWS/);
+  assert.match(MAIN_JS, /function sanitizeDefaultView\(/);
+  assert.match(MAIN_JS, /globalShortcut\.register\(['"]MediaPlayPause['"]/);
+  assert.match(MAIN_JS, /globalShortcut\.unregister\(['"]MediaPlayPause['"]/);
+  assert.match(MAIN_JS, /ipcMain\.handle\(['"]player:setMediaKeysActive['"]/);
+  assert.match(PRELOAD_JS, /setMediaKeysActive:/);
+  assert.match(PRELOAD_JS, /onMediaKey:/);
+  assert.match(PLAYER_JS, /setMediaKeysActive\(true\)/);
+  assert.match(PLAYER_JS, /setMediaKeysActive\(false\)/);
+  assert.match(PLAYER_JS, /function handleMediaKey\(/);
+  assert.match(APP_JS, /defaultViewSelect/);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

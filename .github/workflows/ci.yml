@@ -34,6 +34,10 @@ jobs:
           node tests/tv-control-downloads.test.js
           node tests/tv-parse.test.js
           node tests/subtitles.test.js
+          node tests/inbox-chat.test.js
+          node tests/notifier.test.js
+          node tests/security-and-meta.test.js
+          node tests/play-preflight.test.js
 
   zero-leak-check:
     name: Public Hygiene & Zero-Leak Scan
@@ -66,4 +70,4 @@ jobs:
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
       - name: Run Kotlin unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon
+        run: ./gradlew :app:testPlayStoreDebugUnitTest :app:testDirectDebugUnitTest --no-daemon
