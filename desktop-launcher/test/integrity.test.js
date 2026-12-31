@@ -144,6 +144,30 @@ test('Desktop comfort features remain intact (auto-updater, sleep blocker, bound
   assert.match(APP_JS, /\/apps/);
 });
 
+test('Single-instance lock runs before app.whenReady and focuses existing window on second-instance', () => {
+  const lockIdx = MAIN_JS.indexOf('app.requestSingleInstanceLock()');
+  const readyIdx = MAIN_JS.indexOf('app.whenReady()');
+  assert.ok(lockIdx > -1 && readyIdx > -1 && lockIdx < readyIdx, 'requestSingleInstanceLock must run before app.whenReady');
+  assert.match(MAIN_JS, /app\.on\(['"]second-instance['"]/);
+});
+
+test('Native Independent Gemini Chat in Ops Inbox and Server Ops / Live TV Inspector are wired', () => {
+  assert.match(INDEX_HTML, /id="inboxChatMessages"/);
+  assert.match(INDEX_HTML, /id="inboxChatKeyDrawer"/);
+  assert.match(INDEX_HTML, /id="tvLiveScreenshot"/);
+  assert.match(INDEX_HTML, /id="tvLogcatOutput"/);
+  assert.match(INDEX_HTML, /id="serverDiskBars"/);
+  assert.match(INDEX_HTML, /id="serverCleanupList"/);
+  assert.match(VIEWS_JS, /\/api\/inbox\/chats/);
+  assert.match(VIEWS_JS, /\/send-to-swarm/);
+  assert.match(VIEWS_JS, /\/api\/inbox\/chat\/config/);
+  assert.match(VIEWS_JS, /\/screenshot\?t=/);
+  assert.match(VIEWS_JS, /\/logcat/);
+  assert.match(VIEWS_JS, /\/api\/tv\/control\/server-health/);
+  assert.match(VIEWS_JS, /item\.isPermanent !== true/);
+  assert.match(VIEWS_JS, /\/api\/downloads\//);
+});
+
 test('Zero-leak public scan: no personal IPs, domains, or home paths in source', () => {
   const files = [
     ['src/main.js', MAIN_JS],

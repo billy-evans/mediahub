@@ -29,20 +29,30 @@ fun buildDefaultUrl(propName: String, vararg envNames: String): String {
 
 android {
     namespace = "local.mediahub.mobile"
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "local.mediahub.mobile"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 35
+        versionCode = 2
+        versionName = "2.0.0"
 
         // Zero localhost defaults and zero personal URLs in public source.
         // Optional build-time defaults can be injected via local.properties or env.
         buildConfigField("String", "DEFAULT_PRIMARY_URL", "\"${buildDefaultUrl("mediahub.primaryUrl", "MEDIAHUB_DEFAULT_PRIMARY_URL", "DEFAULT_PRIMARY_URL")}\"")
         buildConfigField("String", "DEFAULT_FALLBACK_URL", "\"${buildDefaultUrl("mediahub.fallbackUrl", "MEDIAHUB_DEFAULT_FALLBACK_URL", "DEFAULT_FALLBACK_URL")}\"")
+    }
+
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("direct") {
+            dimension = "distribution"
+        }
+        create("playStore") {
+            dimension = "distribution"
+        }
     }
 
     signingConfigs {

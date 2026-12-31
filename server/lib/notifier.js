@@ -64,6 +64,11 @@ function createNotifier(options = {}) {
   const discordWebhookUrl = String(
     options.discordWebhookUrl !== undefined ? options.discordWebhookUrl : (process.env.DISCORD_WEBHOOK_URL || '')
   ).trim();
+  const discordMediaHubWebhookUrl = String(
+    options.discordMediaHubWebhookUrl !== undefined
+      ? options.discordMediaHubWebhookUrl
+      : (process.env.DISCORD_MEDIAHUB_WEBHOOK_URL || '')
+  ).trim();
   const ntfyTopic = String(
     options.ntfyTopic !== undefined ? options.ntfyTopic : (process.env.NTFY_TOPIC || '')
   ).trim();
@@ -85,20 +90,35 @@ function createNotifier(options = {}) {
   function isConfigured() {
     return Boolean(
       (discordWebhookUrl && /^https?:\/\//i.test(discordWebhookUrl)) ||
+      (discordMediaHubWebhookUrl && /^https?:\/\//i.test(discordMediaHubWebhookUrl)) ||
       ntfyTopic
     );
   }
 
-  async function sendDiscord(title, message, severity) {
-    if (!discordWebhookUrl || !/^https?:\/\//i.test(discordWebhookUrl) || typeof fetchFn !== 'function') {
+  function resolveDiscordWebhook(channel) {
+    if (channel === 'mediahub') {
+      if (discordMediaHubWebhookUrl && /^https?:\/\//i.test(discordMediaHubWebhookUrl)) {
+        return discordMediaHubWebhookUrl;
+      }
+      if (discordWebhookUrl && /^https?:\/\//i.test(discordWebhookUrl)) {
+        return discordWebhookUrl;
+      }
+      return '';
+    }
+    return (discordWebhookUrl && /^https?:\/\//i.test(discordWebhookUrl)) ? discordWebhookUrl : '';
+  }
+
+  async function sendDiscord(title, message, severity, channel = 'ops') {
+    const targetUrl = resolveDiscordWebhook(channel);
+    if (!targetUrl || typeof fetchFn !== 'function') {
       return { attempted: false, ok: false };
     }
     try {
-      const res = await fetchFn(discordWebhookUrl, {
+      const res = await fetchFn(targetUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          username: 'MediaHub Ops',
+          username: channel === 'mediahub' ? 'MediaHub Releases' : 'MediaHub Ops',
           embeds: [{
             title: String(title || 'MediaHub Alert').slice(0, 200),
             description: String(message || '').slice(0, 1800),
@@ -136,7 +156,7 @@ function createNotifier(options = {}) {
     }
   }
 
-  async function notify({ key = '', title = 'MediaHub Alert', message = '', severity = 'info', cooldownMs: overrideCooldown } = {}) {
+  async function notify({ key = '', title = 'MediaHub Alert', message = '', severity = 'info', channel = 'ops', cooldownMs: overrideCooldown } = {}) {
     if (!isConfigured()) {
       return { sent: false, reason: 'unconfigured' };
     }
@@ -151,7 +171,7 @@ function createNotifier(options = {}) {
     }
 
     const [discord, ntfy] = await Promise.all([
-      sendDiscord(title, message, severity),
+      sendDiscord(title, message, severity, channel),
       sendNtfy(title, message, severity)
     ]);
 
@@ -207,6 +227,7 @@ function createNotifier(options = {}) {
       title: `MediaHub ${ch.toUpperCase()} Build Published`,
       message: `New ${ch} release ${ver || 'latest'} is now live on the OTA hub.${detail}`,
       severity: 'success',
+      channel: 'mediahub',
       cooldownMs: 0
     });
   }

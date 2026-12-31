@@ -276,10 +276,82 @@
               </div>
             </article>
           </div>
+
+          <div class="cards-grid" style="margin-top:1rem;">
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>Live TV Inspector (Screen &amp; Logcat)</h3>
+                <div class="panel-head-actions">
+                  <button type="button" id="tvScreenshotRefreshBtn" class="btn btn-blue btn-sm">Capture Screen</button>
+                  <button type="button" id="tvLogcatRefreshBtn" class="btn btn-sm">Fetch Logcat</button>
+                </div>
+              </div>
+              <div class="tv-screenshot-wrap">
+                <img id="tvLiveScreenshot" class="tv-screenshot-img hidden" alt="Live TV Screenshot" />
+                <span id="tvScreenshotStatus" class="muted">Select a specific TV device and click Capture Screen.</span>
+              </div>
+              <div class="logcat-toolbar">
+                <input type="search" id="tvLogcatFilterInput" class="input input-sm" style="flex:1;" placeholder="Filter TV logcat lines…" autocomplete="off" />
+              </div>
+              <pre id="tvLogcatOutput" class="logcat-box">No logcat loaded yet.</pre>
+            </article>
+
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>Server Ops &amp; Storage Cleanup</h3>
+                <div class="panel-head-actions">
+                  <span id="serverBackupAgeBadge" class="badge">Backup: —</span>
+                  <button type="button" id="serverOpsRefreshBtn" class="btn btn-sm">Refresh</button>
+                </div>
+              </div>
+              <div id="serverDiskBars" class="disk-list">
+                <p class="muted">Loading server disk health…</p>
+              </div>
+              <div class="panel-head" style="margin-top:0.9rem;margin-bottom:0.55rem;">
+                <h3>Unpinned Downloads (Safe Cleanup)</h3>
+                <span class="badge badge-ok">Pinned Protected</span>
+              </div>
+              <div id="serverCleanupList" class="channels-list" style="max-height:220px;overflow-y:auto;">
+                <p class="muted">Loading downloads…</p>
+              </div>
+            </article>
+          </div>
         </section>
 
         <!-- NATIVE OPS INBOX VIEW -->
         <section id="view-inbox" class="view">
+          <div class="panel-card" style="margin-bottom:1rem;">
+            <div class="panel-head">
+              <div class="queue-head-left">
+                <h3>Live Gemini Chat</h3>
+                <span id="inboxChatStatusBadge" class="badge">Checking…</span>
+              </div>
+              <div class="panel-head-actions">
+                <button type="button" id="inboxNewChatBtn" class="btn btn-blue btn-sm">+ New Chat</button>
+                <button type="button" id="inboxChatKeyToggleBtn" class="btn btn-ghost btn-sm">API Key</button>
+              </div>
+            </div>
+            <div id="inboxChatKeyDrawer" class="chat-key-drawer hidden">
+              <form id="inboxChatKeyForm" class="inbox-note-form">
+                <input type="password" id="inboxChatKeyInput" class="input input-sm" style="flex:1;" placeholder="Paste Gemini API key (never displayed after saving)…" autocomplete="off" />
+                <button type="submit" class="btn btn-primary btn-sm">Save Key</button>
+                <button type="button" id="inboxChatKeyClearBtn" class="btn btn-ghost btn-sm">Clear</button>
+              </form>
+              <span id="inboxChatKeyMsg" class="muted"></span>
+            </div>
+            <div id="inboxChatThreadList" class="chat-threads-bar"></div>
+            <div id="inboxChatMessages" class="chat-messages-box">
+              <p class="muted">Start a conversation with Gemini or pick an existing thread.</p>
+            </div>
+            <form id="inboxChatForm" class="chat-composer">
+              <textarea id="inboxChatInput" class="input chat-textarea" rows="2" placeholder="Ask Gemini about MediaHub, logs, or ideas… (Ctrl+Enter to send)"></textarea>
+              <div class="chat-composer-actions">
+                <span id="inboxChatFeedback" class="muted"></span>
+                <button type="submit" id="inboxChatSendBtn" class="btn btn-primary btn-sm">Send</button>
+              </div>
+            </form>
+          </div>
+
           <div class="panel-card" style="margin-bottom:1rem;">
             <div class="panel-head">
               <h3>Quick Note to Swarm</h3>

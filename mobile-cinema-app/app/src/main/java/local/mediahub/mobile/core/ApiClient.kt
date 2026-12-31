@@ -233,6 +233,54 @@ class ApiClient(
 
     suspend fun updateManifest(): UpdateManifestResponse = getAs("/api/updates/manifest")
 
+    /* ---------------------------------------------------- TV Remote & Queue */
+
+    suspend fun tvDevices(): List<TvFleetDevice> =
+        getAs<TvFleetResponse>("/api/tv/control/devices").devices
+
+    suspend fun sendTvCommand(deviceId: String, payloadJson: String): String =
+        raw("POST", "/api/tv/control/devices/${enc(deviceId.ifBlank { "all" })}/command", payloadJson)
+
+    suspend fun tvQueue(): List<TvQueueItem> =
+        getAs<TvQueueResponse>("/api/tv/control/queue").queue
+
+    suspend fun removeTvQueueItem(id: String): List<TvQueueItem> =
+        MediaHubJson.decodeFromString<TvQueueResponse>(
+            raw("DELETE", "/api/tv/control/queue/${enc(id.trim())}", null)
+        ).queue
+
+    suspend fun clearTvQueue(): List<TvQueueItem> =
+        MediaHubJson.decodeFromString<TvQueueResponse>(
+            raw("DELETE", "/api/tv/control/queue", null)
+        ).queue
+
+    suspend fun playNextQueued(deviceId: String): String =
+        sendTvCommand(deviceId, buildJsonObject { put("command", "playNextQueued") }.toString())
+
+    /* ------------------------------------------------------------ Ops Inbox */
+
+    suspend fun getInbox(): OpsInboxState = getAs("/api/inbox")
+
+    suspend fun markNeedDone(id: String): OpsInboxState =
+        MediaHubJson.decodeFromString(raw("POST", "/api/inbox/needs/${enc(id.trim())}/done", "{}"))
+
+    suspend fun replyQuestion(id: String, reply: String): OpsInboxState =
+        MediaHubJson.decodeFromString(
+            raw(
+                "POST",
+                "/api/inbox/questions/${enc(id.trim())}/reply",
+                buildJsonObject { put("reply", reply.trim()) }.toString()
+            )
+        )
+
+    suspend fun addNote(text: String): OpsInboxState =
+        MediaHubJson.decodeFromString(
+            raw("POST", "/api/inbox/notes", buildJsonObject { put("text", text.trim()) }.toString())
+        )
+
+    suspend fun deleteNote(id: String): OpsInboxState =
+        MediaHubJson.decodeFromString(raw("DELETE", "/api/inbox/notes/${enc(id.trim())}", null))
+
     suspend fun downloadTo(path: String, dest: File): File = withContext(Dispatchers.IO) {
         val req = Request.Builder().url(absolute(path)).get().build()
         http.newCall(req).execute().use { resp ->

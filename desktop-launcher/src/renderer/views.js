@@ -11,6 +11,8 @@
   let tvQueueSearchTimer = null;
   let tvVolume = 50;
   let tvMuted = false;
+  let rawLogcatLines = [];
+  let chatState = { configured: false, threads: [], activeThreadId: '' };
 
   function esc(str) {
     return String(str == null ? '' : str)
@@ -281,6 +283,166 @@
       if ([...sel.options].some((o) => o.value === prev)) sel.value = prev;
     }
     await refreshTvStudioQueue();
+    await loadServerOpsAndCleanup();
+  }
+
+  function formatBytes(bytes) {
+    const b = Number(bytes) || 0;
+    if (b <= 0) return '0 B';
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    const i = Math.min(units.length - 1, Math.floor(Math.log(b) / Math.log(1024)));
+    return `${(b / Math.pow(1024, i)).toFixed(i >= 2 ? 1 : 0)} ${units[i]}`;
+  }
+
+  function captureTvScreenshot() {
+    const sel = $('tvDeviceSelect');
+    const img = $('tvLiveScreenshot');
+    const status = $('tvScreenshotStatus');
+    if (!sel || !img || !status || !ctx) return;
+    const deviceId = sel.value;
+    if (!deviceId || deviceId === 'all') {
+      img.classList.add('hidden');
+      status.classList.remove('hidden');
+      status.textContent = 'Select a specific TV device to capture a live 16:9 screenshot.';
+      return;
+    }
+    const base = ctx.getActiveServerUrl();
+    if (!base) return;
+    status.textContent = 'Capturing TV screen…';
+    status.classList.remove('hidden');
+    img.onload = () => {
+      status.classList.add('hidden');
+      img.classList.remove('hidden');
+    };
+    img.onerror = () => {
+      img.classList.add('hidden');
+      status.classList.remove('hidden');
+      status.textContent = 'Screenshot unavailable (TV may be asleep or offline).';
+    };
+    img.src = `${base}/api/tv/control/devices/${encodeURIComponent(deviceId)}/screenshot?t=${Date.now()}`;
+  }
+
+  function renderFilteredLogcat() {
+    const out = $('tvLogcatOutput');
+    const filter = ($('tvLogcatFilterInput') && $('tvLogcatFilterInput').value || '').trim().toLowerCase();
+    if (!out) return;
+    if (!rawLogcatLines.length) {
+      out.textContent = 'No logcat lines loaded.';
+      return;
+    }
+    const matched = filter
+      ? rawLogcatLines.filter((line) => String(line).toLowerCase().includes(filter))
+      : rawLogcatLines;
+    out.textContent = matched.length ? matched.slice(-200).join('\n') : `No logcat lines matching "${filter}".`;
+  }
+
+  async function fetchTvLogcat() {
+    const sel = $('tvDeviceSelect');
+    const out = $('tvLogcatOutput');
+    if (!sel || !out || !ctx) return;
+    const deviceId = sel.value;
+    if (!deviceId || deviceId === 'all') {
+      out.textContent = 'Select a specific TV device to inspect logcat.';
+      return;
+    }
+    out.textContent = 'Fetching TV logcat…';
+    const res = await ctx.apiRequest({ path: `/api/tv/control/devices/${encodeURIComponent(deviceId)}/logcat` });
+    if (!res.ok) {
+      out.textContent = res.error || 'Could not fetch TV logcat.';
+      return;
+    }
+    if (typeof res.data === 'string') {
+      rawLogcatLines = res.data.split(/\r?\n/);
+    } else if (res.data && Array.isArray(res.data.lines)) {
+      rawLogcatLines = res.data.lines;
+    } else if (res.data && typeof res.data.logcat === 'string') {
+      rawLogcatLines = res.data.logcat.split(/\r?\n/);
+    } else {
+      rawLogcatLines = [JSON.stringify(res.data || {}, null, 2)];
+    }
+    renderFilteredLogcat();
+  }
+
+  async function loadServerOpsAndCleanup() {
+    const diskEl = $('serverDiskBars');
+    const backupBadge = $('serverBackupAgeBadge');
+    const cleanupEl = $('serverCleanupList');
+    if (!ctx || !diskEl || !cleanupEl) return;
+
+    const healthRes = await ctx.apiRequest({ path: '/api/tv/control/server-health' });
+    if (healthRes.ok && healthRes.data) {
+      const h = healthRes.data;
+      const disks = Array.isArray(h.disks) ? h.disks : (Array.isArray(h.storage) ? h.storage : []);
+      if (disks.length) {
+        diskEl.innerHTML = disks.map((d) => {
+          const usedPct = Math.max(0, Math.min(100, Math.round(Number(d.usedPct ?? d.usePercent ?? d.percentUsed) || 0)));
+          const freePct = 100 - usedPct;
+          const barCls = freePct < 8 ? 'disk-bar-fill-danger' : (freePct < 15 ? 'disk-bar-fill-warn' : 'disk-bar-fill-ok');
+          const badgeCls = freePct < 8 ? 'badge badge-red' : (freePct < 15 ? 'badge badge-warn' : 'badge badge-ok');
+          const mount = d.mount || d.path || d.label || 'Disk';
+          const avail = d.available || d.freeHuman || (d.freeBytes ? formatBytes(d.freeBytes) : `${freePct}% free`);
+          return `
+            <div class="disk-row">
+              <div class="disk-head">
+                <strong>${esc(mount)}</strong>
+                <span class="${badgeCls}">${usedPct}% used · ${esc(avail)}</span>
+              </div>
+              <div class="progress-track"><div class="${barCls}" style="width:${usedPct}%"></div></div>
+            </div>
+          `;
+        }).join('');
+      } else {
+        diskEl.innerHTML = '<p class="muted">No disk metrics reported.</p>';
+      }
+      if (backupBadge) {
+        const ageHours = h.backupAgeHours ?? (h.backup && h.backup.ageHours);
+        if (Number.isFinite(Number(ageHours))) {
+          const hrs = Math.round(Number(ageHours));
+          backupBadge.textContent = `Backup: ${hrs}h ago`;
+          backupBadge.className = hrs > 36 ? 'badge badge-red' : 'badge badge-ok';
+        } else {
+          backupBadge.textContent = h.backup && h.backup.latest ? `Backup: OK` : 'Backup: —';
+          backupBadge.className = 'badge';
+        }
+      }
+    } else {
+      diskEl.innerHTML = healthRes.status === 401 || healthRes.status === 403
+        ? '<p class="muted">Sign in as admin to view Server Ops.</p>'
+        : '<p class="muted">Server health metrics unavailable.</p>';
+    }
+
+    let dlRes = await ctx.apiRequest({ path: '/api/downloads' });
+    if (dlRes.status === 404) {
+      dlRes = await ctx.apiRequest({ path: '/api/tv/control/downloads' });
+    }
+    if (!dlRes.ok) {
+      cleanupEl.innerHTML = dlRes.status === 401 || dlRes.status === 403
+        ? '<p class="muted">Sign in as admin to manage downloads.</p>'
+        : '<p class="muted">Downloads list unavailable.</p>';
+      return;
+    }
+    const rawItems = Array.isArray(dlRes.data)
+      ? dlRes.data
+      : (Array.isArray(dlRes.data && dlRes.data.downloads) ? dlRes.data.downloads : (Array.isArray(dlRes.data && dlRes.data.items) ? dlRes.data.items : []));
+    const unpinned = rawItems.filter((item) => item && item.isPermanent !== true);
+    if (!unpinned.length) {
+      cleanupEl.innerHTML = '<p class="muted">No unpinned downloads to clean up.</p>';
+      return;
+    }
+    cleanupEl.innerHTML = unpinned.map((item) => {
+      const hash = item.infoHash || item.info_hash || item.hash || '';
+      const title = item.title || item.name || hash.slice(0, 12);
+      const sizeText = item.sizeHuman || formatBytes(item.sizeBytes || item.size || 0);
+      return `
+        <div class="channel-row">
+          <div class="channel-meta">
+            <span class="channel-title">${esc(title)}</span>
+            <span class="channel-sub">${esc(sizeText)} · Unpinned</span>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-delete-download="${esc(hash)}" data-delete-title="${esc(title)}">Delete</button>
+        </div>
+      `;
+    }).join('');
   }
 
   async function sendTvCommand(payload, feedbackLabel) {
@@ -359,9 +521,67 @@
     }).join('');
   }
 
-  /* ================= NATIVE OPS INBOX ================= */
+  /* ================= NATIVE GEMINI CHAT & OPS INBOX ================= */
+  function renderInboxChat() {
+    const badge = $('inboxChatStatusBadge');
+    const threadsEl = $('inboxChatThreadList');
+    const msgsEl = $('inboxChatMessages');
+    if (!badge || !threadsEl || !msgsEl) return;
+
+    badge.textContent = chatState.configured ? 'Gemini 2.5 Flash' : 'API Key Needed';
+    badge.className = chatState.configured ? 'badge badge-ok' : 'badge badge-warn';
+
+    if (!chatState.threads.length) {
+      threadsEl.innerHTML = '<span class="muted">No chat threads yet — click + New Chat.</span>';
+      msgsEl.innerHTML = '<p class="muted">Start a conversation with Gemini or paste your API key above.</p>';
+      return;
+    }
+
+    if (!chatState.activeThreadId || !chatState.threads.some((t) => t.id === chatState.activeThreadId)) {
+      chatState.activeThreadId = chatState.threads[0].id;
+    }
+
+    threadsEl.innerHTML = chatState.threads.map((t) => `
+      <div class="chat-thread-pill ${t.id === chatState.activeThreadId ? 'active' : ''}" data-select-chat="${esc(t.id)}">
+        <span>${esc(t.title || 'Chat')}</span>
+        <button type="button" class="chat-thread-del" data-delete-chat="${esc(t.id)}" aria-label="Delete chat">×</button>
+      </div>
+    `).join('');
+
+    const active = chatState.threads.find((t) => t.id === chatState.activeThreadId);
+    const messages = active && Array.isArray(active.messages) ? active.messages : [];
+    if (!messages.length) {
+      msgsEl.innerHTML = '<p class="muted">Ask Gemini anything about MediaHub…</p>';
+      return;
+    }
+    msgsEl.innerHTML = messages.map((m) => `
+      <div class="chat-msg ${m.role === 'user' ? 'chat-msg-user' : ''}">
+        <div class="chat-msg-head">
+          <span class="badge ${m.role === 'user' ? 'badge-blue' : 'badge-ok'}">${m.role === 'user' ? 'You' : 'Gemini'}</span>
+          <button type="button" class="btn btn-ghost btn-sm" data-send-to-swarm="${esc(m.id)}">Send to Backend Swarm</button>
+        </div>
+        <div class="chat-msg-body">${esc(m.text)}</div>
+      </div>
+    `).join('');
+    msgsEl.scrollTop = msgsEl.scrollHeight;
+  }
+
+  async function loadInboxChats() {
+    if (!ctx) return;
+    const res = await ctx.apiRequest({ path: '/api/inbox/chats' });
+    if (!res.ok || !res.data) {
+      const badge = $('inboxChatStatusBadge');
+      if (badge) badge.textContent = res.status === 401 || res.status === 403 ? 'Admin Only' : 'Unavailable';
+      return;
+    }
+    chatState.configured = Boolean(res.data.configured);
+    chatState.threads = Array.isArray(res.data.threads) ? res.data.threads : [];
+    renderInboxChat();
+  }
+
   async function loadOpsInbox() {
     if (!ctx) return;
+    loadInboxChats();
     const notesEl = $('inboxNotesList');
     const needsEl = $('inboxNeedsList');
     const questionsEl = $('inboxQuestionsList');
@@ -578,6 +798,138 @@
       await ctx.apiRequest({ method: 'DELETE', path: `/api/tv/control/queue/${encodeURIComponent(rem.getAttribute('data-remove-queue'))}` });
       await refreshTvStudioQueue();
       if (ctx.onQueueChanged) ctx.onQueueChanged();
+    });
+    $('tvScreenshotRefreshBtn').addEventListener('click', captureTvScreenshot);
+    $('tvLogcatRefreshBtn').addEventListener('click', fetchTvLogcat);
+    $('tvLogcatFilterInput').addEventListener('input', renderFilteredLogcat);
+    $('serverOpsRefreshBtn').addEventListener('click', loadServerOpsAndCleanup);
+    $('serverCleanupList').addEventListener('click', async (e) => {
+      const del = e.target && e.target.closest ? e.target.closest('[data-delete-download]') : null;
+      if (!del) return;
+      const hash = del.getAttribute('data-delete-download');
+      const title = del.getAttribute('data-delete-title') || hash;
+      if (!hash || !window.confirm(`Delete unpinned download "${title}" from disk?`)) return;
+      del.disabled = true;
+      let res = await ctx.apiRequest({ method: 'DELETE', path: `/api/downloads/${encodeURIComponent(hash)}` });
+      if (res.status === 404) {
+        res = await ctx.apiRequest({ method: 'DELETE', path: `/api/tv/control/downloads/${encodeURIComponent(hash)}` });
+      }
+      if (res.ok) await loadServerOpsAndCleanup();
+      else del.disabled = false;
+    });
+
+    /* Native Gemini Chat listeners */
+    $('inboxChatKeyToggleBtn').addEventListener('click', () => {
+      $('inboxChatKeyDrawer').classList.toggle('hidden');
+    });
+    $('inboxChatKeyForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('inboxChatKeyInput');
+      const msg = $('inboxChatKeyMsg');
+      const apiKey = input.value.trim();
+      const res = await ctx.apiRequest({ method: 'PUT', path: '/api/inbox/chat/config', body: { apiKey } });
+      input.value = '';
+      if (res.ok) {
+        chatState.configured = Boolean(res.data && res.data.configured);
+        msg.textContent = chatState.configured ? 'Key saved (hidden).' : 'Key cleared.';
+        renderInboxChat();
+      } else {
+        msg.textContent = res.error || 'Failed to save key.';
+      }
+    });
+    $('inboxChatKeyClearBtn').addEventListener('click', async () => {
+      const res = await ctx.apiRequest({ method: 'PUT', path: '/api/inbox/chat/config', body: { apiKey: '' } });
+      $('inboxChatKeyInput').value = '';
+      $('inboxChatKeyMsg').textContent = res.ok ? 'Override cleared.' : (res.error || 'Clear failed.');
+      if (res.ok) {
+        chatState.configured = Boolean(res.data && res.data.configured);
+        renderInboxChat();
+      }
+    });
+    $('inboxNewChatBtn').addEventListener('click', async () => {
+      const res = await ctx.apiRequest({ method: 'POST', path: '/api/inbox/chats', body: {} });
+      if (res.ok && res.data && res.data.thread) {
+        chatState.threads.unshift(res.data.thread);
+        chatState.activeThreadId = res.data.thread.id;
+        renderInboxChat();
+      }
+    });
+    $('inboxChatThreadList').addEventListener('click', async (e) => {
+      const del = e.target.closest('[data-delete-chat]');
+      if (del) {
+        const id = del.getAttribute('data-delete-chat');
+        const res = await ctx.apiRequest({ method: 'DELETE', path: `/api/inbox/chats/${encodeURIComponent(id)}` });
+        if (res.ok) {
+          chatState.threads = (res.data && res.data.threads) || chatState.threads.filter((t) => t.id !== id);
+          if (chatState.activeThreadId === id) chatState.activeThreadId = '';
+          renderInboxChat();
+        }
+        return;
+      }
+      const pill = e.target.closest('[data-select-chat]');
+      if (pill) {
+        chatState.activeThreadId = pill.getAttribute('data-select-chat');
+        renderInboxChat();
+      }
+    });
+    $('inboxChatMessages').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-send-to-swarm]');
+      if (!btn || !chatState.activeThreadId) return;
+      const messageId = btn.getAttribute('data-send-to-swarm');
+      btn.disabled = true;
+      const res = await ctx.apiRequest({
+        method: 'POST',
+        path: `/api/inbox/chats/${encodeURIComponent(chatState.activeThreadId)}/send-to-swarm`,
+        body: { messageId }
+      });
+      btn.textContent = res.ok ? 'Sent to Swarm ✓' : 'Failed';
+      if (res.ok) await loadOpsInbox();
+      else btn.disabled = false;
+    });
+    $('inboxChatInput').addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        $('inboxChatForm').requestSubmit();
+      }
+    });
+    $('inboxChatForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const input = $('inboxChatInput');
+      const sendBtn = $('inboxChatSendBtn');
+      const fb = $('inboxChatFeedback');
+      const text = input.value.trim();
+      if (!text) return;
+      sendBtn.disabled = true;
+      fb.textContent = 'Thinking…';
+      try {
+        if (!chatState.activeThreadId) {
+          const created = await ctx.apiRequest({ method: 'POST', path: '/api/inbox/chats', body: {} });
+          if (created.ok && created.data && created.data.thread) {
+            chatState.threads.unshift(created.data.thread);
+            chatState.activeThreadId = created.data.thread.id;
+          }
+        }
+        if (!chatState.activeThreadId) {
+          fb.textContent = 'Could not create chat thread.';
+          return;
+        }
+        const res = await ctx.apiRequest({
+          method: 'POST',
+          path: `/api/inbox/chats/${encodeURIComponent(chatState.activeThreadId)}/message`,
+          body: { text },
+          timeoutMs: 25000
+        });
+        if (res.ok && res.data && res.data.thread) {
+          input.value = '';
+          fb.textContent = '';
+          chatState.threads = chatState.threads.map((t) => (t.id === res.data.thread.id ? res.data.thread : t));
+          renderInboxChat();
+        } else {
+          fb.textContent = res.error || 'Gemini request failed.';
+        }
+      } finally {
+        sendBtn.disabled = false;
+      }
     });
 
     /* Ops Inbox listeners */

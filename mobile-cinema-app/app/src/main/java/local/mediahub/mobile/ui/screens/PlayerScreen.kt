@@ -57,38 +57,44 @@ fun PlayerScreen(vm: MobileViewModel, launch: PlayerLaunch) {
             .build()
     }
 
-    LaunchedEffect(launch.infoHash, quality) {
+    LaunchedEffect(launch.infoHash, launch.directUrl, quality) {
         val resumeSec = (positionMs / 1000.0).coerceAtLeast(0.0)
-        val url = vm.api.streamUrl(
-            infoHash = launch.infoHash,
-            isLocal = launch.isLocal,
-            quality = quality,
-            season = launch.season,
-            episode = launch.episode,
-            startSec = if (quality == "orig") 0.0 else resumeSec
-        )
+        val url = if (launch.directUrl.isNotBlank()) {
+            launch.directUrl
+        } else {
+            vm.api.streamUrl(
+                infoHash = launch.infoHash,
+                isLocal = launch.isLocal,
+                quality = quality,
+                season = launch.season,
+                episode = launch.episode,
+                startSec = if (quality == "orig") 0.0 else resumeSec
+            )
+        }
         exoPlayer.setMediaItem(MediaItem.fromUri(url))
         exoPlayer.prepare()
-        if (quality == "orig" && positionMs > 1000L) {
+        if ((launch.directUrl.isNotBlank() || quality == "orig") && positionMs > 1000L) {
             exoPlayer.seekTo(positionMs)
         }
         exoPlayer.setPlaybackSpeed(speed)
         exoPlayer.playWhenReady = true
     }
 
-    LaunchedEffect(launch.infoHash, launch.season, launch.episode) {
-        streamMeta = runCatching {
-            vm.api.streamMeta(launch.infoHash, launch.season, launch.episode)
-        }.getOrNull()
+    LaunchedEffect(launch.infoHash, launch.season, launch.episode, vm.demoMode) {
+        if (!vm.demoMode && launch.directUrl.isBlank()) {
+            streamMeta = runCatching {
+                vm.api.streamMeta(launch.infoHash, launch.season, launch.episode)
+            }.getOrNull()
+        }
     }
 
-    LaunchedEffect(exoPlayer) {
+    LaunchedEffect(exoPlayer, vm.demoMode) {
         var tick = 0
         while (true) {
             isPlaying = exoPlayer.isPlaying
             positionMs = exoPlayer.currentPosition.coerceAtLeast(0L)
             durationMs = exoPlayer.duration.takeIf { it > 0L } ?: ((streamMeta?.durationSec ?: 0.0) * 1000.0).toLong()
-            if (tick % 10 == 0 && positionMs > 5_000L && durationMs > 0L) {
+            if (!vm.demoMode && tick % 10 == 0 && positionMs > 5_000L && durationMs > 0L) {
                 scope.launch {
                     runCatching {
                         vm.api.saveProgress(

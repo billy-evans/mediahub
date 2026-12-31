@@ -9,8 +9,9 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import local.mediahub.mobile.core.ApiClient
-import local.mediahub.mobile.core.AppUpdater
+import local.mediahub.mobile.core.DemoCatalog
 import local.mediahub.mobile.core.MediaItemDto
+import local.mediahub.mobile.core.PlatformUpdater
 import local.mediahub.mobile.core.ProfileDto
 import local.mediahub.mobile.core.RowDto
 import local.mediahub.mobile.core.ServerProbeResult
@@ -27,7 +28,8 @@ data class PlayerLaunch(
     val isLocal: Boolean,
     val season: Int = 0,
     val episode: Int = 0,
-    val posterPath: String? = null
+    val posterPath: String? = null,
+    val directUrl: String = ""
 )
 
 sealed class MobileScreen {
@@ -50,6 +52,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     var primaryUrl by mutableStateOf("")
     var fallbackUrl by mutableStateOf("")
     var activeRouteLabel by mutableStateOf("")
+    var demoMode by mutableStateOf(false)
     var currentUser by mutableStateOf<UserDto?>(null)
     var profiles by mutableStateOf<List<ProfileDto>>(emptyList())
     var activeProfileId by mutableStateOf<Int?>(null)
@@ -128,6 +131,7 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
 
                 val me = api.login(username, password)
                 if (me.authenticated && me.user != null) {
+                    demoMode = false
                     currentUser = me.user
                     backStack.clear()
                     screen = MobileScreen.MainTabs
@@ -146,7 +150,44 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun enterDemoMode() {
+        demoMode = true
+        authError = null
+        activeRouteLabel = "Demo Mode"
+        currentUser = UserDto(id = 0, username = "Demo Reviewer", isAdmin = false)
+        homeRows = DemoCatalog.demoRows()
+        watchlist = listOf(DemoCatalog.entries.first().item)
+        homeLoading = false
+        homeError = null
+        backStack.clear()
+        screen = MobileScreen.MainTabs
+    }
+
+    fun exitDemoMode() {
+        demoMode = false
+        currentUser = null
+        homeRows = emptyList()
+        watchlist = emptyList()
+        activeRouteLabel = ""
+        backStack.clear()
+        screen = MobileScreen.SetupAuth
+    }
+
+    fun toggleDemoWatchlist(item: MediaItemDto): Boolean {
+        val exists = watchlist.any { it.resolvedId == item.resolvedId }
+        watchlist = if (exists) {
+            watchlist.filterNot { it.resolvedId == item.resolvedId }
+        } else {
+            listOf(item) + watchlist
+        }
+        return !exists
+    }
+
     fun signOut() {
+        if (demoMode) {
+            exitDemoMode()
+            return
+        }
         viewModelScope.launch {
             api.logout()
             currentUser = null
@@ -201,6 +242,12 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshHome() {
+        if (demoMode) {
+            homeRows = DemoCatalog.demoRows()
+            homeLoading = false
+            homeError = null
+            return
+        }
         viewModelScope.launch {
             homeLoading = true
             homeError = null
@@ -212,6 +259,10 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refreshWatchlist() {
+        if (demoMode) {
+            watchlistLoading = false
+            return
+        }
         viewModelScope.launch {
             watchlistLoading = true
             runCatching { api.watchlist() }
@@ -251,26 +302,26 @@ class MobileViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun checkUpdatesQuietly() {
+        if (demoMode || !PlatformUpdater.isSelfUpdateSupported) return
         viewModelScope.launch {
-            availableUpdate = AppUpdater.checkForUpdate(api)
+            availableUpdate = PlatformUpdater.checkForUpdate(api)
         }
     }
 
     fun checkAndInstallUpdate() {
-        if (updateBusy) return
+        if (demoMode || !PlatformUpdater.isSelfUpdateSupported || updateBusy) return
         viewModelScope.launch {
             updateBusy = true
             updateStatus = "Checking for updates…"
             try {
-                val found = AppUpdater.checkForUpdate(api)
+                val found = PlatformUpdater.checkForUpdate(api)
                 availableUpdate = found
                 if (found == null) {
                     updateStatus = "You are on the latest version."
                 } else {
                     updateStatus = "Downloading v${found.versionName}…"
-                    val apk = AppUpdater.downloadAndVerify(getApplication(), api, found)
+                    PlatformUpdater.downloadAndInstall(getApplication(), api, found)
                     updateStatus = "Launching installer…"
-                    AppUpdater.launchInstall(getApplication(), apk)
                 }
             } catch (e: Exception) {
                 updateStatus = "Update failed: ${e.message}"

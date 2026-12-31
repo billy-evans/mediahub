@@ -116,6 +116,22 @@ fun SetupAuthScreen(vm: MobileViewModel) {
                         softWrap = false
                     )
                 }
+
+                OutlinedButton(
+                    onClick = { vm.enterDemoMode() },
+                    enabled = !vm.authBusy,
+                    border = BorderStroke(1.dp, MediaHubColors.BorderStrong),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Text(
+                        "Try Demo Mode",
+                        color = MediaHubColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
         }
     }

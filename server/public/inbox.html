@@ -4,6 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07080C" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MediaHub" />
   <link rel="manifest" href="/manifest.json" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -373,6 +377,149 @@
       gap: 0.35rem;
       flex-shrink: 0;
     }
+
+    /* --- Live Gemini Chat Panel --- */
+    .chat-drawer {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.45rem 0.7rem;
+    }
+    .chat-drawer summary {
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      user-select: none;
+    }
+    .chat-drawer summary::-webkit-details-marker { display: none; }
+    .chat-drawer-body {
+      margin-top: 0.55rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+    }
+    .chat-key-row {
+      display: flex;
+      gap: 0.45rem;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .chat-key-row .input { flex: 1 1 220px; }
+
+    .chat-tabs {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      overflow-x: auto;
+      padding-bottom: 0.15rem;
+      scrollbar-width: thin;
+    }
+    .chat-tab {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.3rem 0.62rem;
+      border-radius: 999px;
+      background: var(--elevated);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      max-width: 240px;
+    }
+    .chat-tab:hover { background: var(--hover); color: var(--text); }
+    .chat-tab.is-active {
+      background: rgba(59, 130, 246, 0.20);
+      border-color: var(--local-blue);
+      color: var(--text);
+    }
+    .chat-tab-label {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 170px;
+    }
+    .chat-tab-del {
+      background: transparent;
+      border: 0;
+      color: var(--text-dim);
+      padding: 0 0.15rem;
+      cursor: pointer;
+      font-weight: 800;
+      line-height: 1;
+    }
+    .chat-tab-del:hover { color: var(--danger); }
+
+    .chat-feed {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 0.75rem;
+      min-height: 180px;
+      max-height: 420px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+    }
+    .chat-msg {
+      display: flex;
+      flex-direction: column;
+      gap: 0.32rem;
+      padding: 0.62rem 0.78rem;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      max-width: 92%;
+      min-width: 0;
+    }
+    .chat-msg.is-user {
+      align-self: flex-end;
+      background: rgba(59, 130, 246, 0.14);
+      border-color: rgba(59, 130, 246, 0.38);
+    }
+    .chat-msg.is-model {
+      align-self: flex-start;
+      background: var(--elevated);
+      border-color: var(--border);
+    }
+    .chat-msg-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      font-size: 0.72rem;
+      color: var(--text-dim);
+    }
+    .chat-msg-body {
+      margin: 0;
+      font-size: 0.84rem;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .chat-composer {
+      display: flex;
+      gap: 0.5rem;
+      align-items: flex-end;
+      flex-wrap: wrap;
+    }
+    .chat-composer textarea {
+      flex: 1 1 260px;
+      min-height: 44px;
+      max-height: 140px;
+      resize: vertical;
+    }
   </style>
 </head>
 <body>
@@ -414,6 +561,43 @@
         <button type="submit" id="quickNoteSendBtn" class="btn btn-primary">Send</button>
       </form>
       <div id="notesList" class="card-list"></div>
+    </section>
+
+    <!-- 1b. Live Gemini Chat ↔ Backend Swarm Bridge -->
+    <section class="panel" id="geminiChatPanel" aria-label="Live Gemini Chat">
+      <div class="panel-head">
+        <div>
+          <h2 class="panel-title">Live Gemini Chat</h2>
+          <p class="panel-sub">Independent frontend Gemini advisor with live MediaHub context. Click <strong>Send to Backend Swarm</strong> on any message to hand it off.</p>
+        </div>
+        <div style="display:flex;align-items:center;gap:0.4rem;flex-wrap:wrap;">
+          <span id="chatConfigPill" class="pill pill-warn">API Key Needed</span>
+          <button type="button" id="newChatBtn" class="btn btn-blue btn-xs">+ New Chat</button>
+        </div>
+      </div>
+
+      <details id="chatKeyDrawer" class="chat-drawer">
+        <summary>
+          <span>Gemini API Key Settings (Zero-SSH) ▾</span>
+          <span id="chatModelBadge" class="pill">gemini-2.5-flash</span>
+        </summary>
+        <div class="chat-drawer-body">
+          <p class="panel-sub">Stored securely server-side in PostgreSQL (or <code>GEMINI_API_KEY</code> in <code>.env</code>). Raw keys are never returned to the browser.</p>
+          <form id="chatKeyForm" class="chat-key-row">
+            <input type="password" id="chatApiKeyInput" class="input" placeholder="Paste Gemini API key…" autocomplete="new-password" maxlength="256" />
+            <button type="submit" id="chatKeySaveBtn" class="btn btn-ok btn-xs">Save Key</button>
+            <button type="button" id="chatKeyClearBtn" class="btn btn-xs">Clear Override</button>
+          </form>
+        </div>
+      </details>
+
+      <div id="chatThreadTabs" class="chat-tabs" role="tablist" aria-label="Chat threads"></div>
+      <div id="chatMessages" class="chat-feed" aria-live="polite"></div>
+
+      <form id="chatComposerForm" class="chat-composer">
+        <textarea id="chatInput" class="input" rows="2" placeholder="Ask Gemini about MediaHub, plans, or ideas… (Ctrl/Cmd+Enter to send)" maxlength="4000"></textarea>
+        <button type="submit" id="chatSendBtn" class="btn btn-primary">Send</button>
+      </form>
     </section>
 
     <!-- 2. Needs From You & Questions -->
@@ -460,6 +644,9 @@
       const $ = (id) => document.getElementById(id);
       const drafts = new Map();
       let inboxState = { needs: [], questions: [], notes: [], updates: [], summary: { openNeeds: 0, unansweredQuestions: 0, unreadNotes: 0 } };
+      let chatState = { configured: false, model: 'gemini-2.5-flash', threads: [] };
+      let activeChatId = '';
+      let chatSending = false;
       let updatesFilter = 'all';
       let pollTimer = null;
 
@@ -676,6 +863,87 @@
         renderNeeds();
         renderQuestions(isBackgroundPoll);
         renderUpdates();
+        renderChat(isBackgroundPoll);
+      }
+
+      function getActiveThread() {
+        const threads = Array.isArray(chatState.threads) ? chatState.threads : [];
+        if (!threads.length) return null;
+        return threads.find((t) => t.id === activeChatId) || threads[0];
+      }
+
+      function renderChat(isBackgroundPoll = false) {
+        const configPill = $('chatConfigPill');
+        if (configPill) {
+          configPill.textContent = chatState.configured ? 'Gemini Ready' : 'API Key Needed';
+          configPill.className = chatState.configured ? 'pill pill-ok' : 'pill pill-warn';
+        }
+        const modelBadge = $('chatModelBadge');
+        if (modelBadge) {
+          modelBadge.textContent = chatState.model || 'gemini-2.5-flash';
+        }
+
+        const threads = Array.isArray(chatState.threads) ? chatState.threads : [];
+        if (threads.length && !threads.some((t) => t.id === activeChatId)) {
+          activeChatId = threads[0].id;
+        } else if (!threads.length) {
+          activeChatId = '';
+        }
+
+        const tabsEl = $('chatThreadTabs');
+        if (tabsEl) {
+          if (!threads.length) {
+            tabsEl.innerHTML = '<span class="panel-sub">No threads yet — type a message below or click + New Chat.</span>';
+          } else {
+            tabsEl.innerHTML = threads.map((t) => `
+              <div class="chat-tab ${t.id === activeChatId ? 'is-active' : ''}" role="tab" aria-selected="${t.id === activeChatId ? 'true' : 'false'}" data-select-chat="${esc(t.id)}">
+                <span class="chat-tab-label" title="${esc(t.title)}">${esc(t.title)}</span>
+                <button type="button" class="chat-tab-del" data-delete-chat="${esc(t.id)}" aria-label="Delete thread">×</button>
+              </div>
+            `).join('');
+          }
+        }
+
+        if (isBackgroundPoll && chatSending) return;
+
+        const feedEl = $('chatMessages');
+        if (!feedEl) return;
+        const active = getActiveThread();
+        if (!active || !Array.isArray(active.messages) || !active.messages.length) {
+          feedEl.innerHTML = chatState.configured
+            ? '<p class="panel-sub">Start a conversation with Gemini. Live server health, recent updates, and swarm context are automatically shared.</p>'
+            : '<p class="panel-sub">Open <strong>Gemini API Key Settings</strong> above to paste your Gemini API key (or set <code>GEMINI_API_KEY</code> in <code>.env</code>).</p>';
+          return;
+        }
+
+        const wasNearBottom = (feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight) < 80;
+        feedEl.innerHTML = active.messages.map((m) => `
+          <article class="chat-msg ${m.role === 'user' ? 'is-user' : 'is-model'}">
+            <div class="chat-msg-head">
+              <strong>${m.role === 'user' ? 'You' : 'Gemini'}</strong>
+              <div style="display:flex;align-items:center;gap:0.4rem;">
+                <span>${esc(formatRel(m.createdAt))}</span>
+                <button type="button" class="btn btn-xs" data-send-to-swarm="${esc(m.id)}">Send to Backend Swarm</button>
+              </div>
+            </div>
+            <p class="chat-msg-body">${esc(m.text)}</p>
+          </article>
+        `).join('');
+        if (!isBackgroundPoll || wasNearBottom) {
+          feedEl.scrollTop = feedEl.scrollHeight;
+        }
+      }
+
+      async function loadChats(isBackgroundPoll = false) {
+        try {
+          const data = await api('/api/inbox/chats');
+          chatState = {
+            configured: Boolean(data.configured),
+            model: data.model || 'gemini-2.5-flash',
+            threads: Array.isArray(data.threads) ? data.threads : []
+          };
+          renderChat(isBackgroundPoll);
+        } catch (_) {}
       }
 
       async function loadInbox(isBackgroundPoll = false) {
@@ -689,6 +957,7 @@
           pill.textContent = `Live · synced ${syncedAt}`;
           pill.className = 'pill pill-ok';
           renderAll(isBackgroundPoll);
+          loadChats(isBackgroundPoll);
         } catch (err) {
           if (err && (err.status === 401 || err.status === 403)) {
             $('inboxMain').classList.add('hidden');
@@ -822,6 +1091,158 @@
           const btn = e.target.closest('[data-copy-cmd]');
           if (!btn) return;
           copyText(btn.getAttribute('data-copy-cmd'), btn);
+        });
+
+        // --- Live Gemini Chat Events ---
+        $('newChatBtn').addEventListener('click', async () => {
+          try {
+            const res = await api('/api/inbox/chats', {
+              method: 'POST',
+              body: JSON.stringify({ title: 'New Chat' })
+            });
+            if (res.thread) {
+              chatState.threads = [res.thread, ...(chatState.threads || [])];
+              activeChatId = res.thread.id;
+              renderChat(false);
+              $('chatInput').focus();
+            }
+          } catch (err) {
+            notify(err.message, 'error');
+          }
+        });
+
+        $('chatThreadTabs').addEventListener('click', async (e) => {
+          const delBtn = e.target.closest('[data-delete-chat]');
+          if (delBtn) {
+            e.stopPropagation();
+            const id = delBtn.getAttribute('data-delete-chat');
+            try {
+              const res = await api(`/api/inbox/chats/${encodeURIComponent(id)}`, { method: 'DELETE' });
+              chatState.threads = Array.isArray(res.threads) ? res.threads : [];
+              if (activeChatId === id) activeChatId = chatState.threads[0]?.id || '';
+              renderChat(false);
+            } catch (err) {
+              notify(err.message, 'error');
+            }
+            return;
+          }
+          const tab = e.target.closest('[data-select-chat]');
+          if (!tab) return;
+          activeChatId = tab.getAttribute('data-select-chat');
+          renderChat(false);
+        });
+
+        $('chatMessages').addEventListener('click', async (e) => {
+          const btn = e.target.closest('[data-send-to-swarm]');
+          if (!btn || !activeChatId) return;
+          const messageId = btn.getAttribute('data-send-to-swarm');
+          btn.disabled = true;
+          try {
+            await api(`/api/inbox/chats/${encodeURIComponent(activeChatId)}/send-to-swarm`, {
+              method: 'POST',
+              body: JSON.stringify({ messageId })
+            });
+            notify('Sent to Backend Swarm notes.', 'success');
+            await loadInbox(false);
+          } catch (err) {
+            notify(err.message, 'error');
+          } finally {
+            btn.disabled = false;
+          }
+        });
+
+        $('chatKeyForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const apiKey = ($('chatApiKeyInput').value || '').trim();
+          if (!apiKey) {
+            notify('Paste a Gemini API key first (or click Clear Override).', 'warning');
+            return;
+          }
+          $('chatKeySaveBtn').disabled = true;
+          try {
+            const res = await api('/api/inbox/chat/config', {
+              method: 'PUT',
+              body: JSON.stringify({ apiKey })
+            });
+            $('chatApiKeyInput').value = '';
+            chatState.configured = Boolean(res.configured);
+            renderChat(false);
+            notify('Gemini API key saved securely server-side.', 'success');
+          } catch (err) {
+            notify(err.message, 'error');
+          } finally {
+            $('chatKeySaveBtn').disabled = false;
+          }
+        });
+
+        $('chatKeyClearBtn').addEventListener('click', async () => {
+          $('chatKeyClearBtn').disabled = true;
+          try {
+            const res = await api('/api/inbox/chat/config', {
+              method: 'PUT',
+              body: JSON.stringify({ apiKey: '' })
+            });
+            $('chatApiKeyInput').value = '';
+            chatState.configured = Boolean(res.configured);
+            renderChat(false);
+            notify('Cleared stored API key override.', 'info');
+          } catch (err) {
+            notify(err.message, 'error');
+          } finally {
+            $('chatKeyClearBtn').disabled = false;
+          }
+        });
+
+        $('chatInput').addEventListener('input', (e) => {
+          drafts.set('chat', e.target.value);
+        });
+
+        $('chatInput').addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+            e.preventDefault();
+            $('chatComposerForm').requestSubmit();
+          }
+        });
+
+        $('chatComposerForm').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const text = ($('chatInput').value || '').trim();
+          if (!text || chatSending) return;
+          chatSending = true;
+          $('chatSendBtn').disabled = true;
+          $('chatSendBtn').textContent = 'Thinking…';
+          try {
+            if (!activeChatId) {
+              const created = await api('/api/inbox/chats', {
+                method: 'POST',
+                body: JSON.stringify({ title: 'New Chat' })
+              });
+              if (created.thread) {
+                chatState.threads = [created.thread, ...(chatState.threads || [])];
+                activeChatId = created.thread.id;
+              }
+            }
+            const res = await api(`/api/inbox/chats/${encodeURIComponent(activeChatId)}/message`, {
+              method: 'POST',
+              body: JSON.stringify({ text })
+            });
+            $('chatInput').value = '';
+            drafts.delete('chat');
+            if (res.thread) {
+              chatState.threads = [
+                res.thread,
+                ...(chatState.threads || []).filter((t) => t.id !== res.thread.id)
+              ];
+              activeChatId = res.thread.id;
+            }
+            renderChat(false);
+          } catch (err) {
+            notify(err.message, 'error');
+          } finally {
+            chatSending = false;
+            $('chatSendBtn').disabled = false;
+            $('chatSendBtn').textContent = 'Send';
+          }
         });
 
         document.addEventListener('visibilitychange', () => {

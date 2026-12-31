@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import local.mediahub.mobile.core.DemoCatalog
 import local.mediahub.mobile.core.MediaItemDto
 import local.mediahub.mobile.ui.MobileViewModel
 import local.mediahub.mobile.ui.theme.MediaHubColors
@@ -33,7 +34,11 @@ fun SearchScreen(vm: MobileViewModel) {
         }
         delay(280)
         loading = true
-        results = runCatching { vm.api.searchSmart(clean, limit = 30) }.getOrDefault(emptyList())
+        results = if (vm.demoMode) {
+            DemoCatalog.search(clean)
+        } else {
+            runCatching { vm.api.searchSmart(clean, limit = 30) }.getOrDefault(emptyList())
+        }
         loading = false
     }
 

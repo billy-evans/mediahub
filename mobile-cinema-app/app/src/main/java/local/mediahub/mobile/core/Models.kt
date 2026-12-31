@@ -142,11 +142,10 @@ data class StreamDto(
     val title: String = "",
     val releaseTitle: String = "",
     val quality: String = "",
-    val seeders: Int = 0,
     val sizeGb: Double = 0.0,
     val best: Boolean = false,
     val isLocal: Boolean = false,
-    val magnetUrl: String = ""
+    val directUrl: String = ""
 )
 
 @Serializable
@@ -212,4 +211,100 @@ data class UpdateChannelsMap(
 data class UpdateManifestResponse(
     val ok: Boolean = false,
     val channels: UpdateChannelsMap = UpdateChannelsMap()
+)
+
+@Serializable
+data class TvDeviceLastState(
+    val currentScreen: String = "",
+    val title: String = "",
+    val isPlaying: Boolean = false
+)
+
+@Serializable
+data class TvFleetDevice(
+    val deviceId: String = "",
+    val friendlyName: String = "",
+    val modelName: String = "",
+    val buildCode: Int = 0,
+    val online: Boolean = false,
+    val lastState: TvDeviceLastState = TvDeviceLastState()
+)
+
+@Serializable
+data class TvFleetResponse(
+    val devices: List<TvFleetDevice> = emptyList()
+)
+
+@Serializable
+data class TvQueueItem(
+    val id: String = "",
+    val tmdbId: Int = 0,
+    val mediaType: String = "movie",
+    val title: String = "",
+    val season: Int? = null,
+    val episode: Int? = null
+) {
+    fun badgeLabel(): String = if (mediaType.equals("tv", ignoreCase = true)) {
+        val s = season ?: 0
+        val e = episode ?: 0
+        if (s > 0 && e > 0) "S%02dE%02d".format(java.util.Locale.US, s, e) else "TV"
+    } else {
+        "Movie"
+    }
+}
+
+@Serializable
+data class TvQueueResponse(
+    val ok: Boolean = true,
+    val queue: List<TvQueueItem> = emptyList()
+)
+
+@Serializable
+data class OpsInboxNeed(
+    val id: String = "",
+    val title: String = "",
+    val detail: String = "",
+    val optional: Boolean = false
+)
+
+@Serializable
+data class OpsInboxQuestion(
+    val id: String = "",
+    val prompt: String = "",
+    val options: List<String> = emptyList(),
+    val reply: String? = null
+)
+
+@Serializable
+data class OpsInboxNote(
+    val id: String = "",
+    val text: String = "",
+    val ack: Boolean = false
+)
+
+@Serializable
+data class OpsInboxUpdate(
+    val id: String = "",
+    val version: String = "",
+    val summary: String = "",
+    val optional: Boolean = false,
+    val rollbackCmd: String = ""
+)
+
+@Serializable
+data class OpsInboxSummary(
+    val openNeeds: Int = 0,
+    val unansweredQuestions: Int = 0,
+    val unreadNotes: Int = 0
+) {
+    val badgeCount: Int get() = openNeeds + unansweredQuestions
+}
+
+@Serializable
+data class OpsInboxState(
+    val needs: List<OpsInboxNeed> = emptyList(),
+    val questions: List<OpsInboxQuestion> = emptyList(),
+    val notes: List<OpsInboxNote> = emptyList(),
+    val updates: List<OpsInboxUpdate> = emptyList(),
+    val summary: OpsInboxSummary = OpsInboxSummary()
 )

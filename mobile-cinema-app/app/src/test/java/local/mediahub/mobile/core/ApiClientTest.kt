@@ -91,13 +91,13 @@ class ApiClientTest {
     }
 
     @Test
-    fun `AppUpdater compares mobileCinema versionCode cleanly`() {
-        val newer = UpdateChannelInfo(available = true, versionCode = 2, versionName = "1.1.0", downloadPath = "/api/updates/download/mobile-cinema")
-        val same = newer.copy(versionCode = 1)
+    fun `UpdateVersionPolicy compares mobileCinema versionCode cleanly`() {
+        val newer = UpdateChannelInfo(available = true, versionCode = 3, versionName = "2.1.0", downloadPath = "/api/updates/download/mobile-cinema")
+        val same = newer.copy(versionCode = 2)
         val unavailable = newer.copy(available = false)
 
-        assertTrue(AppUpdater.isNewer(newer, 1))
-        assertFalse(AppUpdater.isNewer(same, 1))
-        assertFalse(AppUpdater.isNewer(unavailable, 1))
+        assertTrue(UpdateVersionPolicy.isNewer(newer, 2))
+        assertFalse(UpdateVersionPolicy.isNewer(same, 2))
+        assertFalse(UpdateVersionPolicy.isNewer(unavailable, 2))
     }
 }

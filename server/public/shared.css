@@ -533,3 +533,22 @@ html.mh-tv-bridge .mh-play-on-tv-btn { display: inline-flex !important; }
   justify-content: center;
   margin-top: 0.25rem;
 }
+
+/* --- iOS Home-Screen App (PWA) Safe-Area Support --- */
+@supports (padding: env(safe-area-inset-top)) {
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .navbar,
+  .topbar {
+    padding-top: max(0.72rem, env(safe-area-inset-top));
+    padding-left: max(0.85rem, env(safe-area-inset-left));
+    padding-right: max(0.85rem, env(safe-area-inset-right));
+  }
+}
+
+@media (display-mode: standalone) {
+  html, body {
+    overscroll-behavior-y: none;
+  }
+}

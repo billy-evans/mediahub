@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -23,7 +25,9 @@ import local.mediahub.mobile.ui.theme.MediaHubColors
 private enum class BottomTab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Filled.Home),
     Search("Search", Icons.Filled.Search),
-    MyList("My List", Icons.Filled.Bookmark),
+    MyList("List", Icons.Filled.Bookmark),
+    Remote("Remote", Icons.Filled.SettingsRemote),
+    Inbox("Inbox", Icons.Filled.Inbox),
     Settings("Settings", Icons.Filled.Settings)
 }
 
@@ -54,7 +58,15 @@ fun MobileAppRoot(vm: MobileViewModel) {
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
                             icon = { Icon(tab.icon, tab.label) },
-                            label = { Text(tab.label, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                            label = {
+                                Text(
+                                    tab.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = NavigationBarItemDefaults.colors(
                                 selectedIconColor = MediaHubColors.Accent,
                                 selectedTextColor = MediaHubColors.Accent,
@@ -72,6 +84,8 @@ fun MobileAppRoot(vm: MobileViewModel) {
                     BottomTab.Home -> HomeScreen(vm)
                     BottomTab.Search -> SearchScreen(vm)
                     BottomTab.MyList -> MyListScreen(vm)
+                    BottomTab.Remote -> RemoteScreen(vm)
+                    BottomTab.Inbox -> InboxScreen(vm)
                     BottomTab.Settings -> SettingsScreen(vm)
                 }
             }

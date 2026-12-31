@@ -10,12 +10,14 @@ const MAX_QUESTIONS = 50;
 const MAX_NOTES = 50;
 const MAX_UPDATES = 100;
 const MAX_TEXT_LEN = 2000;
+const MAX_SWARM_CONTEXT_LEN = 6000;
 
 const DEFAULT_OPS_INBOX_STATE = Object.freeze({
   needs: [],
   questions: [],
   notes: [],
-  updates: []
+  updates: [],
+  swarmContext: ''
 });
 
 function sanitizeId(raw) {
@@ -101,7 +103,8 @@ function normalizeState(raw) {
     needs: Array.isArray(src.needs) ? src.needs.map(normalizeNeed).filter(Boolean).slice(0, MAX_NEEDS) : [],
     questions: Array.isArray(src.questions) ? src.questions.map(normalizeQuestion).filter(Boolean).slice(0, MAX_QUESTIONS) : [],
     notes: Array.isArray(src.notes) ? src.notes.map(normalizeNote).filter(Boolean).slice(0, MAX_NOTES) : [],
-    updates: Array.isArray(src.updates) ? src.updates.map(normalizeUpdate).filter(Boolean).slice(0, MAX_UPDATES) : []
+    updates: Array.isArray(src.updates) ? src.updates.map(normalizeUpdate).filter(Boolean).slice(0, MAX_UPDATES) : [],
+    swarmContext: cleanStr(src.swarmContext, MAX_SWARM_CONTEXT_LEN)
   };
 }
 

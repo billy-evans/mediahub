@@ -669,16 +669,25 @@ ipcMain.handle('session:clearCache', async () => {
   return { ok: true };
 });
 
-app.whenReady().then(() => {
-  setupMediaAuthHeaders();
-  createWindow();
-  setupTray();
-  setupAutoUpdater();
-
-  app.on('activate', () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+const gotTheLock = app.requestSingleInstanceLock();
+if (!gotTheLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    focusOrCreateWindow();
   });
-});
+
+  app.whenReady().then(() => {
+    setupMediaAuthHeaders();
+    createWindow();
+    setupTray();
+    setupAutoUpdater();
+
+    app.on('activate', () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
 
 app.on('before-quit', () => {
   isQuitting = true;

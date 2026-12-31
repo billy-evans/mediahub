@@ -25,9 +25,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import local.mediahub.mobile.core.DemoCatalog
 import local.mediahub.mobile.core.EpisodeDto
 import local.mediahub.mobile.core.MediaDetailsDto
 import local.mediahub.mobile.core.MediaItemDto
+import local.mediahub.mobile.core.StreamPicker
 import local.mediahub.mobile.ui.MobileViewModel
 import local.mediahub.mobile.ui.PlayerLaunch
 import local.mediahub.mobile.ui.theme.MediaHubColors
@@ -49,7 +51,12 @@ fun DetailScreen(vm: MobileViewModel, item: MediaItemDto) {
         details?.seasons?.filter { it.seasonNumber > 0 }?.sortedBy { it.seasonNumber }.orEmpty()
     }
 
-    LaunchedEffect(item.resolvedId, mediaType) {
+    LaunchedEffect(item.resolvedId, mediaType, vm.demoMode) {
+        if (vm.demoMode) {
+            details = DemoCatalog.entryFor(item.resolvedId)?.details
+            inWatchlist = vm.watchlist.any { it.resolvedId == item.resolvedId }
+            return@LaunchedEffect
+        }
         runCatching { vm.api.enriched(mediaType, item.resolvedId) }.onSuccess { resp ->
             details = resp.details
             inWatchlist = resp.inWatchlist
@@ -58,8 +65,8 @@ fun DetailScreen(vm: MobileViewModel, item: MediaItemDto) {
         }
     }
 
-    LaunchedEffect(item.resolvedId, mediaType, selectedSeason) {
-        if (mediaType == "tv") {
+    LaunchedEffect(item.resolvedId, mediaType, selectedSeason, vm.demoMode) {
+        if (mediaType == "tv" && !vm.demoMode) {
             episodes = runCatching { vm.api.seasonEpisodes(item.resolvedId, selectedSeason) }
                 .getOrDefault(emptyList())
         }
@@ -67,6 +74,23 @@ fun DetailScreen(vm: MobileViewModel, item: MediaItemDto) {
 
     fun startPlay(season: Int = 0, episode: Int = 0) {
         if (resolving) return
+        if (vm.demoMode) {
+            val demoEntry = DemoCatalog.entryFor(item.resolvedId)
+            if (demoEntry != null) {
+                vm.openPlayer(
+                    PlayerLaunch(
+                        mediaType = "movie",
+                        tmdbId = item.resolvedId,
+                        title = demoEntry.details.resolvedTitle,
+                        infoHash = "demo-${item.resolvedId}",
+                        isLocal = true,
+                        posterPath = demoEntry.details.posterPath,
+                        directUrl = demoEntry.streamUrl
+                    )
+                )
+            }
+            return
+        }
         scope.launch {
             resolving = true
             statusText = "Finding best stream…"
@@ -79,10 +103,8 @@ fun DetailScreen(vm: MobileViewModel, item: MediaItemDto) {
                         vm.api.sources(mediaType, item.resolvedId, title, season, episode, live = true)
                     }.getOrDefault(emptyList())
                 }
-                val best = streams.firstOrNull { it.isLocal }
-                    ?: streams.firstOrNull { it.best }
-                    ?: streams.maxByOrNull { it.seeders }
-                if (best == null || best.infoHash.isBlank()) {
+                val best = StreamPicker.pickBest(streams)
+                if (best == null) {
                     statusText = "No playable sources found yet."
                 } else {
                     statusText = null
@@ -95,7 +117,8 @@ fun DetailScreen(vm: MobileViewModel, item: MediaItemDto) {
                             isLocal = best.isLocal,
                             season = season,
                             episode = episode,
-                            posterPath = details?.posterPath ?: item.resolvedPosterPath
+                            posterPath = details?.posterPath ?: item.resolvedPosterPath,
+                            directUrl = best.directUrl
                         )
                     )
                 }
@@ -181,6 +204,10 @@ fun DetailScreen(vm: MobileViewModel, item: MediaItemDto) {
                 OutlinedButton(
                     onClick = {
                         if (busyWatchlist) return@OutlinedButton
+                        if (vm.demoMode) {
+                            inWatchlist = vm.toggleDemoWatchlist(item)
+                            return@OutlinedButton
+                        }
                         scope.launch {
                             busyWatchlist = true
                             runCatching {

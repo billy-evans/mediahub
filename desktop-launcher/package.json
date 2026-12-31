@@ -1,6 +1,6 @@
 {
   "name": "mediahub-launcher",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "author": "MediaHub Contributors",
   "description": "MediaHub Desktop Launcher — Steam/Epic-grade self-updating cinema hub for Windows, macOS, and Linux",
   "main": "src/main.js",
@@ -38,17 +38,24 @@
       "target": [
         {
           "target": "nsis",
-          "arch": ["x64"]
+          "arch": [
+            "x64"
+          ]
         }
       ]
     },
     "mac": {
       "category": "public.app-category.entertainment",
-      "target": ["dmg"]
+      "target": [
+        "dmg"
+      ]
     },
     "linux": {
       "category": "AudioVideo",
-      "target": ["AppImage", "deb"]
+      "target": [
+        "AppImage",
+        "deb"
+      ]
     },
     "nsis": {
       "oneClick": true,

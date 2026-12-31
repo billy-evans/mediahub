@@ -13,6 +13,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import local.mediahub.mobile.BuildConfig
+import local.mediahub.mobile.core.PlatformUpdater
 import local.mediahub.mobile.ui.MobileViewModel
 import local.mediahub.mobile.ui.theme.MediaHubColors
 
@@ -35,6 +36,32 @@ fun SettingsScreen(vm: MobileViewModel) {
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold
         )
+
+        // Demo Mode Exit Banner
+        if (vm.demoMode) {
+            Surface(
+                color = MediaHubColors.Surface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MediaHubColors.Accent),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("DEMO MODE", color = MediaHubColors.Accent, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
+                    Text(
+                        "You are browsing built-in public-domain Open Movies. Connect your own MediaHub server anytime.",
+                        color = MediaHubColors.TextMuted,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = { vm.exitDemoMode() },
+                        colors = ButtonDefaults.buttonColors(containerColor = MediaHubColors.Accent, contentColor = MediaHubColors.TextPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Exit Demo / Connect Server", fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
 
         // Server Auto-Route Card
         Surface(
@@ -105,42 +132,44 @@ fun SettingsScreen(vm: MobileViewModel) {
             }
         }
 
-        // OTA Updates Card
-        Surface(
-            color = MediaHubColors.Surface,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, MediaHubColors.Border),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("APP UPDATES", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
-                Text(
-                    "MediaHub Cinema v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
-                    color = MediaHubColors.TextPrimary,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = TextOverflow.Ellipsis
-                )
-                vm.updateStatus?.let { st ->
-                    Text(st, color = MediaHubColors.TextMuted, style = MaterialTheme.typography.bodySmall)
-                }
-                Button(
-                    onClick = { vm.checkAndInstallUpdate() },
-                    enabled = !vm.updateBusy,
-                    colors = ButtonDefaults.buttonColors(containerColor = MediaHubColors.LocalBlue, contentColor = MediaHubColors.TextPrimary),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
+        // OTA Updates Card (hidden in Play Store distribution flavor)
+        if (PlatformUpdater.isSelfUpdateSupported && !vm.demoMode) {
+            Surface(
+                color = MediaHubColors.Surface,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, MediaHubColors.Border),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("APP UPDATES", color = MediaHubColors.TextDim, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
                     Text(
-                        when {
-                            vm.updateBusy -> "Working…"
-                            vm.availableUpdate != null -> "Install v${vm.availableUpdate!!.versionName}"
-                            else -> "Check OTA Update"
-                        },
-                        fontWeight = FontWeight.Bold,
+                        "MediaHub Cinema v${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE})",
+                        color = MediaHubColors.TextPrimary,
+                        style = MaterialTheme.typography.bodySmall,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
+                    vm.updateStatus?.let { st ->
+                        Text(st, color = MediaHubColors.TextMuted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(
+                        onClick = { vm.checkAndInstallUpdate() },
+                        enabled = !vm.updateBusy,
+                        colors = ButtonDefaults.buttonColors(containerColor = MediaHubColors.LocalBlue, contentColor = MediaHubColors.TextPrimary),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            when {
+                                vm.updateBusy -> "Working…"
+                                vm.availableUpdate != null -> "Install v${vm.availableUpdate!!.versionName}"
+                                else -> "Check OTA Update"
+                            },
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }

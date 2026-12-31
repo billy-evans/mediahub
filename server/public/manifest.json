@@ -1,14 +1,21 @@
 {
+  "id": "/",
   "name": "MediaHub Streaming",
   "short_name": "MediaHub",
   "description": "Self-hosted multi-user media streaming and discovery platform.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#07080c",
-  "theme_color": "#07080c",
+  "background_color": "#07080C",
+  "theme_color": "#07080C",
   "orientation": "any",
   "icons": [
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/icon-192.png",
       "sizes": "192x192",

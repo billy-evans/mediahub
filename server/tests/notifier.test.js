@@ -127,6 +127,55 @@ async function test(name, fn) {
     assert.strictEqual(attempts, 2);
   });
 
+  await test('Two-channel Discord routing sends ops health to DISCORD_WEBHOOK_URL and releases to DISCORD_MEDIAHUB_WEBHOOK_URL', async () => {
+    const calls = [];
+    const n = createNotifier({
+      discordWebhookUrl: 'https://discord.example/api/webhooks/ops/111',
+      discordMediaHubWebhookUrl: 'https://discord.example/api/webhooks/mediahub/222',
+      ntfyTopic: '',
+      statDiskFn: (p) => (p === '/' ? { path: '/', freeBytes: 2e9, totalBytes: 100e9, freePercent: 2 } : null),
+      latestBackupAgeHoursFn: () => 5,
+      fetchFn: async (url, init) => {
+        calls.push({ url, body: JSON.parse(init.body) });
+        return { ok: true, status: 200 };
+      }
+    });
+
+    await n.checkHealth();
+    await n.notifyBuildPublished('desktop', 'v3.2.0', 'Native Gemini Chat + TV Inspector');
+
+    assert.strictEqual(calls.length, 2);
+    assert.strictEqual(calls[0].url, 'https://discord.example/api/webhooks/ops/111');
+    assert.strictEqual(calls[0].body.username, 'MediaHub Ops');
+    assert.strictEqual(calls[1].url, 'https://discord.example/api/webhooks/mediahub/222');
+    assert.strictEqual(calls[1].body.username, 'MediaHub Releases');
+  });
+
+  await test('DISCORD_MEDIAHUB_WEBHOOK_URL unset falls back to DISCORD_WEBHOOK_URL; mediahub-only config works', async () => {
+    const fallbackCalls = [];
+    const nFallback = createNotifier({
+      discordWebhookUrl: 'https://discord.example/api/webhooks/ops/111',
+      discordMediaHubWebhookUrl: '',
+      ntfyTopic: '',
+      fetchFn: async (url) => { fallbackCalls.push(url); return { ok: true, status: 200 }; }
+    });
+    const r1 = await nFallback.notifyBuildPublished('mobile', 'v2.0.0', 'Play Store ready');
+    assert.strictEqual(r1.sent, true);
+    assert.deepStrictEqual(fallbackCalls, ['https://discord.example/api/webhooks/ops/111']);
+
+    const mediaOnlyCalls = [];
+    const nMediaOnly = createNotifier({
+      discordWebhookUrl: '',
+      discordMediaHubWebhookUrl: 'https://discord.example/api/webhooks/mediahub/222',
+      ntfyTopic: '',
+      fetchFn: async (url) => { mediaOnlyCalls.push(url); return { ok: true, status: 200 }; }
+    });
+    assert.strictEqual(nMediaOnly.isConfigured(), true);
+    const r2 = await nMediaOnly.notifyBuildPublished('tv', 'v3.2.0', 'Release');
+    assert.strictEqual(r2.sent, true);
+    assert.deepStrictEqual(mediaOnlyCalls, ['https://discord.example/api/webhooks/mediahub/222']);
+  });
+
   console.log(`\n${passed}/${passed + failed} notifier tests passed.`);
   if (failed > 0) process.exit(1);
 })();

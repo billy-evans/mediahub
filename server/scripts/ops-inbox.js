@@ -10,6 +10,10 @@ const {
   normalizeState,
   computeSummary
 } = require('../lib/ops-inbox');
+const {
+  CHATS_SETTINGS_KEY,
+  normalizeChatsState
+} = require('../lib/inbox-chat');
 
 function loadDotEnv(envPath) {
   if (!fs.existsSync(envPath)) return;
@@ -59,6 +63,21 @@ async function writeState(pool, state) {
   return clean;
 }
 
+async function readChatsSummary(pool) {
+  const { rows } = await pool.query(
+    'SELECT value FROM system_settings WHERE key = $1 LIMIT 1',
+    [CHATS_SETTINGS_KEY]
+  );
+  const state = normalizeChatsState(rows[0]?.value || {});
+  return state.threads.map((t) => ({
+    id: t.id,
+    title: t.title,
+    updatedAt: t.updatedAt,
+    messageCount: t.messages.length,
+    latestMessages: t.messages.slice(-2)
+  }));
+}
+
 function parseFlags(argv) {
   const out = {};
   for (let i = 0; i < argv.length; i++) {
@@ -74,16 +93,22 @@ function parseFlags(argv) {
 
 (async () => {
   const [cmd, ...rest] = process.argv.slice(2);
-  if (!cmd || !['read', 'seed', 'push-update', 'ack-notes'].includes(cmd)) {
-    console.error('Usage: node scripts/ops-inbox.js <read|seed <file|->|push-update --version vX --summary "..." [--optional] [--rollback "..."]|ack-notes>');
+  if (!cmd || !['read', 'seed', 'push-update', 'ack-notes', 'sync-context'].includes(cmd)) {
+    console.error('Usage: node scripts/ops-inbox.js <read|seed <file|->|push-update --version vX --summary "..." [--optional] [--rollback "..."]|ack-notes|sync-context <text|->>');
     process.exit(1);
   }
 
   const pool = createDbPool();
   try {
     if (cmd === 'read') {
+      const [state, chats] = await Promise.all([readState(pool), readChatsSummary(pool)]);
+      console.log(JSON.stringify({ ...state, summary: computeSummary(state), chats }, null, 2));
+    } else if (cmd === 'sync-context') {
+      const text = rest[0] === '-' ? fs.readFileSync(0, 'utf8') : rest.join(' ');
+      if (!text || !text.trim()) throw new Error('Provide context text or "-" for stdin');
       const state = await readState(pool);
-      console.log(JSON.stringify({ ...state, summary: computeSummary(state) }, null, 2));
+      const saved = await writeState(pool, { ...state, swarmContext: text.trim() });
+      console.log(JSON.stringify({ ok: true, swarmContextLength: saved.swarmContext.length }));
     } else if (cmd === 'seed') {
       const src = rest[0];
       if (!src) throw new Error('Provide JSON file path or "-" for stdin');

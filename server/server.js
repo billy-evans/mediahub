@@ -26,6 +26,7 @@ const { createNotifier } = require('./lib/notifier');
 const { normalizeQualityPreset, buildTranscodeFfmpegArgs } = require('./lib/stream-quality');
 const { isPrivateLanRequest } = require('./lib/lan-guard');
 const { createOpsInboxRouter } = require('./lib/ops-inbox');
+const { createInboxChatRouter } = require('./lib/inbox-chat');
 const { createDownloadProbe, getRemuxCandidatePath, matchDriveForPath } = require('./lib/download-probe');
 
 const app = express();
@@ -2553,7 +2554,25 @@ const tvControl = createTvControlPlane({
 });
 app.use(tvControl.router);
 app.use(createOpsInboxRouter({ pool, requireAdmin, logAuditEvent }).router);
+app.use(createInboxChatRouter({
+  pool,
+  requireAdmin,
+  logAuditEvent,
+  getHealthSnapshot: async () => {
+    let dbOk = false;
+    try {
+      await pool.query('SELECT 1');
+      dbOk = true;
+    } catch (_) {
+      dbOk = false;
+    }
+    return { ok: dbOk, uptimeSec: Math.round(process.uptime()), dbOk };
+  }
+}).router);
 app.use(createUpdatesRouter().router);
+app.get('/manifest.webmanifest', (_req, res) => {
+  res.type('application/manifest+json').sendFile(path.join(__dirname, 'public', 'manifest.json'));
+});
 app.get('/health', async (_req, res) => {
   const uptimeSec = Math.round(process.uptime());
   res.setHeader('Cache-Control', 'no-store');
