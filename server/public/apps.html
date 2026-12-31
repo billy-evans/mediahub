@@ -4,7 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#07080C" />
-  <title>MediaHub — Apps &amp; 1-Click Install Hub</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+  <title>Install MediaHub</title>
   <style>
     :root {
       --bg: #07080C;
@@ -20,8 +23,9 @@
       --warn: #F59E0B;
       --danger: #EF4444;
       --border: rgba(255, 255, 255, 0.09);
-      --border-strong: rgba(255, 255, 255, 0.24);
+      --border-strong: rgba(255, 255, 255, 0.20);
     }
+
     * { box-sizing: border-box; }
     html, body {
       margin: 0;
@@ -30,174 +34,296 @@
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
       line-height: 1.5;
       overflow-x: hidden;
     }
-    button:focus-visible, a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    body {
+      background-image: radial-gradient(circle at 50% 0%, rgba(229, 9, 20, 0.14) 0%, transparent 56%);
+      display: flex;
+      flex-direction: column;
+    }
+    .hidden { display: none !important; }
 
     .navbar {
       position: sticky;
       top: 0;
-      z-index: 20;
-      background: var(--surface);
-      border-bottom: 1px solid var(--border);
-      padding: 0.75rem 1.25rem;
+      z-index: 40;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.75rem;
       flex-wrap: wrap;
+      gap: 0.65rem;
+      padding: 0.78rem clamp(1rem, 3vw, 2rem);
+      background: rgba(7, 8, 12, 0.90);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
     }
     .brand {
       display: inline-flex;
       align-items: center;
-      gap: 0.55rem;
+      gap: 0.5rem;
       color: var(--text);
       text-decoration: none;
-      font-weight: 900;
-      letter-spacing: 0.08em;
-      font-size: 0.95rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      font-size: 1rem;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .brand-icon {
-      width: 28px;
-      height: 28px;
+      width: 26px;
+      height: 26px;
       border-radius: 7px;
       background: var(--accent);
       display: inline-flex;
       align-items: center;
       justify-content: center;
       font-size: 0.8rem;
+      flex-shrink: 0;
     }
-    .nav-links { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.32rem;
+      padding: 0.22rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--elevated);
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+      line-height: 1.25;
+    }
+    .badge-ok { background: rgba(16, 185, 129, 0.14); border-color: rgba(16, 185, 129, 0.40); color: var(--ok); }
+    .badge-blue { background: rgba(59, 130, 246, 0.15); border-color: rgba(59, 130, 246, 0.42); color: var(--blue); }
+    .badge-red { background: rgba(229, 9, 20, 0.16); border-color: rgba(229, 9, 20, 0.42); color: var(--text); }
 
     .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 0.4rem;
-      padding: 0.5rem 0.9rem;
-      border-radius: 8px;
-      border: 1px solid var(--border-strong);
+      padding: 0.44rem 0.82rem;
+      border-radius: 9px;
+      border: 1px solid var(--border);
       background: var(--elevated);
       color: var(--text);
-      text-decoration: none;
-      font-size: 0.83rem;
+      font: inherit;
+      font-size: 0.8rem;
       font-weight: 700;
+      text-decoration: none;
       cursor: pointer;
       white-space: nowrap;
-      transition: background 140ms ease, border-color 140ms ease;
+      flex-shrink: 0;
+      transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
     }
-    .btn:hover { background: var(--hover); }
-    .btn-sm { padding: 0.38rem 0.7rem; font-size: 0.78rem; }
-    .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--text); }
-    .btn-primary:hover { filter: brightness(1.08); background: var(--accent); }
-    .btn-blue { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.5); }
-    .btn-blue:hover { background: rgba(59, 130, 246, 0.28); }
-    .btn-ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      padding: 0.2rem 0.55rem;
-      border-radius: 999px;
-      font-size: 0.7rem;
-      font-weight: 700;
-      white-space: nowrap;
-      background: var(--elevated);
-      border: 1px solid var(--border);
-      color: var(--muted);
-    }
-    .badge-ok { background: rgba(16, 185, 129, 0.16); border-color: rgba(16, 185, 129, 0.45); color: var(--text); }
-    .badge-blue { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.5); color: var(--text); }
-    .badge-red { background: rgba(229, 9, 20, 0.16); border-color: rgba(229, 9, 20, 0.5); color: var(--text); }
+    .btn:hover { background: var(--hover); border-color: var(--border-strong); }
+    .btn:active { transform: translateY(1px); }
+    .btn-sm { padding: 0.36rem 0.68rem; font-size: 0.76rem; }
+    .btn-blue { background: rgba(59, 130, 246, 0.16); border-color: rgba(59, 130, 246, 0.45); }
+    .btn-blue:hover { background: rgba(59, 130, 246, 0.28); border-color: var(--blue); }
 
     main {
-      max-width: 1120px;
+      flex: 1;
+      width: 100%;
+      max-width: 720px;
       margin: 0 auto;
-      padding: 1.75rem 1.25rem 3.5rem;
+      padding: clamp(2rem, 6vh, 4rem) clamp(1rem, 3vw, 1.5rem) 3rem;
       display: flex;
       flex-direction: column;
-      gap: 1.35rem;
+      align-items: center;
+      gap: 1.4rem;
     }
 
-    .hero {
+    .hero-install-card {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: clamp(1.75rem, 4.5vw, 2.75rem) clamp(1.25rem, 4vw, 2.25rem);
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .hero-pills {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .hero-install-card h1 {
+      margin: 0;
+      font-size: clamp(1.65rem, 4vw, 2.25rem);
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+    }
+
+    .hero-subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.94rem;
+      max-width: 48ch;
+    }
+
+    .btn-hero-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.55rem;
+      margin-top: 0.35rem;
+      padding: 0.92rem 1.85rem;
+      border-radius: 12px;
+      border: 1px solid var(--accent);
+      background: var(--accent);
+      color: var(--text);
+      font: inherit;
+      font-size: 1rem;
+      font-weight: 800;
+      text-decoration: none;
+      cursor: pointer;
+      white-space: nowrap;
+      max-width: 100%;
+      transition: filter 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+    }
+    .btn-hero-primary:hover { filter: brightness(1.08); border-color: var(--text); }
+    .btn-hero-primary:active { transform: translateY(1px); }
+
+    .hero-meta-line {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--dim);
+    }
+
+    .ios-sheet {
+      width: 100%;
+      margin-top: 0.5rem;
+      background: var(--elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .ios-sheet strong { font-size: 0.9rem; }
+    .ios-sheet ol {
+      margin: 0;
+      padding-left: 1.25rem;
+      color: var(--muted);
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .other-drawer {
+      width: 100%;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 1.65rem 1.75rem;
+      overflow: hidden;
+    }
+    .other-drawer summary {
+      list-style: none;
+      cursor: pointer;
+      padding: 0.88rem 1.1rem;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1.25rem;
-      flex-wrap: wrap;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--muted);
+      user-select: none;
     }
-    .hero h1 { margin: 0.45rem 0 0.35rem; font-size: clamp(1.4rem, 3vw, 1.9rem); }
-    .hero p { margin: 0; color: var(--muted); max-width: 640px; font-size: 0.92rem; }
+    .other-drawer summary::-webkit-details-marker { display: none; }
+    .other-drawer summary:hover { background: var(--elevated); color: var(--text); }
+    .other-drawer[open] summary {
+      border-bottom: 1px solid var(--border);
+      color: var(--text);
+    }
+    .drawer-caret {
+      transition: transform 0.16s ease;
+      font-size: 0.78rem;
+    }
+    .other-drawer[open] .drawer-caret { transform: rotate(180deg); }
 
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 1.1rem;
-    }
-    @media (max-width: 780px) {
-      .grid { grid-template-columns: 1fr; }
-    }
-
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 1.35rem;
+    .platform-list {
       display: flex;
       flex-direction: column;
-      gap: 0.85rem;
+      padding: 0.45rem 0.65rem 0.65rem;
+      gap: 0.45rem;
     }
-    .card-head {
+    .platform-row {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       justify-content: space-between;
       gap: 0.65rem;
-    }
-    .card-title { margin: 0; font-size: 1.08rem; font-weight: 800; }
-    .card-desc { margin: 0; color: var(--muted); font-size: 0.86rem; }
-    .meta-box {
+      flex-wrap: wrap;
+      padding: 0.62rem 0.72rem;
+      border-radius: 10px;
       background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 9px;
-      padding: 0.65rem 0.8rem;
-      font-size: 0.76rem;
-      color: var(--muted);
+      min-width: 0;
+    }
+    .platform-info {
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: 0.18rem;
+      min-width: 0;
+      flex: 1 1 200px;
     }
-    .sha-line {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 0.7rem;
-      color: var(--dim);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .actions {
+    .platform-name-line {
       display: flex;
+      align-items: center;
+      gap: 0.45rem;
       flex-wrap: wrap;
-      gap: 0.5rem;
-      margin-top: auto;
+      font-size: 0.86rem;
+      font-weight: 700;
     }
+    .platform-sub {
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .platform-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+    }
+
     .toast {
       position: fixed;
-      right: 1.25rem;
-      bottom: 1.25rem;
+      right: 1.15rem;
+      bottom: 1.15rem;
       background: var(--elevated);
       border: 1px solid var(--blue);
       color: var(--text);
-      padding: 0.6rem 1rem;
+      padding: 0.58rem 0.95rem;
       border-radius: 9px;
       font-size: 0.82rem;
       font-weight: 700;
       display: none;
-      z-index: 50;
+      z-index: 60;
     }
     .toast.show { display: block; }
   </style>
@@ -206,135 +332,152 @@
   <header class="navbar">
     <a href="/" class="brand">
       <span class="brand-icon" aria-hidden="true">▶</span>
-      <span>MEDIAHUB APPS</span>
+      <span>MEDIAHUB</span>
     </a>
     <nav class="nav-links" aria-label="Navigation">
-      <span id="serverHealthPill" class="badge" style="white-space: nowrap;">Checking server…</span>
-      <a href="/tv-control" class="btn btn-blue btn-sm">TV Control Studio</a>
+      <span id="serverHealthPill" class="badge">Checking server…</span>
+      <a href="/tv-control" class="btn btn-sm">TV Studio</a>
       <a href="/inbox" class="btn btn-sm">Inbox</a>
-      <a href="/admin.html" class="btn btn-sm">Admin</a>
-      <a href="/" class="btn btn-sm">Cinema Home</a>
+      <a href="/" class="btn btn-sm">Home</a>
     </nav>
   </header>
 
   <main>
-    <section class="hero">
-      <div>
-        <span class="badge badge-red">1-CLICK AUTO-UPDATING ECOSYSTEM</span>
-        <h1>Install MediaHub on Every Device</h1>
-        <p>Install once on any TV, phone, desktop, or laptop — every client checks for SHA-256 verified updates automatically so you never need manual downloads again.</p>
+    <section class="hero-install-card" aria-label="Smart MediaHub Installer">
+      <div class="hero-pills">
+        <span id="detectedOsPill" class="badge badge-blue">Detecting device…</span>
+        <span id="primaryVersionPill" class="badge">Syncing latest…</span>
       </div>
-      <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-        <span id="hubStatusBadge" class="badge">Syncing manifest…</span>
-        <button type="button" id="refreshBtn" class="btn btn-sm">Refresh</button>
+      <h1>Install MediaHub</h1>
+      <p id="primarySubtitle" class="hero-subtitle">Install once — every app updates automatically with SHA-256 verification.</p>
+
+      <a id="primaryInstallBtn" href="/" class="btn-hero-primary">Download MediaHub</a>
+      <p id="primaryMetaLine" class="hero-meta-line">Auto-detected for your device</p>
+
+      <div id="iosInstallSheet" class="ios-sheet hidden" role="region" aria-label="iOS Install Steps">
+        <strong>Install on iPhone or iPad (2 quick steps)</strong>
+        <ol>
+          <li>Open MediaHub in <strong>Safari</strong> and tap the <strong>Share</strong> button at the bottom of the screen.</li>
+          <li>Scroll down and tap <strong>Add to Home Screen</strong>, then tap <strong>Add</strong>.</li>
+        </ol>
+        <div>
+          <a href="/" class="btn btn-blue btn-sm">Open MediaHub Web App →</a>
+        </div>
       </div>
     </section>
 
-    <section class="grid" aria-label="Platform installers">
-      <!-- ANDROID TV -->
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Android TV &amp; Google TV</h2>
-            <p class="card-desc">Native Kotlin + Jetpack Compose 4K HDR app with 104 live layouts and built-in 1-click OTA updates.</p>
+    <details id="otherPlatformsDrawer" class="other-drawer">
+      <summary>
+        <span>Other platforms &amp; emulator tools</span>
+        <span class="drawer-caret" aria-hidden="true">▾</span>
+      </summary>
+      <div class="platform-list">
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>Windows Desktop</span>
+              <span id="winBadge" class="badge">GitHub Releases</span>
+            </div>
+            <span class="platform-sub">Native Electron desktop app (.exe) with automatic updates</span>
           </div>
-          <span id="tvBadge" class="badge">Checking…</span>
+          <div class="platform-actions">
+            <a id="winDownloadLink" href="#" class="btn btn-sm">Download .exe</a>
+          </div>
         </div>
-        <div id="tvMeta" class="meta-box">Loading latest TV build…</div>
-        <div class="actions">
-          <a id="tvDirectBtn" href="/api/updates/download/tv" class="btn btn-primary">Download TV APK</a>
-          <button type="button" id="tvCopyBtn" class="btn btn-sm">Copy Direct Link</button>
-          <button type="button" id="tvShaBtn" class="btn btn-sm">Copy SHA-256</button>
-        </div>
-      </article>
 
-      <!-- ANDROID PHONE / MOBILE CINEMA -->
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">MediaHub Mobile Cinema (Android Phone)</h2>
-            <p class="card-desc">Dedicated touch-first Kotlin + Compose + Media3 ExoPlayer cinema app with Smart Auto-Route &amp; 1-click OTA updates.</p>
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>Linux Desktop</span>
+              <span id="linuxBadge" class="badge">GitHub Releases</span>
+            </div>
+            <span class="platform-sub">Native Electron desktop app (.AppImage)</span>
           </div>
-          <span id="mobileCinemaBadge" class="badge">Checking…</span>
+          <div class="platform-actions">
+            <a id="linuxDownloadLink" href="#" class="btn btn-sm">Download .AppImage</a>
+          </div>
         </div>
-        <div id="mobileCinemaMeta" class="meta-box">Loading latest Mobile Cinema build…</div>
-        <div class="actions">
-          <a id="mobileCinemaDirectBtn" href="/api/updates/download/mobile-cinema" class="btn btn-primary">Download Mobile Cinema APK</a>
-          <button type="button" id="mobileCinemaCopyBtn" class="btn btn-sm">Copy Direct Link</button>
-          <button type="button" id="mobileCinemaShaBtn" class="btn btn-sm">Copy SHA-256</button>
-        </div>
-      </article>
 
-      <!-- ANDROID PHONE / WATCHTOWER -->
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Android Phone (Watchtower Mobile)</h2>
-            <p class="card-desc">Cinema-styled companion app for live server health, storage/backups, native TV Remote &amp; 1-click OTA updates.</p>
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>macOS Desktop</span>
+              <span id="macBadge" class="badge">GitHub Releases</span>
+            </div>
+            <span class="platform-sub">Native desktop app (.dmg) via GitHub Releases</span>
           </div>
-          <span id="mobileBadge" class="badge">Checking…</span>
+          <div class="platform-actions">
+            <a id="macDownloadLink" href="#" target="_blank" rel="noopener" class="btn btn-sm">Releases ↗</a>
+          </div>
         </div>
-        <div id="mobileMeta" class="meta-box">Loading latest mobile build…</div>
-        <div class="actions">
-          <a id="mobileDirectBtn" href="/api/updates/download/mobile" class="btn btn-primary">Download Mobile APK</a>
-          <button type="button" id="mobileCopyBtn" class="btn btn-sm">Copy Direct Link</button>
-          <button type="button" id="mobileShaBtn" class="btn btn-sm">Copy SHA-256</button>
-        </div>
-      </article>
 
-      <!-- DESKTOP LAUNCHER -->
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Desktop Launcher (Windows, macOS, Linux)</h2>
-            <p class="card-desc">Steam/Epic-style dark cinema desktop hub with embedded 4K player, TV Control Studio &amp; 1-click GitHub auto-updater.</p>
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>Android Phone (Mobile Cinema)</span>
+              <span id="mobileCinemaBadge" class="badge">Checking…</span>
+            </div>
+            <span id="mobileCinemaSub" class="platform-sub">Standalone Kotlin + Compose + ExoPlayer cinema app</span>
           </div>
-          <span id="desktopBadge" class="badge badge-blue">GitHub Releases</span>
+          <div class="platform-actions">
+            <a id="mobileCinemaDownloadLink" href="/api/updates/download/mobile-cinema" class="btn btn-sm">Download APK</a>
+          </div>
         </div>
-        <div id="desktopMeta" class="meta-box">Checking GitHub Releases for latest Windows, macOS &amp; Linux installers…</div>
-        <div id="desktopActions" class="actions">
-          <a id="desktopReleasesBtn" href="#" target="_blank" rel="noopener" class="btn btn-blue">Open GitHub Releases ↗</a>
-        </div>
-      </article>
 
-      <!-- WINDOWS 1-CLICK ANDROID EMULATOR -->
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">Windows 1-Click Android Emulator</h2>
-            <p class="card-desc">Test &amp; run MediaHub TV, Mobile Cinema, and Watchtower right on Windows with automatic AVD setup &amp; SHA-256 verified APK installs.</p>
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>Android TV &amp; Google TV</span>
+              <span id="tvBadge" class="badge">Checking…</span>
+            </div>
+            <span id="tvSub" class="platform-sub">4K HDR native TV app with 1-click in-app OTA</span>
           </div>
-          <span class="badge badge-blue">PowerShell · Win 10/11</span>
+          <div class="platform-actions">
+            <a href="/api/updates/download/tv" class="btn btn-sm">Download APK</a>
+          </div>
         </div>
-        <div class="meta-box">
-          <span><strong>Script:</strong> <code>MediaHub-Emulator.ps1</code> (works on LAN, Tailscale, or Public HTTPS)</span>
-          <span id="emulatorCmdPreview" class="sha-line">irm …/downloads/MediaHub-Emulator.ps1 | iex</span>
-        </div>
-        <div class="actions">
-          <a href="/downloads/MediaHub-Emulator.ps1" download="MediaHub-Emulator.ps1" class="btn btn-blue">Download .ps1</a>
-          <button type="button" id="emulatorCopyCmdBtn" class="btn btn-sm">Copy 1-Line PowerShell Command</button>
-        </div>
-      </article>
 
-      <!-- IPHONE / IPAD / BROWSER PWA -->
-      <article class="card">
-        <div class="card-head">
-          <div>
-            <h2 class="card-title">iPhone, iPad &amp; Any Browser (PWA)</h2>
-            <p class="card-desc">Zero install fees, zero App Store delays — updates automatically on every launch across Firefox, Safari, Chrome, and Edge.</p>
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>Watchtower Mobile Companion</span>
+              <span id="mobileBadge" class="badge">Checking…</span>
+            </div>
+            <span id="mobileSub" class="platform-sub">Server ops, Ops Inbox, storage cleanup &amp; TV Remote</span>
           </div>
-          <span class="badge badge-ok">Always Live</span>
+          <div class="platform-actions">
+            <a href="/api/updates/download/mobile" class="btn btn-sm">Download APK</a>
+          </div>
         </div>
-        <div class="meta-box">
-          <span><strong>iPhone / iPad:</strong> Open MediaHub in Safari → tap <strong>Share</strong> → <strong>Add to Home Screen</strong>.</span>
-          <span><strong>Desktop Browser:</strong> Open MediaHub → click the address-bar <strong>Install App</strong> icon.</span>
+
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>iPhone / iPad &amp; Browser Web App</span>
+              <span class="badge badge-ok">Always Live</span>
+            </div>
+            <span class="platform-sub">Safari Share → Add to Home Screen, or launch in any browser</span>
+          </div>
+          <div class="platform-actions">
+            <a href="/" class="btn btn-sm">Launch Web App</a>
+          </div>
         </div>
-        <div class="actions">
-          <a href="/" class="btn btn-ok">Launch Web Cinema</a>
-          <a href="/tv-control" class="btn btn-sm">Open TV Control Studio</a>
+
+        <div class="platform-row">
+          <div class="platform-info">
+            <div class="platform-name-line">
+              <span>Windows 1-Click Android Emulator</span>
+              <span class="badge badge-blue">PowerShell</span>
+            </div>
+            <span class="platform-sub"><code>MediaHub-Emulator.ps1</code> — auto-installs TV &amp; Phone AVDs + APKs</span>
+          </div>
+          <div class="platform-actions">
+            <a href="/downloads/MediaHub-Emulator.ps1" download="MediaHub-Emulator.ps1" class="btn btn-blue btn-sm">Download .ps1</a>
+            <button type="button" id="emulatorCopyCmdBtn" class="btn btn-sm">Copy 1-Line Cmd</button>
+          </div>
         </div>
-      </article>
-    </section>
+      </div>
+    </details>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -343,10 +486,16 @@
     (function () {
       'use strict';
       const $ = (id) => document.getElementById(id);
-      const state = { tvSha: '', mobileSha: '', mobileCinemaSha: '' };
+
+      const state = {
+        platform: 'web',
+        channels: {},
+        desktopRelease: { tag: '', winUrl: '', linuxUrl: '', macUrl: '', releasesUrl: '' }
+      };
 
       function showToast(msg) {
         const t = $('toast');
+        if (!t) return;
         t.textContent = msg;
         t.classList.add('show');
         clearTimeout(showToast._tid);
@@ -355,18 +504,106 @@
 
       function fmtBytes(b) {
         const n = Number(b) || 0;
-        if (n <= 0) return '—';
+        if (n <= 0) return '';
         if (n >= 1e6) return `${(n / 1e6).toFixed(1)} MB`;
         return `${Math.round(n / 1e3)} KB`;
       }
 
-      async function copyText(val, label) {
-        if (!val) { showToast(`No ${label} available yet`); return; }
-        try {
-          await navigator.clipboard.writeText(val);
-          showToast(`Copied ${label}`);
-        } catch (_) {
-          showToast('Copy failed — check browser permissions');
+      function detectPlatform() {
+        const ua = navigator.userAgent || '';
+        const uaPlat = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+        if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) {
+          return 'ios';
+        }
+        if (/AFT|GoogleTV|Android TV|BRAVIA|MIBOX|SHIELD|SmartTV|CrKey/i.test(ua) || (/Android/i.test(ua) && /\bTV\b/i.test(ua))) {
+          return 'android-tv';
+        }
+        if (/Android/i.test(ua)) return 'android';
+        if (/Win/i.test(uaPlat) || /Windows/i.test(ua)) return 'windows';
+        if (/Mac/i.test(uaPlat) || /Mac OS X/i.test(ua)) return 'macos';
+        if (/Linux/i.test(uaPlat) || /Linux/i.test(ua)) return 'linux';
+        return 'windows';
+      }
+
+      function renderPrimaryCta() {
+        const p = state.platform;
+        const ch = state.channels;
+        const rel = state.desktopRelease;
+        const btn = $('primaryInstallBtn');
+        const osPill = $('detectedOsPill');
+        const verPill = $('primaryVersionPill');
+        const sub = $('primarySubtitle');
+        const meta = $('primaryMetaLine');
+        const iosSheet = $('iosInstallSheet');
+
+        btn.removeAttribute('download');
+        btn.removeAttribute('target');
+        btn.removeAttribute('rel');
+        btn.onclick = null;
+        if (iosSheet) iosSheet.classList.add('hidden');
+
+        if (p === 'windows') {
+          osPill.textContent = 'Windows Detected';
+          verPill.textContent = rel.tag || 'Latest Release';
+          verPill.className = rel.tag ? 'badge badge-ok' : 'badge';
+          sub.textContent = 'True-Native Windows desktop app with Smart Auto-Route and 1-click auto-updates.';
+          btn.textContent = 'Download MediaHub for Windows';
+          btn.href = rel.winUrl || rel.releasesUrl || '/downloads/MediaHub-Emulator.ps1';
+          if (!rel.winUrl && rel.releasesUrl) { btn.target = '_blank'; btn.rel = 'noopener'; }
+          meta.textContent = rel.winUrl ? 'Direct .exe installer · Auto-updates built in' : 'Opens latest GitHub Release installer';
+        } else if (p === 'linux') {
+          osPill.textContent = 'Linux Detected';
+          verPill.textContent = rel.tag || 'Latest Release';
+          verPill.className = rel.tag ? 'badge badge-ok' : 'badge';
+          sub.textContent = 'True-Native Linux desktop AppImage with Smart Auto-Route and auto-updates.';
+          btn.textContent = 'Download MediaHub for Linux';
+          btn.href = rel.linuxUrl || rel.releasesUrl || '/';
+          if (!rel.linuxUrl && rel.releasesUrl) { btn.target = '_blank'; btn.rel = 'noopener'; }
+          meta.textContent = rel.linuxUrl ? 'Direct .AppImage · Auto-updates built in' : 'Opens latest GitHub Release installer';
+        } else if (p === 'macos') {
+          osPill.textContent = 'macOS Detected';
+          verPill.textContent = rel.tag || 'Latest Release';
+          verPill.className = rel.tag ? 'badge badge-ok' : 'badge';
+          sub.textContent = 'True-Native macOS desktop app with Smart Auto-Route.';
+          btn.textContent = 'Download MediaHub for macOS';
+          btn.href = rel.macUrl || rel.releasesUrl || '/';
+          if (!rel.macUrl && rel.releasesUrl) { btn.target = '_blank'; btn.rel = 'noopener'; }
+          meta.textContent = rel.macUrl ? 'Direct .dmg installer' : 'Opens GitHub Releases for macOS';
+        } else if (p === 'android-tv') {
+          const tv = ch.tv || {};
+          osPill.textContent = 'Android TV Detected';
+          verPill.textContent = tv.available ? `v${tv.versionName} · Build ${tv.buildCode}` : 'TV APK';
+          verPill.className = tv.available ? 'badge badge-ok' : 'badge';
+          sub.textContent = 'Native 4K HDR Android TV app with 1-click in-app OTA updates.';
+          btn.textContent = 'Download MediaHub for Android TV';
+          btn.href = '/api/updates/download/tv';
+          meta.textContent = tv.sizeBytes ? `${tv.fileName} · ${fmtBytes(tv.sizeBytes)} · SHA-256 verified` : 'Direct signed Android TV APK';
+        } else if (p === 'android') {
+          const mc = ch.mobileCinema || {};
+          const mob = ch.mobile || {};
+          const useCinema = Boolean(mc.available);
+          const pick = useCinema ? mc : mob;
+          osPill.textContent = 'Android Detected';
+          verPill.textContent = pick.available ? `v${pick.versionName} · Build ${pick.buildCode}` : 'Android APK';
+          verPill.className = pick.available ? 'badge badge-ok' : 'badge';
+          sub.textContent = useCinema
+            ? 'Native Android Mobile Cinema app with ExoPlayer, Smart Auto-Route & OTA updates.'
+            : 'Native Android Watchtower companion app with OTA updates.';
+          btn.textContent = 'Download MediaHub for Android';
+          btn.href = useCinema ? '/api/updates/download/mobile-cinema' : '/api/updates/download/mobile';
+          meta.textContent = pick.sizeBytes ? `${pick.fileName} · ${fmtBytes(pick.sizeBytes)} · SHA-256 verified` : 'Direct signed Android APK';
+        } else {
+          osPill.textContent = 'iOS / iPadOS Detected';
+          verPill.textContent = 'Web App (PWA)';
+          verPill.className = 'badge badge-ok';
+          sub.textContent = 'Add MediaHub to your Home Screen in Safari — zero App Store needed, always up to date.';
+          btn.textContent = 'Install MediaHub on iOS';
+          btn.href = '#iosInstallSheet';
+          btn.onclick = (e) => {
+            e.preventDefault();
+            if (iosSheet) iosSheet.classList.toggle('hidden');
+          };
+          meta.textContent = 'Tap to view 2-step Safari install instructions';
         }
       }
 
@@ -376,43 +613,37 @@
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const data = await res.json();
           const ch = data.channels || {};
-          $('hubStatusBadge').textContent = 'Update Hub Online';
-          $('hubStatusBadge').className = 'badge badge-ok';
+          state.channels = ch;
 
-          // TV
+          // Android TV drawer row
           const tv = ch.tv || {};
-          state.tvSha = tv.sha256 || '';
           $('tvBadge').textContent = tv.available ? `v${tv.versionName} · Build ${tv.buildCode}` : 'Not Published';
           $('tvBadge').className = tv.available ? 'badge badge-ok' : 'badge';
-          $('tvMeta').innerHTML = tv.available
-            ? `<span><strong>File:</strong> ${tv.fileName} (${fmtBytes(tv.sizeBytes)})</span><span class="sha-line">SHA-256: ${tv.sha256 || 'n/a'}</span>`
-            : '<span>No local TV APK published yet.</span>';
+          if (tv.available && tv.sizeBytes) $('tvSub').textContent = `${tv.fileName} (${fmtBytes(tv.sizeBytes)})`;
 
-          // Mobile Cinema
+          // Mobile Cinema drawer row
           const mc = ch.mobileCinema || {};
-          state.mobileCinemaSha = mc.sha256 || '';
           $('mobileCinemaBadge').textContent = mc.available ? `v${mc.versionName} · Build ${mc.buildCode}` : 'Coming Soon';
           $('mobileCinemaBadge').className = mc.available ? 'badge badge-ok' : 'badge';
-          $('mobileCinemaMeta').innerHTML = mc.available
-            ? `<span><strong>File:</strong> ${mc.fileName} (${fmtBytes(mc.sizeBytes)})</span><span>${mc.notes || ''}</span><span class="sha-line">SHA-256: ${mc.sha256 || 'n/a'}</span>`
-            : '<span>First Mobile Cinema APK build is preparing — check back shortly.</span>';
-          if ($('mobileCinemaDirectBtn')) {
-            $('mobileCinemaDirectBtn').classList.toggle('btn-primary', Boolean(mc.available));
-            $('mobileCinemaDirectBtn').setAttribute('aria-disabled', mc.available ? 'false' : 'true');
-          }
+          if (mc.available && mc.sizeBytes) $('mobileCinemaSub').textContent = `${mc.fileName} (${fmtBytes(mc.sizeBytes)})`;
 
-          // Mobile (Watchtower)
+          // Watchtower drawer row
           const mob = ch.mobile || {};
-          state.mobileSha = mob.sha256 || '';
           $('mobileBadge').textContent = mob.available ? `v${mob.versionName} · Build ${mob.buildCode}` : 'Not Published';
           $('mobileBadge').className = mob.available ? 'badge badge-ok' : 'badge';
-          $('mobileMeta').innerHTML = mob.available
-            ? `<span><strong>File:</strong> ${mob.fileName} (${fmtBytes(mob.sizeBytes)})</span><span>${mob.notes || ''}</span><span class="sha-line">SHA-256: ${mob.sha256 || 'n/a'}</span>`
-            : '<span>No local Mobile APK published yet.</span>';
+          if (mob.available && mob.sizeBytes) $('mobileSub').textContent = `${mob.fileName} (${fmtBytes(mob.sizeBytes)})`;
 
           // Desktop via GitHub Releases
           const ghUrl = (ch.desktop && ch.desktop.githubReleasesUrl) || '';
-          if (ghUrl) $('desktopReleasesBtn').href = ghUrl;
+          state.desktopRelease.releasesUrl = ghUrl;
+          if (ghUrl) {
+            $('winDownloadLink').href = ghUrl;
+            $('linuxDownloadLink').href = ghUrl;
+            $('macDownloadLink').href = ghUrl;
+          }
+
+          renderPrimaryCta();
+
           const repoMatch = ghUrl.match(/github\.com\/([^/]+\/[^/]+)/i);
           if (repoMatch && repoMatch[1].toLowerCase() !== 'mediahub-project/mediahub') {
             try {
@@ -425,24 +656,33 @@
                 const win = assets.find((a) => a.name.endsWith('.exe'));
                 const lin = assets.find((a) => a.name.endsWith('.AppImage'));
                 const mac = assets.find((a) => a.name.endsWith('.dmg'));
-                $('desktopBadge').textContent = rel.tag_name || 'Latest';
-                $('desktopBadge').className = 'badge badge-ok';
-                const avail = [win && 'Windows (.exe)', lin && 'Linux (.AppImage)', mac && 'macOS (.dmg)'].filter(Boolean);
-                $('desktopMeta').innerHTML = avail.length
-                  ? `<span><strong>Latest Release:</strong> ${rel.tag_name}</span><span><strong>Ready installers:</strong> ${avail.join(' · ')}</span>`
-                  : `<span><strong>Latest Release:</strong> ${rel.tag_name} — check GitHub Releases for installers.</span>`;
-                const btns = [];
-                if (win) btns.push(`<a href="${win.browser_download_url}" class="btn btn-primary">Windows (.exe)</a>`);
-                if (lin) btns.push(`<a href="${lin.browser_download_url}" class="btn btn-blue">Linux (.AppImage)</a>`);
-                if (mac) btns.push(`<a href="${mac.browser_download_url}" class="btn btn-blue">macOS (.dmg)</a>`);
-                btns.push(`<a href="${ghUrl}" target="_blank" rel="noopener" class="btn btn-sm">All Releases ↗</a>`);
-                $('desktopActions').innerHTML = btns.join('');
+
+                state.desktopRelease.tag = rel.tag_name || '';
+                state.desktopRelease.winUrl = win ? win.browser_download_url : '';
+                state.desktopRelease.linuxUrl = lin ? lin.browser_download_url : '';
+                state.desktopRelease.macUrl = mac ? mac.browser_download_url : '';
+
+                if (win) {
+                  $('winDownloadLink').href = win.browser_download_url;
+                  $('winBadge').textContent = rel.tag_name || 'Ready';
+                  $('winBadge').className = 'badge badge-ok';
+                }
+                if (lin) {
+                  $('linuxDownloadLink').href = lin.browser_download_url;
+                  $('linuxBadge').textContent = rel.tag_name || 'Ready';
+                  $('linuxBadge').className = 'badge badge-ok';
+                }
+                if (mac) {
+                  $('macDownloadLink').href = mac.browser_download_url;
+                  $('macBadge').textContent = rel.tag_name || 'Ready';
+                  $('macBadge').className = 'badge badge-ok';
+                }
+                renderPrimaryCta();
               }
             } catch (_) {}
           }
-        } catch (err) {
-          $('hubStatusBadge').textContent = `Offline (${err.message})`;
-          $('hubStatusBadge').className = 'badge badge-red';
+        } catch (_) {
+          renderPrimaryCta();
         }
       }
 
@@ -473,17 +713,18 @@
         }
       }
 
-      const emulatorCmd = `irm "${location.origin}/downloads/MediaHub-Emulator.ps1" | iex`;
-      if ($('emulatorCmdPreview')) $('emulatorCmdPreview').textContent = emulatorCmd;
+      state.platform = detectPlatform();
+      renderPrimaryCta();
 
-      $('refreshBtn').addEventListener('click', () => { loadManifest(); loadServerHealth(); });
-      $('tvCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/tv`, 'TV APK link'));
-      $('tvShaBtn').addEventListener('click', () => copyText(state.tvSha, 'TV SHA-256'));
-      $('mobileCinemaCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/mobile-cinema`, 'Mobile Cinema APK link'));
-      $('mobileCinemaShaBtn').addEventListener('click', () => copyText(state.mobileCinemaSha, 'Mobile Cinema SHA-256'));
-      $('mobileCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/mobile`, 'Mobile APK link'));
-      $('mobileShaBtn').addEventListener('click', () => copyText(state.mobileSha, 'Mobile SHA-256'));
-      $('emulatorCopyCmdBtn').addEventListener('click', () => copyText(emulatorCmd, 'PowerShell emulator command'));
+      const emulatorCmd = `irm "${location.origin}/downloads/MediaHub-Emulator.ps1" | iex`;
+      $('emulatorCopyCmdBtn').addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(emulatorCmd);
+          showToast('Copied PowerShell emulator command');
+        } catch (_) {
+          showToast('Copy failed — check browser permissions');
+        }
+      });
 
       loadManifest();
       loadServerHealth();

@@ -101,7 +101,8 @@ function request(port, method, urlPath) {
     const scripts = [...appsHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
     scripts.forEach((sm, i) => new vm.Script(sm[1], { filename: `apps.html#${i + 1}` }));
     assert.ok(appsHtml.includes('id="mobileCinemaBadge"') && appsHtml.includes('MediaHub-Emulator.ps1'));
-    console.log('PASS  MediaHub-Emulator.ps1 (zero-leak/zero-localhost) & apps.html inline JS verified');
+    assert.ok(appsHtml.includes('id="primaryInstallBtn"') && appsHtml.includes('id="otherPlatformsDrawer"') && appsHtml.includes('function detectPlatform()'));
+    console.log('PASS  MediaHub-Emulator.ps1 (zero-leak/zero-localhost) & apps.html 1-button smart installer verified');
 
     const dlTv = await request(port, 'GET', '/api/updates/download/tv');
     assert.strictEqual(dlTv.status, 200);
