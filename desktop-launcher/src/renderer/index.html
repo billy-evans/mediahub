@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MediaHub Launcher</title>
+  <title>MediaHub Desktop</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="launcher-shell">
     <!-- LEFT STEAM/EPIC-STYLE RAIL -->
-    <aside class="rail" aria-label="Launcher navigation">
+    <aside class="rail" aria-label="App navigation">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">▶</span>
         <div class="brand-copy">
           <span class="brand-name">MEDIAHUB</span>
-          <span id="versionLabel" class="brand-ver">Launcher v—</span>
+          <span id="versionLabel" class="brand-ver">Desktop v—</span>
         </div>
       </div>
 
@@ -25,15 +25,16 @@
         </button>
         <button type="button" class="rail-item" data-view="cinema">
           <span class="rail-icon">▶</span>
-          <span>Cinema Player</span>
+          <span>Cinema</span>
         </button>
         <button type="button" class="rail-item" data-view="tvstudio">
           <span class="rail-icon">⊞</span>
-          <span>TV Control Studio</span>
+          <span>TV Remote</span>
         </button>
-        <button type="button" class="rail-item" data-view="admin">
-          <span class="rail-icon">⚙</span>
-          <span>Server Admin</span>
+        <button type="button" class="rail-item" data-view="inbox">
+          <span class="rail-icon">✉</span>
+          <span>Ops Inbox</span>
+          <span id="railInboxDot" class="rail-dot hidden"></span>
         </button>
         <button type="button" class="rail-item" data-view="updates">
           <span class="rail-icon">↻</span>
@@ -42,16 +43,15 @@
         </button>
         <button type="button" class="rail-item" data-view="settings">
           <span class="rail-icon">☰</span>
-          <span>Launcher Settings</span>
-        </button>
-        <button type="button" class="rail-item" data-view="inbox">
-          <span class="rail-icon">✉</span>
-          <span>Ops Inbox</span>
-          <span id="railInboxDot" class="rail-dot hidden"></span>
+          <span>Settings</span>
         </button>
       </nav>
 
       <div class="rail-footer">
+        <button type="button" id="profileChipBtn" class="profile-chip hidden" title="Switch Profile">
+          <span id="profileAvatarDot" class="profile-dot">M</span>
+          <span id="profileNameLabel" class="profile-name">Profile</span>
+        </button>
         <div class="conn-pill" id="serverConnPill">
           <span class="conn-dot"></span>
           <span id="serverConnText">Checking server…</span>
@@ -65,253 +65,508 @@
       <header class="topbar">
         <div class="topbar-left">
           <h1 id="stageTitle" class="stage-title">MediaHub Command Hub</h1>
-          <button type="button" id="serverRouteBtn" class="badge route-pill" disabled title="Configure a Fallback URL in Launcher Settings to switch routes">Connecting…</button>
+          <button type="button" id="serverRouteBtn" class="badge route-pill" disabled title="Configure a Fallback URL in Settings to switch routes">Connecting…</button>
         </div>
         <div class="topbar-right">
-          <div id="webviewNavGroup" class="nav-history-group hidden">
-            <button type="button" id="navBackBtn" class="btn btn-ghost btn-sm btn-icon" title="Back (Alt+Left)" aria-label="Go Back" disabled>←</button>
-            <button type="button" id="navForwardBtn" class="btn btn-ghost btn-sm btn-icon" title="Forward (Alt+Right)" aria-label="Go Forward" disabled>→</button>
-          </div>
           <button type="button" id="topUpdateBtn" class="btn btn-primary btn-sm hidden">Update Ready</button>
           <button type="button" id="pinWindowBtn" class="btn btn-ghost btn-sm" title="Pin Window Always on Top (Ctrl+Shift+P)" aria-label="Pin Window Always on Top" aria-pressed="false">Pin</button>
           <button type="button" id="shortcutsBtn" class="btn btn-ghost btn-sm btn-icon" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts" aria-haspopup="dialog" aria-controls="shortcutsModal">?</button>
           <button type="button" id="refreshHubBtn" class="btn btn-sm">Refresh</button>
-          <button type="button" id="launchCinemaPrimaryBtn" class="btn btn-primary btn-sm">▶ Launch Cinema</button>
+          <button type="button" id="launchCinemaPrimaryBtn" class="btn btn-primary btn-sm">▶ Cinema</button>
         </div>
       </header>
 
       <div class="stage-views">
-      <!-- HUB HOME VIEW -->
-      <section id="view-hub" class="view active">
-        <div class="hero-card">
-          <div class="hero-copy">
-            <span class="badge badge-red">UNIFIED DESKTOP LAUNCHER</span>
-            <h2>Stream 4K Cinema. Control Every TV. Stay Auto-Updated.</h2>
-            <p>One dark-cinema hub for watching your library, inspecting live TV screens &amp; logs, and keeping every MediaHub device updated with a single click.</p>
-            <div class="hero-actions">
-              <button type="button" class="btn btn-primary" data-jump="cinema">▶ Launch MediaHub Cinema</button>
-              <button type="button" class="btn btn-blue" data-jump="tvstudio">Open TV Control Studio</button>
-              <button type="button" class="btn" data-jump="updates">Check All Device Updates</button>
+        <!-- HUB HOME VIEW -->
+        <section id="view-hub" class="view active">
+          <div class="hero-card">
+            <div class="hero-copy">
+              <span class="badge badge-red">TRUE-NATIVE DESKTOP CINEMA</span>
+              <h2>Stream 4K Cinema. Control Every TV. Stay Auto-Updated.</h2>
+              <p>One native dark-cinema desktop app for watching your library, steering Living Room TVs, managing Ops Inbox, and keeping every MediaHub device updated.</p>
+              <div class="hero-actions">
+                <button type="button" class="btn btn-primary" data-jump="cinema">▶ Browse Cinema</button>
+                <button type="button" class="btn btn-blue" data-jump="tvstudio">Open TV Remote</button>
+                <button type="button" class="btn" data-jump="updates">Check Updates</button>
+              </div>
+            </div>
+            <div class="hero-status">
+              <div class="stat-tile">
+                <span class="stat-label">Server Status</span>
+                <strong id="hubServerStatus" class="stat-val">—</strong>
+                <span id="hubServerLatency" class="stat-sub" title="Connection Latency (RTT ms)">RTT: —</span>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-label">TV Channel</span>
+                <strong id="hubTvBuild" class="stat-val">—</strong>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-label">Mobile Channel</span>
+                <strong id="hubMobileBuild" class="stat-val">—</strong>
+              </div>
+              <div class="stat-tile">
+                <span class="stat-label">Desktop App</span>
+                <strong id="hubDesktopVer" class="stat-val">v—</strong>
+              </div>
             </div>
           </div>
-          <div class="hero-status">
-            <div class="stat-tile">
-              <span class="stat-label">Server Status</span>
-              <strong id="hubServerStatus" class="stat-val">—</strong>
-              <span id="hubServerLatency" class="stat-sub" title="Connection Latency (RTT ms)">RTT: —</span>
-            </div>
-            <div class="stat-tile">
-              <span class="stat-label">TV Channel</span>
-              <strong id="hubTvBuild" class="stat-val">—</strong>
-            </div>
-            <div class="stat-tile">
-              <span class="stat-label">Mobile Channel</span>
-              <strong id="hubMobileBuild" class="stat-val">—</strong>
-            </div>
-            <div class="stat-tile">
-              <span class="stat-label">Launcher</span>
-              <strong id="hubDesktopVer" class="stat-val">v—</strong>
-            </div>
-          </div>
-        </div>
 
-        <div class="cards-grid">
-          <article class="panel-card">
+          <div class="cards-grid">
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>Quick Destinations</h3>
+                <span class="badge badge-blue">100% Native</span>
+              </div>
+              <div class="quick-grid">
+                <button type="button" class="quick-tile" data-jump="cinema">
+                  <strong>Native Cinema</strong>
+                  <span>Home rows, Search, Browse, My List &amp; 4K Player</span>
+                </button>
+                <button type="button" class="quick-tile" data-jump="tvstudio">
+                  <strong>TV Remote &amp; Queue</strong>
+                  <span>D-Pad, playback, volume &amp; shared queue</span>
+                </button>
+                <button type="button" class="quick-tile" data-jump="updates">
+                  <strong>Update Center</strong>
+                  <span>1-click auto-updater for Desktop, TV &amp; Mobile</span>
+                </button>
+                <button type="button" class="quick-tile" data-jump="settings">
+                  <strong>Settings &amp; Health</strong>
+                  <span>Smart Auto-Route, tray &amp; live diagnostics</span>
+                </button>
+                <button type="button" class="quick-tile quick-tile-wide" data-jump="inbox">
+                  <div class="quick-tile-copy">
+                    <strong>Ops Inbox</strong>
+                    <span id="hubInboxSummary">Checking needs &amp; questions…</span>
+                  </div>
+                  <span id="hubInboxBadge" class="badge">Syncing…</span>
+                </button>
+              </div>
+            </article>
+
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>Release Channels (Live Manifest)</h3>
+                <span id="manifestStatusBadge" class="badge">Syncing…</span>
+              </div>
+              <div id="channelsList" class="channels-list">
+                <p class="muted">Configure a server URL to load live channels.</p>
+              </div>
+            </article>
+          </div>
+
+          <article class="panel-card queue-card" style="margin-top:1rem;">
             <div class="panel-head">
-              <h3>Quick Destinations</h3>
-              <span class="badge badge-blue">Instant Embed</span>
+              <div class="queue-head-left">
+                <h3>Shared TV Queue</h3>
+                <span id="hubQueueCountBadge" class="badge">Syncing…</span>
+              </div>
+              <div class="queue-actions">
+                <button type="button" id="hubQueuePlayNextBtn" class="btn btn-primary btn-sm" disabled>▶ Play Next on TV</button>
+                <button type="button" class="btn btn-blue btn-sm" data-jump="tvstudio">Open TV Remote</button>
+              </div>
             </div>
-            <div class="quick-grid">
-              <button type="button" class="quick-tile" data-jump="cinema">
-                <strong>MediaHub Cinema</strong>
-                <span>4K movies, TV shows &amp; instant streaming</span>
-              </button>
-              <button type="button" class="quick-tile" data-jump="tvstudio">
-                <strong>TV Control Studio</strong>
-                <span>20 screens, 104 layouts, D-Pad &amp; live TV screen</span>
-              </button>
-              <button type="button" class="quick-tile" data-jump="admin">
-                <strong>Server Admin</strong>
-                <span>Users, storage drives, backups &amp; diagnostics</span>
-              </button>
-              <button type="button" class="quick-tile" data-jump="updates">
-                <strong>Update Center</strong>
-                <span>1-click auto-updater for Desktop, TV &amp; Mobile</span>
-              </button>
-              <button type="button" class="quick-tile quick-tile-wide" data-jump="inbox">
-                <div class="quick-tile-copy">
-                  <strong>Ops Inbox</strong>
-                  <span id="hubInboxSummary">Checking needs &amp; questions…</span>
+            <div id="hubQueueList" class="queue-list">
+              <p class="muted">Checking Shared TV Queue…</p>
+            </div>
+            <span id="hubQueueFeedback" class="muted queue-feedback hidden" role="status" aria-live="polite"></span>
+          </article>
+        </section>
+
+        <!-- NATIVE CINEMA VIEW -->
+        <section id="view-cinema" class="view">
+          <div class="cinema-subbar">
+            <div class="subtab-group" role="tablist" aria-label="Cinema sections">
+              <button type="button" class="subtab active" data-cinema-tab="home">Home</button>
+              <button type="button" class="subtab" data-cinema-tab="search">Search</button>
+              <button type="button" class="subtab" data-cinema-tab="browse">Browse</button>
+              <button type="button" class="subtab" data-cinema-tab="mylist">My List</button>
+            </div>
+            <div class="cinema-search-wrap">
+              <input type="search" id="cinemaSearchInput" class="input input-sm" placeholder="Search movies &amp; TV shows…" autocomplete="off" />
+            </div>
+          </div>
+
+          <div id="cinemaTabHome" class="cinema-pane active">
+            <div id="cinemaRowsContainer" class="rows-stack">
+              <p class="muted">Sign in to browse your MediaHub library.</p>
+            </div>
+          </div>
+
+          <div id="cinemaTabSearch" class="cinema-pane hidden">
+            <div id="cinemaSearchStatus" class="muted" style="margin-bottom:0.75rem;">Type a title to search across your catalog.</div>
+            <div id="cinemaSearchGrid" class="poster-grid"></div>
+          </div>
+
+          <div id="cinemaTabBrowse" class="cinema-pane hidden">
+            <div class="browse-filters">
+              <select id="browseTypeSelect" class="input input-sm" aria-label="Media type">
+                <option value="all">Movies &amp; TV</option>
+                <option value="movie">Movies</option>
+                <option value="tv">TV Shows</option>
+              </select>
+              <select id="browseSortSelect" class="input input-sm" aria-label="Sort order">
+                <option value="popular">Popular</option>
+                <option value="recent">Recently Added</option>
+                <option value="rating">Top Rated</option>
+              </select>
+              <button type="button" id="browseReloadBtn" class="btn btn-sm">Apply</button>
+            </div>
+            <div id="cinemaBrowseGrid" class="poster-grid"></div>
+          </div>
+
+          <div id="cinemaTabMylist" class="cinema-pane hidden">
+            <div id="cinemaWatchlistGrid" class="poster-grid">
+              <p class="muted">Your watchlist will appear here.</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- NATIVE TV REMOTE & SHARED QUEUE VIEW -->
+        <section id="view-tvstudio" class="view">
+          <div class="cards-grid">
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>TV Remote Control</h3>
+                <select id="tvDeviceSelect" class="input input-sm" style="max-width:220px;" aria-label="Target TV device">
+                  <option value="all">All Online TVs</option>
+                </select>
+              </div>
+              <div class="dpad-wrap">
+                <button type="button" class="btn dpad-btn" data-tv-dpad="up">▲</button>
+                <div class="dpad-mid">
+                  <button type="button" class="btn dpad-btn" data-tv-dpad="left">◀</button>
+                  <button type="button" class="btn btn-primary dpad-btn" data-tv-dpad="center">OK</button>
+                  <button type="button" class="btn dpad-btn" data-tv-dpad="right">▶</button>
                 </div>
-                <span id="hubInboxBadge" class="badge">Syncing…</span>
-              </button>
-            </div>
-          </article>
+                <button type="button" class="btn dpad-btn" data-tv-dpad="down">▼</button>
+              </div>
+              <div class="remote-row">
+                <button type="button" class="btn btn-sm" data-tv-dpad="back">Back</button>
+                <button type="button" class="btn btn-sm" data-tv-dpad="home">Home</button>
+                <button type="button" class="btn btn-sm" data-tv-dpad="menu">Menu</button>
+              </div>
+              <div class="remote-row">
+                <button type="button" class="btn btn-blue btn-sm" id="tvTogglePlayBtn">Play / Pause</button>
+                <button type="button" class="btn btn-sm" id="tvVolDownBtn">Vol −</button>
+                <button type="button" class="btn btn-sm" id="tvMuteBtn">Mute</button>
+                <button type="button" class="btn btn-sm" id="tvVolUpBtn">Vol +</button>
+              </div>
+              <div class="remote-row">
+                <button type="button" class="btn btn-ghost btn-sm" id="tvPerfHudBtn">Toggle Perf HUD</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="tvClearCacheBtn">Clear TV Cache</button>
+              </div>
+              <span id="tvRemoteFeedback" class="muted" style="display:block;margin-top:0.6rem;"></span>
+            </article>
 
-          <article class="panel-card">
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>Shared TV Queue</h3>
+                <div class="panel-head-actions">
+                  <button type="button" id="tvPlayNextBtn" class="btn btn-primary btn-sm">▶ Play Next</button>
+                  <button type="button" id="tvClearQueueBtn" class="btn btn-ghost btn-sm">Clear</button>
+                </div>
+              </div>
+              <div class="queue-search-bar">
+                <input type="search" id="tvQueueSearchInput" class="input input-sm" placeholder="Search title to queue or cast to TV…" autocomplete="off" />
+              </div>
+              <div id="tvQueueSearchResults" class="channels-list" style="margin-bottom:0.75rem;"></div>
+              <div id="tvStudioQueueList" class="queue-list">
+                <p class="muted">No titles queued.</p>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- NATIVE OPS INBOX VIEW -->
+        <section id="view-inbox" class="view">
+          <div class="panel-card" style="margin-bottom:1rem;">
             <div class="panel-head">
-              <h3>Release Channels (Live Manifest)</h3>
-              <span id="manifestStatusBadge" class="badge">Syncing…</span>
+              <h3>Quick Note to Swarm</h3>
+              <button type="button" id="inboxRefreshBtn" class="btn btn-sm">Refresh Inbox</button>
             </div>
-            <div id="channelsList" class="channels-list">
-              <p class="muted">Fetching latest versions from MediaHub server…</p>
-            </div>
-          </article>
-        </div>
+            <form id="inboxNoteForm" class="inbox-note-form">
+              <input type="text" id="inboxNoteInput" class="input" placeholder="Drop a quick note, request, or webhook URL…" maxlength="2000" required />
+              <button type="submit" class="btn btn-primary btn-sm">Send Note</button>
+            </form>
+            <div id="inboxNotesList" class="channels-list" style="margin-top:0.75rem;"></div>
+          </div>
 
-        <article class="panel-card queue-card" style="margin-top:1rem;">
-          <div class="panel-head">
-            <div class="queue-head-left">
-              <h3>Shared TV Queue</h3>
-              <span id="hubQueueCountBadge" class="badge">Syncing…</span>
-            </div>
-            <div class="queue-actions">
-              <button type="button" id="hubQueuePlayNextBtn" class="btn btn-primary btn-sm" disabled>▶ Play Next on TV</button>
-              <button type="button" class="btn btn-blue btn-sm" data-jump="tvstudio">Open TV Studio</button>
-            </div>
-          </div>
-          <div id="hubQueueList" class="queue-list">
-            <p class="muted">Checking Shared TV Queue…</p>
-          </div>
-          <span id="hubQueueFeedback" class="muted queue-feedback hidden" role="status" aria-live="polite"></span>
-        </article>
-      </section>
+          <div class="cards-grid">
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>Needs &amp; Questions</h3>
+                <span id="inboxOpenBadge" class="badge">Syncing…</span>
+              </div>
+              <div id="inboxNeedsList" class="channels-list" style="margin-bottom:0.85rem;"></div>
+              <div id="inboxQuestionsList" class="channels-list"></div>
+            </article>
 
-      <!-- EMBEDDED WEBVIEW CONTAINERS -->
-      <section id="view-cinema" class="view view-embed">
-        <webview id="webview-cinema" class="embed-frame" allowpopups></webview>
-      </section>
-      <section id="view-tvstudio" class="view view-embed">
-        <webview id="webview-tvstudio" class="embed-frame" allowpopups></webview>
-      </section>
-      <section id="view-admin" class="view view-embed">
-        <webview id="webview-admin" class="embed-frame" allowpopups></webview>
-      </section>
-      <section id="view-inbox" class="view view-embed">
-        <webview id="webview-inbox" class="embed-frame" allowpopups></webview>
-      </section>
+            <article class="panel-card">
+              <div class="panel-head">
+                <h3>Live Updates &amp; Rollback Ledger</h3>
+                <span class="badge badge-blue">Newest First</span>
+              </div>
+              <div id="inboxUpdatesList" class="channels-list">
+                <p class="muted">Sign in as admin to view Ops Inbox.</p>
+              </div>
+            </article>
+          </div>
+        </section>
 
-      <!-- UPDATE CENTER VIEW -->
-      <section id="view-updates" class="view">
-        <div class="panel-card">
-          <div class="panel-head">
-            <div>
-              <h3>Desktop Launcher Auto-Updater</h3>
-              <p class="muted">Checks GitHub Releases automatically and updates with one click.</p>
+        <!-- UPDATE CENTER VIEW -->
+        <section id="view-updates" class="view">
+          <div class="panel-card">
+            <div class="panel-head">
+              <div>
+                <h3>Desktop App Auto-Updater</h3>
+                <p class="muted">Checks GitHub Releases automatically and updates with one click.</p>
+              </div>
+              <button type="button" id="checkUpdatesBtn" class="btn btn-blue btn-sm">Check for Updates</button>
             </div>
-            <button type="button" id="checkUpdatesBtn" class="btn btn-blue btn-sm">Check for Updates</button>
+            <div class="update-box">
+              <div class="update-row">
+                <strong id="updaterStateText">Ready — click Check for Updates</strong>
+                <button type="button" id="updaterActionBtn" class="btn btn-primary btn-sm hidden">Download &amp; Install</button>
+              </div>
+              <div id="updaterProgressWrap" class="progress-track hidden">
+                <div id="updaterProgressBar" class="progress-fill" style="width:0%"></div>
+              </div>
+            </div>
           </div>
-          <div class="update-box">
-            <div class="update-row">
-              <strong id="updaterStateText">Ready — click Check for Updates</strong>
-              <button type="button" id="updaterActionBtn" class="btn btn-primary btn-sm hidden">Download &amp; Install</button>
-            </div>
-            <div id="updaterProgressWrap" class="progress-track hidden">
-              <div id="updaterProgressBar" class="progress-fill" style="width:0%"></div>
-            </div>
-          </div>
-        </div>
 
-        <div class="panel-card" style="margin-top:1rem;">
-          <div class="panel-head">
-            <h3>What's New (Release Notes)</h3>
-            <span id="releaseNotesVersionBadge" class="badge">Latest</span>
+          <div class="panel-card" style="margin-top:1rem;">
+            <div class="panel-head">
+              <h3>What's New (Release Notes)</h3>
+              <span id="releaseNotesVersionBadge" class="badge">Latest</span>
+            </div>
+            <div id="updaterReleaseNotes" class="release-notes-box">
+              <p class="muted">Release notes will appear here when an update or manifest summary is available.</p>
+            </div>
           </div>
-          <div id="updaterReleaseNotes" class="release-notes-box">
-            <p class="muted">Release notes will appear here when an update or manifest summary is available.</p>
-          </div>
-        </div>
 
-        <div class="panel-card" style="margin-top:1rem;">
-          <div class="panel-head">
-            <h3>Server OTA Channels (TV, Mobile &amp; Desktop)</h3>
-            <div class="panel-head-actions">
-              <span class="badge badge-ok">SHA-256 Verified</span>
-              <button type="button" id="openAppsHubBtn" class="btn btn-blue btn-sm">Open /apps Install Hub ↗</button>
+          <div class="panel-card" style="margin-top:1rem;">
+            <div class="panel-head">
+              <h3>Server OTA Channels (TV, Mobile &amp; Desktop)</h3>
+              <div class="panel-head-actions">
+                <span class="badge badge-ok">SHA-256 Verified</span>
+                <button type="button" id="openAppsHubBtn" class="btn btn-blue btn-sm">Open /apps Install Hub ↗</button>
+              </div>
             </div>
+            <div id="updatesChannelsDetail" class="channels-list"></div>
           </div>
-          <div id="updatesChannelsDetail" class="channels-list"></div>
-        </div>
-      </section>
+        </section>
 
-      <!-- SETTINGS VIEW -->
-      <section id="view-settings" class="view">
-        <div class="panel-card" style="max-width:640px;">
-          <div class="panel-head">
-            <h3>Server Connection</h3>
-            <span class="badge">Saved Locally</span>
-          </div>
-          <form id="serverSettingsForm" class="settings-form">
-            <label for="serverUrlInput">Primary Server URL (LAN or Tailscale HTTPS)</label>
-            <input type="url" id="serverUrlInput" class="input" placeholder="http://192.168.1.50:3000" required />
-            <label for="fallbackUrlInput">Fallback Server URL (Automatic Off-LAN Failover)</label>
-            <input type="url" id="fallbackUrlInput" class="input" placeholder="https://direct.mediahub.example" />
-            <p class="muted">When away from home, the launcher automatically fails over to your Fallback URL if Primary is unreachable.</p>
-            <div style="display:flex;gap:0.6rem;align-items:center;">
-              <button type="submit" class="btn btn-primary btn-sm">Save &amp; Reconnect</button>
-              <span id="settingsSaveMsg" class="muted"></span>
+        <!-- SETTINGS VIEW -->
+        <section id="view-settings" class="view">
+          <div class="panel-card" style="max-width:640px;">
+            <div class="panel-head">
+              <h3>Server Connection (Smart Auto-Route)</h3>
+              <span class="badge">Saved Locally</span>
             </div>
-          </form>
-        </div>
+            <form id="serverSettingsForm" class="settings-form">
+              <label for="serverUrlInput">Primary Server URL (LAN or Tailscale HTTPS)</label>
+              <input type="url" id="serverUrlInput" class="input" placeholder="https://your-tailscale-node.example" required />
+              <label for="fallbackUrlInput">Fallback Server URL (Automatic Off-LAN Failover)</label>
+              <input type="url" id="fallbackUrlInput" class="input" placeholder="https://direct.mediahub.example" />
+              <p class="muted">Smart Auto-Route probes Primary first (1.2s) and automatically fails over to Fallback when away from home.</p>
+              <div style="display:flex;gap:0.6rem;align-items:center;">
+                <button type="submit" class="btn btn-primary btn-sm">Save &amp; Reconnect</button>
+                <span id="settingsSaveMsg" class="muted"></span>
+              </div>
+            </form>
+          </div>
 
-        <div class="panel-card" style="max-width:640px;margin-top:1rem;">
-          <div class="panel-head">
-            <h3>Window &amp; Tray Behavior</h3>
-            <span class="badge">Saved Locally</span>
-          </div>
-          <label class="toggle-row" for="minimizeToTrayToggle">
-            <div class="toggle-copy">
-              <span class="toggle-title">Minimize to tray when closing window</span>
-              <span class="muted">Keep MediaHub running in the system tray instead of exiting. Use Tray → Quit to exit completely.</span>
+          <div class="panel-card" style="max-width:640px;margin-top:1rem;">
+            <div class="panel-head">
+              <h3>Account &amp; Profile</h3>
+              <span id="accountStatusBadge" class="badge">Signed Out</span>
             </div>
-            <input type="checkbox" id="minimizeToTrayToggle" class="toggle-input" />
-          </label>
-          <span id="behaviorSaveMsg" class="muted" style="display:block;margin-top:0.5rem;"></span>
-        </div>
+            <div class="diag-actions">
+              <button type="button" id="openSignInBtn" class="btn btn-blue btn-sm">Sign In / Switch Profile</button>
+              <button type="button" id="signOutBtn" class="btn btn-ghost btn-sm hidden">Sign Out</button>
+              <span id="accountUserLabel" class="muted"></span>
+            </div>
+          </div>
 
-        <div class="panel-card" style="max-width:640px;margin-top:1rem;">
-          <div class="panel-head">
-            <h3>Launcher Diagnostics &amp; Cache</h3>
-            <span class="badge badge-blue">Runtime Info</span>
+          <div class="panel-card" style="max-width:640px;margin-top:1rem;">
+            <div class="panel-head">
+              <h3>Window &amp; Tray Behavior</h3>
+              <span class="badge">Saved Locally</span>
+            </div>
+            <label class="toggle-row" for="minimizeToTrayToggle">
+              <div class="toggle-copy">
+                <span class="toggle-title">Minimize to tray when closing window</span>
+                <span class="muted">Keep MediaHub running in the system tray instead of exiting. Use Tray → Quit to exit completely.</span>
+              </div>
+              <input type="checkbox" id="minimizeToTrayToggle" class="toggle-input" />
+            </label>
+            <span id="behaviorSaveMsg" class="muted" style="display:block;margin-top:0.5rem;"></span>
           </div>
-          <div class="diag-grid">
-            <div class="diag-row">
-              <span class="diag-label">Platform / Arch</span>
-              <strong id="diagPlatformArch" class="diag-val">—</strong>
-            </div>
-            <div class="diag-row">
-              <span class="diag-label">Active Server URL</span>
-              <strong id="diagActiveServer" class="diag-val">—</strong>
-            </div>
-            <div class="diag-row">
-              <span class="diag-label">Fallback URL Status</span>
-              <strong id="diagFallbackStatus" class="diag-val">Not configured</strong>
-            </div>
-            <div class="diag-row">
-              <span class="diag-label">Server Health</span>
-              <strong id="diagServerHealth" class="diag-val">—</strong>
-            </div>
-          </div>
-          <div class="diag-actions">
-            <button type="button" id="clearCacheBtn" class="btn btn-blue btn-sm">Clear Webview Cache &amp; Reload</button>
-            <button type="button" id="copyDiagBtn" class="btn btn-ghost btn-sm">Copy Diagnostics</button>
-            <span id="clearCacheMsg" class="muted"></span>
-          </div>
-        </div>
-      </section>
 
-      <!-- AUTO-RECONNECT RESILIENCE OVERLAY -->
-      <div id="reconnectOverlay" class="reconnect-overlay hidden" role="status" aria-live="polite">
-        <div class="reconnect-card">
-          <span class="badge badge-warn">SERVER RECONNECTING</span>
-          <strong id="reconnectStatusText" class="reconnect-status">Connection lost — waiting for server</strong>
-          <span id="reconnectCountdownText" class="reconnect-countdown">Reconnecting in 3s…</span>
-          <div class="reconnect-actions">
-            <button type="button" id="reconnectRetryBtn" class="btn btn-primary btn-sm">Retry Now</button>
-            <button type="button" id="reconnectSettingsBtn" class="btn btn-ghost btn-sm">Server Settings</button>
+          <div class="panel-card" style="max-width:640px;margin-top:1rem;">
+            <div class="panel-head">
+              <h3>Desktop Diagnostics &amp; Cache</h3>
+              <span class="badge badge-blue">Runtime Info</span>
+            </div>
+            <div class="diag-grid">
+              <div class="diag-row">
+                <span class="diag-label">Platform / Arch</span>
+                <strong id="diagPlatformArch" class="diag-val">—</strong>
+              </div>
+              <div class="diag-row">
+                <span class="diag-label">Active Server URL</span>
+                <strong id="diagActiveServer" class="diag-val">—</strong>
+              </div>
+              <div class="diag-row">
+                <span class="diag-label">Fallback URL Status</span>
+                <strong id="diagFallbackStatus" class="diag-val">Not configured</strong>
+              </div>
+              <div class="diag-row">
+                <span class="diag-label">Server Health</span>
+                <strong id="diagServerHealth" class="diag-val">—</strong>
+              </div>
+            </div>
+            <div class="diag-actions">
+              <button type="button" id="clearCacheBtn" class="btn btn-blue btn-sm">Clear Media Cache &amp; Reload</button>
+              <button type="button" id="copyDiagBtn" class="btn btn-ghost btn-sm">Copy Diagnostics</button>
+              <span id="clearCacheMsg" class="muted"></span>
+            </div>
+          </div>
+        </section>
+
+        <!-- AUTO-RECONNECT RESILIENCE OVERLAY -->
+        <div id="reconnectOverlay" class="reconnect-overlay hidden" role="status" aria-live="polite">
+          <div class="reconnect-card">
+            <span class="badge badge-warn">SERVER RECONNECTING</span>
+            <strong id="reconnectStatusText" class="reconnect-status">Connection lost — waiting for server</strong>
+            <span id="reconnectCountdownText" class="reconnect-countdown">Reconnecting in 3s…</span>
+            <div class="reconnect-actions">
+              <button type="button" id="reconnectRetryBtn" class="btn btn-primary btn-sm">Retry Now</button>
+              <button type="button" id="reconnectSettingsBtn" class="btn btn-ghost btn-sm">Server Settings</button>
+            </div>
           </div>
         </div>
       </div>
+    </div>
+  </div>
+
+  <!-- FIRST-RUN SERVER SETUP / SIGN-IN / PROFILE PICKER OVERLAY -->
+  <div id="setupAuthOverlay" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="setupAuthTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <h2 id="setupAuthTitle">Connect to MediaHub</h2>
+          <p id="setupAuthSubtitle" class="muted">Enter your MediaHub server URL to get started.</p>
+        </div>
+        <button type="button" id="closeSetupAuthBtn" class="btn btn-ghost btn-sm btn-icon" aria-label="Close">✕</button>
+      </div>
+
+      <form id="setupServerForm" class="settings-form">
+        <label for="setupPrimaryUrl">Primary Server URL (LAN or Tailscale HTTPS)</label>
+        <input type="url" id="setupPrimaryUrl" class="input" placeholder="https://your-tailscale-node.example" required />
+        <label for="setupFallbackUrl">Fallback Server URL (Optional Off-LAN HTTPS)</label>
+        <input type="url" id="setupFallbackUrl" class="input" placeholder="https://direct.mediahub.example" />
+        <div style="display:flex;gap:0.6rem;align-items:center;">
+          <button type="submit" class="btn btn-primary btn-sm">Connect Server</button>
+          <span id="setupServerMsg" class="muted"></span>
+        </div>
+      </form>
+
+      <form id="signInForm" class="settings-form hidden">
+        <label for="loginUsername">Username</label>
+        <input type="text" id="loginUsername" class="input" autocomplete="username" required />
+        <label for="loginPassword">Password</label>
+        <input type="password" id="loginPassword" class="input" autocomplete="current-password" required />
+        <div style="display:flex;gap:0.6rem;align-items:center;">
+          <button type="submit" class="btn btn-primary btn-sm">Sign In</button>
+          <button type="button" id="changeServerLinkBtn" class="btn btn-ghost btn-sm">Change Server</button>
+          <span id="loginErrorMsg" class="muted"></span>
+        </div>
+      </form>
+
+      <div id="profilePickerPane" class="hidden">
+        <div id="profilePickerGrid" class="profile-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NATIVE TITLE DETAIL MODAL -->
+  <div id="detailModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <div>
+          <h2 id="detailTitle">Title</h2>
+          <p id="detailMeta" class="muted"></p>
+        </div>
+        <button type="button" id="closeDetailBtn" class="btn btn-ghost btn-sm btn-icon" aria-label="Close detail">✕</button>
+      </div>
+      <div class="detail-body">
+        <img id="detailPoster" class="detail-poster hidden" alt="Poster" />
+        <div class="detail-info">
+          <p id="detailOverview" class="detail-overview"></p>
+          <div class="detail-actions">
+            <button type="button" id="detailPlayBtn" class="btn btn-primary btn-sm">▶ Play</button>
+            <button type="button" id="detailWatchlistBtn" class="btn btn-sm">+ My List</button>
+            <button type="button" id="detailQueueBtn" class="btn btn-blue btn-sm">+ TV Queue</button>
+            <button type="button" id="detailCastBtn" class="btn btn-ghost btn-sm">▶ Play on TV</button>
+          </div>
+          <span id="detailFeedback" class="muted" style="display:block;margin-top:0.45rem;"></span>
+          <div id="detailEpisodesWrap" class="hidden" style="margin-top:0.75rem;">
+            <div class="browse-filters" style="margin-bottom:0.5rem;">
+              <select id="detailSeasonSelect" class="input input-sm" aria-label="Season"></select>
+            </div>
+            <div id="detailEpisodesList" class="channels-list" style="max-height:180px;overflow-y:auto;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- NATIVE CINEMA VIDEO PLAYER OVERLAY -->
+  <div id="playerOverlay" class="player-overlay hidden" role="dialog" aria-modal="true" aria-label="MediaHub Cinema Player">
+    <div class="player-topbar">
+      <div class="player-title-wrap">
+        <button type="button" id="playerCloseBtn" class="btn btn-ghost btn-sm">← Back</button>
+        <strong id="playerTitleText" class="player-title">Now Playing</strong>
+        <span id="playerSleepBadge" class="badge badge-warn hidden"></span>
+      </div>
+      <div class="player-controls-top">
+        <select id="playerQualitySelect" class="input input-sm" aria-label="Stream quality">
+          <option value="orig">Original</option>
+          <option value="1080">1080p (8M)</option>
+          <option value="720">720p (4M)</option>
+          <option value="480">480p (1.5M)</option>
+        </select>
+        <select id="playerSpeedSelect" class="input input-sm" aria-label="Playback speed">
+          <option value="0.75">0.75×</option>
+          <option value="1">1.0×</option>
+          <option value="1.25">1.25×</option>
+          <option value="1.5">1.5×</option>
+          <option value="1.75">1.75×</option>
+          <option value="2">2.0×</option>
+        </select>
+        <select id="playerSleepSelect" class="input input-sm" aria-label="Sleep timer">
+          <option value="0">Sleep: Off</option>
+          <option value="15">Sleep: 15m</option>
+          <option value="30">Sleep: 30m</option>
+          <option value="60">Sleep: 60m</option>
+        </select>
+        <button type="button" id="playerFullscreenBtn" class="btn btn-sm">Fullscreen</button>
+      </div>
+    </div>
+
+    <div class="player-stage">
+      <video id="nativeVideo" class="native-video" controls playsinline></video>
+      <button type="button" id="playerSkipIntroBtn" class="btn btn-primary btn-sm player-skip-btn hidden">Skip Intro (S)</button>
+      <div id="playerUpNextCard" class="upnext-card hidden">
+        <span class="badge badge-blue">UP NEXT</span>
+        <strong id="playerUpNextTitle" class="upnext-title">Next Title</strong>
+        <span id="playerUpNextCountdown" class="muted">Playing in 10s…</span>
+        <div class="upnext-actions">
+          <button type="button" id="playerUpNextPlayBtn" class="btn btn-primary btn-sm">▶ Play Now</button>
+          <button type="button" id="playerUpNextCancelBtn" class="btn btn-ghost btn-sm">Cancel</button>
+        </div>
       </div>
     </div>
   </div>
@@ -322,18 +577,14 @@
       <div class="modal-head">
         <div>
           <h2 id="shortcutsModalTitle">Keyboard Shortcuts</h2>
-          <p class="muted">Navigate MediaHub Launcher without leaving the keyboard.</p>
+          <p class="muted">Navigate MediaHub Desktop &amp; Cinema Player from the keyboard.</p>
         </div>
         <button type="button" id="closeShortcutsBtn" class="btn btn-ghost btn-sm btn-icon" aria-label="Close shortcuts">✕</button>
       </div>
       <div class="shortcuts-list">
         <div class="shortcut-row">
-          <span class="shortcut-desc">Switch views (Hub, Cinema, TV Studio, Admin, Updates, Settings, Ops Inbox)</span>
-          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>1</kbd><span class="key-sep">–</span><kbd>7</kbd></span>
-        </div>
-        <div class="shortcut-row">
-          <span class="shortcut-desc">Navigate webview history (Back / Forward)</span>
-          <span class="shortcut-keys"><kbd>Alt</kbd><span class="key-sep">+</span><kbd>←</kbd><span class="key-sep">/</span><kbd>→</kbd></span>
+          <span class="shortcut-desc">Switch views (Hub, Cinema, TV Remote, Ops Inbox, Updates, Settings)</span>
+          <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>1</kbd><span class="key-sep">–</span><kbd>6</kbd></span>
         </div>
         <div class="shortcut-row">
           <span class="shortcut-desc">Refresh active view &amp; server status</span>
@@ -352,16 +603,27 @@
           <span class="shortcut-keys"><kbd>Ctrl</kbd><span class="key-sep">+</span><kbd>+</kbd><span class="key-sep">/</span><kbd>-</kbd><span class="key-sep">/</span><kbd>0</kbd></span>
         </div>
         <div class="shortcut-row">
+          <span class="shortcut-desc">Player: Play/Pause, Seek ±10s, Mute, Fullscreen, Skip Intro</span>
+          <span class="shortcut-keys"><kbd>Space</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd><kbd>M</kbd><kbd>F</kbd><kbd>S</kbd></span>
+        </div>
+        <div class="shortcut-row">
+          <span class="shortcut-desc">Player: Volume ±5% &amp; Jump 0%–90%</span>
+          <span class="shortcut-keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>0</kbd><span class="key-sep">–</span><kbd>9</kbd></span>
+        </div>
+        <div class="shortcut-row">
           <span class="shortcut-desc">Open or close this shortcuts sheet</span>
           <span class="shortcut-keys"><kbd>?</kbd></span>
         </div>
         <div class="shortcut-row">
-          <span class="shortcut-desc">Close modal</span>
+          <span class="shortcut-desc">Close modal or exit player</span>
           <span class="shortcut-keys"><kbd>Esc</kbd></span>
         </div>
       </div>
     </div>
   </div>
+
+  <script src="player.js"></script>
+  <script src="views.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

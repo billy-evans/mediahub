@@ -7,6 +7,7 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const vm = require('vm');
 
 const { createUpdatesRouter } = require('../lib/updates');
 
@@ -66,8 +67,41 @@ function request(port, method, urlPath) {
     assert.strictEqual(m.json.channels.mobile.available, true);
     assert.strictEqual(m.json.channels.mobile.buildCode, 12);
     assert.strictEqual(m.json.channels.mobile.sha256, expectedMobileSha);
+    assert.strictEqual(m.json.channels.mobileCinema.available, false);
+    assert.strictEqual(m.json.channels.mobileCinema.downloadPath, '/api/updates/download/mobile-cinema');
     assert.strictEqual(m.json.channels.desktop.available, false);
-    console.log('PASS  GET /api/updates/manifest returns TV, mobile & desktop channel metadata with SHA-256');
+    console.log('PASS  GET /api/updates/manifest returns TV, mobile, mobileCinema & desktop metadata with SHA-256');
+
+    const dlMcEmpty = await request(port, 'GET', '/api/updates/download/mobile-cinema');
+    assert.strictEqual(dlMcEmpty.status, 404);
+
+    // Publish a Mobile Cinema APK and verify streaming + SHA-256 header
+    fs.mkdirSync(path.join(tmpDir, 'mobile-cinema'), { recursive: true });
+    const fakeMcApk = Buffer.from('PK\x03\x04FAKE_MOBILE_CINEMA_APK');
+    const expectedMcSha = crypto.createHash('sha256').update(fakeMcApk).digest('hex');
+    fs.writeFileSync(path.join(tmpDir, 'mobile-cinema', 'mediahub-mobile-cinema-1.0.0.apk'), fakeMcApk);
+    fs.writeFileSync(path.join(tmpDir, 'mobile-cinema', 'update.json'), JSON.stringify({
+      versionName: '1.0.0',
+      versionCode: 1,
+      apk: 'mediahub-mobile-cinema-1.0.0.apk',
+      notes: 'Initial Mobile Cinema release'
+    }));
+    const dlMc = await request(port, 'GET', '/api/updates/download/mobile-cinema');
+    assert.strictEqual(dlMc.status, 200);
+    assert.strictEqual(dlMc.headers['x-checksum-sha256'], expectedMcSha);
+    assert.strictEqual(Buffer.compare(dlMc.buf, fakeMcApk), 0);
+    console.log('PASS  GET /api/updates/download/mobile-cinema handles 404 fallback & streams APK with exact SHA-256');
+
+    const ps1Path = path.join(__dirname, '..', 'public', 'downloads', 'MediaHub-Emulator.ps1');
+    const ps1 = fs.readFileSync(ps1Path, 'utf8');
+    assert.ok(ps1.includes('MediaHub_TV') && ps1.includes('MediaHub_Phone') && ps1.includes('X-Checksum-SHA256'));
+    assert.ok(!/localhost|127\.0\.0\.1|192\.168\.\d+\.\d+/i.test(ps1), 'Emulator script must contain zero localhost or hardcoded LAN IPs');
+
+    const appsHtml = fs.readFileSync(path.join(__dirname, '..', 'public', 'apps.html'), 'utf8');
+    const scripts = [...appsHtml.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)];
+    scripts.forEach((sm, i) => new vm.Script(sm[1], { filename: `apps.html#${i + 1}` }));
+    assert.ok(appsHtml.includes('id="mobileCinemaBadge"') && appsHtml.includes('MediaHub-Emulator.ps1'));
+    console.log('PASS  MediaHub-Emulator.ps1 (zero-leak/zero-localhost) & apps.html inline JS verified');
 
     const dlTv = await request(port, 'GET', '/api/updates/download/tv');
     assert.strictEqual(dlTv.status, 200);
@@ -90,7 +124,7 @@ function request(port, method, urlPath) {
     assert.strictEqual(dlBad.status, 400);
     console.log('PASS  GET /api/updates/download/toaster rejects invalid channel with 400');
 
-    console.log('\n5/5 update hub checks passed.');
+    console.log('\n7/7 update hub, mobile-cinema & emulator script checks passed.');
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -1,0 +1,3 @@
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
+-keep class local.mediahub.mobile.core.** { *; }
+-dontwarn kotlinx.serialization.**

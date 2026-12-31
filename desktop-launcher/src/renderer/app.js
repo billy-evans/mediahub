@@ -1,14 +1,15 @@
 'use strict';
 
-(function initMediaHubLauncher() {
+(function initMediaHubDesktop() {
   const $ = (id) => document.getElementById(id);
   const api = window.mediahubLauncher;
 
   const state = {
-    serverUrl: 'http://localhost:3000',
+    serverUrl: '',
     fallbackServerUrl: '',
-    activeServerUrl: 'http://localhost:3000',
+    activeServerUrl: '',
     preferredRoute: 'auto',
+    usedFallback: false,
     appVersion: '—',
     platform: '',
     arch: '',
@@ -22,26 +23,23 @@
     alwaysOnTop: false,
     minimizeToTray: false,
     shortcutsOpen: false,
-    loadedEmbeds: { cinema: false, tvstudio: false, admin: false, inbox: false },
+    user: null,
+    profiles: [],
     reconnect: {
       active: false,
-      affectedViews: new Set(),
       countdownSec: 3,
       timerId: null,
       checking: false
     }
   };
 
-  const EMBED_VIEWS = ['cinema', 'tvstudio', 'admin', 'inbox'];
-
   const VIEW_TITLES = {
     hub: 'MediaHub Command Hub',
     cinema: 'MediaHub Cinema',
-    tvstudio: 'TV Control Studio',
-    admin: 'Server Admin Panel',
+    tvstudio: 'TV Remote & Queue',
+    inbox: 'Ops Inbox',
     updates: 'Update Center',
-    settings: 'Launcher Settings',
-    inbox: 'Ops Inbox'
+    settings: 'Desktop Settings'
   };
 
   function esc(str) {
@@ -52,102 +50,11 @@
       .replace(/"/g, '&quot;');
   }
 
-  function getActiveEmbedWebview() {
-    if (!EMBED_VIEWS.includes(state.activeView)) return null;
-    return $(`webview-${state.activeView}`);
-  }
-
-  function updateWebviewNavButtons() {
-    const group = $('webviewNavGroup');
-    const backBtn = $('navBackBtn');
-    const fwdBtn = $('navForwardBtn');
-    if (!group || !backBtn || !fwdBtn) return;
-    const isEmbed = EMBED_VIEWS.includes(state.activeView);
-    group.classList.toggle('hidden', !isEmbed);
-    if (!isEmbed) {
-      backBtn.disabled = true;
-      fwdBtn.disabled = true;
-      return;
+  async function apiRequest(opts) {
+    if (!api || !api.apiRequest) {
+      return { ok: false, status: 0, data: null, error: 'IPC unavailable' };
     }
-    const wv = getActiveEmbedWebview();
-    let canBack = false;
-    let canForward = false;
-    if (wv) {
-      try {
-        canBack = typeof wv.canGoBack === 'function' && Boolean(wv.canGoBack());
-        canForward = typeof wv.canGoForward === 'function' && Boolean(wv.canGoForward());
-      } catch (_) {
-        canBack = false;
-        canForward = false;
-      }
-    }
-    backBtn.disabled = !canBack;
-    fwdBtn.disabled = !canForward;
-  }
-
-  function switchView(viewId) {
-    if (!VIEW_TITLES[viewId]) return;
-    state.activeView = viewId;
-    document.querySelectorAll('.rail-item').forEach((btn) => {
-      btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
-    });
-    document.querySelectorAll('.view').forEach((sec) => {
-      sec.classList.toggle('active', sec.id === `view-${viewId}`);
-    });
-    $('stageTitle').textContent = VIEW_TITLES[viewId];
-
-    if (api && api.setKeepAwake) {
-      api.setKeepAwake(viewId === 'cinema' && !document.hidden);
-    }
-
-    syncReconnectOverlayVisibility();
-    updateWebviewNavButtons();
-
-    if (viewId === 'cinema' && !state.loadedEmbeds.cinema) {
-      $('webview-cinema').src = state.activeServerUrl;
-      state.loadedEmbeds.cinema = true;
-    } else if (viewId === 'tvstudio' && !state.loadedEmbeds.tvstudio) {
-      $('webview-tvstudio').src = `${state.activeServerUrl}/tv-control`;
-      state.loadedEmbeds.tvstudio = true;
-    } else if (viewId === 'admin' && !state.loadedEmbeds.admin) {
-      $('webview-admin').src = `${state.activeServerUrl}/admin.html`;
-      state.loadedEmbeds.admin = true;
-    } else if (viewId === 'inbox' && !state.loadedEmbeds.inbox) {
-      $('webview-inbox').src = `${state.activeServerUrl}/inbox`;
-      state.loadedEmbeds.inbox = true;
-    }
-  }
-
-  function renderChannels(channels) {
-    const entries = [
-      { key: 'tv', label: 'Android TV / Google TV', hasApk: true },
-      { key: 'mobile', label: 'MediaHub Mobile', hasApk: true },
-      { key: 'desktop', label: 'Desktop Launcher', hasApk: false }
-    ];
-    const buildRows = (includeCopyBtn) => entries.map(({ key, label, hasApk }) => {
-      const ch = channels && channels[key];
-      const badge = ch && ch.available
-        ? `<span class="badge badge-ok">v${esc(ch.versionName)} · Build ${esc(ch.buildCode)}</span>`
-        : `<span class="badge">GitHub Releases</span>`;
-      const shaText = ch && ch.sha256 ? `SHA-256 ${esc(ch.sha256.slice(0, 12))}…` : 'Auto-synced via GitHub';
-      const copyBtn = includeCopyBtn && hasApk
-        ? `<button type="button" class="btn btn-ghost btn-sm copy-apk-btn" data-apk-channel="${esc(key)}" data-label="Copy APK Link">Copy APK Link</button>`
-        : '';
-      return `
-        <div class="channel-row">
-          <div class="channel-meta">
-            <span class="channel-title">${esc(label)}</span>
-            <span class="channel-sub">${shaText}</span>
-          </div>
-          <div class="channel-actions">
-            ${copyBtn}
-            ${badge}
-          </div>
-        </div>
-      `;
-    }).join('');
-    $('channelsList').innerHTML = buildRows(false);
-    $('updatesChannelsDetail').innerHTML = buildRows(true);
+    return api.apiRequest(opts);
   }
 
   async function copyTextToClipboard(text) {
@@ -168,175 +75,6 @@
       return true;
     } catch (_) {
       return false;
-    }
-  }
-
-  function formatQueueBadge(item) {
-    if (item && item.mediaType === 'tv') {
-      if (item.season != null && item.episode != null) {
-        return `S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}`;
-      }
-      return 'Series';
-    }
-    return 'Movie';
-  }
-
-  function setHubQueueFeedback(message) {
-    const el = $('hubQueueFeedback');
-    if (!el) return;
-    if (!message) {
-      el.textContent = '';
-      el.classList.add('hidden');
-      return;
-    }
-    el.textContent = message;
-    el.classList.remove('hidden');
-  }
-
-  async function refreshHubQueue() {
-    const badge = $('hubQueueCountBadge');
-    const list = $('hubQueueList');
-    const playBtn = $('hubQueuePlayNextBtn');
-    if (!badge || !list || !playBtn) return;
-
-    try {
-      const res = await fetch(`${state.activeServerUrl}/api/tv/control/queue`, {
-        cache: 'no-store',
-        credentials: 'include',
-        signal: AbortSignal.timeout ? AbortSignal.timeout(5000) : undefined
-      });
-      if (res.status === 401 || res.status === 403) {
-        badge.textContent = 'Sign In';
-        badge.className = 'badge';
-        playBtn.disabled = true;
-        list.innerHTML = '<p class="muted">Sign in via TV Studio to manage queue.</p>';
-        return;
-      }
-      if (!res.ok) {
-        badge.textContent = 'Unavailable';
-        badge.className = 'badge';
-        playBtn.disabled = true;
-        list.innerHTML = `<p class="muted">Shared TV Queue unavailable (HTTP ${esc(res.status)}).</p>`;
-        return;
-      }
-      const payload = await res.json();
-      const items = Array.isArray(payload)
-        ? payload
-        : (Array.isArray(payload && payload.queue) ? payload.queue : []);
-
-      if (items.length === 0) {
-        badge.textContent = 'Empty';
-        badge.className = 'badge';
-        playBtn.disabled = true;
-        list.innerHTML = '<p class="muted">No titles queued.</p>';
-        return;
-      }
-
-      badge.textContent = `${items.length} queued`;
-      badge.className = 'badge badge-ok';
-      playBtn.disabled = false;
-      const preview = items.slice(0, 3).map((item, idx) => `
-        <div class="queue-row">
-          <div class="queue-row-main">
-            <span class="queue-index">#${idx + 1}</span>
-            <span class="queue-title">${esc(item && (item.title || (item.tmdbId ? `TMDB #${item.tmdbId}` : 'Untitled')))}</span>
-          </div>
-          <span class="badge badge-blue">${esc(formatQueueBadge(item))}</span>
-        </div>
-      `).join('');
-      const moreHtml = items.length > 3 ? `<p class="muted">+${items.length - 3} more in TV Studio</p>` : '';
-      list.innerHTML = preview + moreHtml;
-    } catch (_) {
-      badge.textContent = 'Offline';
-      badge.className = 'badge badge-red';
-      playBtn.disabled = true;
-      list.innerHTML = '<p class="muted">Server unreachable — queue will sync when online.</p>';
-    }
-  }
-
-  function sanitizeReleaseNotesText(raw) {
-    if (!raw) return '';
-    return String(raw)
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<\/(?:p|li|div|h[1-6])>/gi, '\n')
-      .replace(/<li[^>]*>/gi, '• ')
-      .replace(/<[^>]+>/g, '')
-      .replace(/\n{3,}/g, '\n\n')
-      .trim();
-  }
-
-  function renderReleaseNotes({ version = '', notes = '', source = 'Latest', ready = false } = {}) {
-    const box = $('updaterReleaseNotes');
-    const badge = $('releaseNotesVersionBadge');
-    if (!box || !badge) return;
-    const clean = sanitizeReleaseNotesText(notes);
-    if (!clean) {
-      box.innerHTML = '<p class="muted">Release notes will appear here when an update or manifest summary is available.</p>';
-      badge.textContent = version ? `v${version}` : source;
-      badge.className = 'badge';
-      return;
-    }
-    badge.textContent = version ? `v${version}` : source;
-    badge.className = ready ? 'badge badge-ok' : 'badge badge-blue';
-    box.innerHTML = `<div>${esc(clean)}</div>`;
-  }
-
-  function updateHubInboxTile({ status, openNeeds = 0, unansweredQuestions = 0 } = {}) {
-    const summaryEl = $('hubInboxSummary');
-    const badgeEl = $('hubInboxBadge');
-    if (!summaryEl || !badgeEl) return;
-    if (status === 'ok') {
-      if (openNeeds > 0 || unansweredQuestions > 0) {
-        const parts = [];
-        if (openNeeds > 0) parts.push(`${openNeeds} ${openNeeds === 1 ? 'need' : 'needs'}`);
-        if (unansweredQuestions > 0) parts.push(`${unansweredQuestions} ${unansweredQuestions === 1 ? 'question' : 'questions'}`);
-        summaryEl.textContent = parts.join(' · ');
-        badgeEl.textContent = `${openNeeds + unansweredQuestions} open`;
-        badgeEl.className = 'badge badge-red';
-      } else {
-        summaryEl.textContent = 'All caught up ✓';
-        badgeEl.textContent = 'Up to date';
-        badgeEl.className = 'badge badge-ok';
-      }
-    } else if (status === 'auth') {
-      summaryEl.textContent = 'Sign in via Ops Inbox to review updates';
-      badgeEl.textContent = 'Sign In';
-      badgeEl.className = 'badge';
-    } else {
-      summaryEl.textContent = 'Server offline — syncs when online';
-      badgeEl.textContent = 'Offline';
-      badgeEl.className = 'badge badge-red';
-    }
-  }
-
-  async function refreshInboxBadge() {
-    const dot = $('railInboxDot');
-    if (!dot) return;
-    try {
-      const res = await fetch(`${state.activeServerUrl}/api/inbox`, {
-        cache: 'no-store',
-        credentials: 'include',
-        signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
-      });
-      if (res.status === 401 || res.status === 403) {
-        dot.classList.add('hidden');
-        updateHubInboxTile({ status: 'auth' });
-        return;
-      }
-      if (!res.ok) {
-        dot.classList.add('hidden');
-        updateHubInboxTile({ status: 'offline' });
-        return;
-      }
-      const data = await res.json();
-      const summary = data && data.summary;
-      const openNeeds = Number(summary && summary.openNeeds) || 0;
-      const unansweredQuestions = Number(summary && summary.unansweredQuestions) || 0;
-      dot.classList.toggle('hidden', !(openNeeds > 0 || unansweredQuestions > 0));
-      updateHubInboxTile({ status: 'ok', openNeeds, unansweredQuestions });
-    } catch (_) {
-      dot.classList.add('hidden');
-      updateHubInboxTile({ status: 'offline' });
     }
   }
 
@@ -380,12 +118,11 @@
 
   function buildDiagnosticsSnapshot() {
     const hasFallback = Boolean(state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl);
-    const usedFallback = hasFallback && state.activeServerUrl === state.fallbackServerUrl;
     return {
-      launcherVersion: state.appVersion,
+      desktopVersion: state.appVersion,
       platform: state.platform || 'unknown',
       arch: state.arch || 'unknown',
-      activeRoute: usedFallback ? 'fallback' : 'primary',
+      activeRoute: state.usedFallback ? 'fallback' : 'primary',
       preferredRoute: state.preferredRoute,
       rttMs: state.latencyMs,
       fallbackConfigured: hasFallback,
@@ -399,53 +136,14 @@
     const activeEl = $('diagActiveServer');
     const fbEl = $('diagFallbackStatus');
     const healthEl = $('diagServerHealth');
-    if (platEl) {
-      platEl.textContent = state.platform && state.arch ? `${state.platform} / ${state.arch}` : '—';
-    }
-    if (activeEl) {
-      activeEl.textContent = state.activeServerUrl || state.serverUrl || '—';
-    }
+    if (platEl) platEl.textContent = state.platform && state.arch ? `${state.platform} / ${state.arch}` : '—';
+    if (activeEl) activeEl.textContent = state.activeServerUrl || state.serverUrl || 'Not configured';
     if (fbEl) {
-      if (!state.fallbackServerUrl) {
-        fbEl.textContent = 'Not configured';
-      } else if (state.activeServerUrl === state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl) {
-        fbEl.textContent = `Active (Failover) · ${state.fallbackServerUrl}`;
-      } else {
-        fbEl.textContent = `Configured (Standby) · ${state.fallbackServerUrl}`;
-      }
+      if (!state.fallbackServerUrl) fbEl.textContent = 'Not configured';
+      else if (state.usedFallback) fbEl.textContent = `Active (Failover) · ${state.fallbackServerUrl}`;
+      else fbEl.textContent = `Configured (Standby) · ${state.fallbackServerUrl}`;
     }
-    if (healthEl) {
-      healthEl.textContent = state.serverHealth && state.serverHealth.text ? state.serverHealth.text : '—';
-    }
-  }
-
-  async function refreshServerHealth() {
-    try {
-      const res = await fetch(`${state.activeServerUrl}/health`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
-      });
-      if (res.status === 404 || res.status === 405) {
-        state.serverHealth = { ok: true, legacy: true, text: 'Online (Legacy Server)' };
-      } else if (res.ok) {
-        const data = await res.json();
-        const dbLabel = data && data.dbOk ? 'DB OK' : 'DB Degraded';
-        const upLabel = data && Number.isFinite(Number(data.uptimeSec))
-          ? ` · up ${formatUptime(Number(data.uptimeSec))}`
-          : '';
-        state.serverHealth = {
-          ok: Boolean(data && data.ok),
-          dbOk: Boolean(data && data.dbOk),
-          uptimeSec: Number(data && data.uptimeSec) || 0,
-          text: `Online · ${dbLabel}${upLabel}`
-        };
-      } else {
-        state.serverHealth = { ok: false, dbOk: false, text: `Degraded (HTTP ${res.status})` };
-      }
-    } catch (_) {
-      state.serverHealth = { ok: false, dbOk: false, text: 'Offline' };
-    }
-    updateDiagnosticsDisplay();
+    if (healthEl) healthEl.textContent = state.serverHealth && state.serverHealth.text ? state.serverHealth.text : '—';
   }
 
   function updateLatencyDisplay(rttMs) {
@@ -457,134 +155,9 @@
       return;
     }
     el.textContent = `RTT: ${rttMs} ms`;
-    if (rttMs <= 80) {
-      el.className = 'stat-sub latency-ok';
-    } else if (rttMs <= 250) {
-      el.className = 'stat-sub latency-warn';
-    } else {
-      el.className = 'stat-sub latency-bad';
-    }
-  }
-
-  function getOrderedCandidates() {
-    const primary = state.serverUrl;
-    const fallback = state.fallbackServerUrl && state.fallbackServerUrl !== primary ? state.fallbackServerUrl : '';
-    if (!fallback) return [primary].filter(Boolean);
-    if (state.preferredRoute === 'fallback') return [fallback, primary].filter(Boolean);
-    return [primary, fallback].filter(Boolean);
-  }
-
-  function reloadActiveEmbeds(onlyViews = null) {
-    const routes = {
-      cinema: state.activeServerUrl,
-      tvstudio: `${state.activeServerUrl}/tv-control`,
-      admin: `${state.activeServerUrl}/admin.html`,
-      inbox: `${state.activeServerUrl}/inbox`
-    };
-    const targets = onlyViews ? Array.from(onlyViews) : Object.keys(routes);
-    targets.forEach((key) => {
-      if (!routes[key]) return;
-      if (state.loadedEmbeds[key] || (onlyViews && onlyViews.has(key))) {
-        const wv = $(`webview-${key}`);
-        if (wv) {
-          state.loadedEmbeds[key] = true;
-          wv.src = routes[key];
-        }
-      }
-    });
-  }
-
-  function syncReconnectOverlayVisibility() {
-    const overlay = $('reconnectOverlay');
-    if (!overlay) return;
-    const shouldShow = state.reconnect.active && EMBED_VIEWS.includes(state.activeView);
-    overlay.classList.toggle('hidden', !shouldShow);
-  }
-
-  function dismissReconnectOverlay({ reloadAffected = false } = {}) {
-    if (state.reconnect.timerId) {
-      clearInterval(state.reconnect.timerId);
-      state.reconnect.timerId = null;
-    }
-    const toReload = reloadAffected ? new Set(state.reconnect.affectedViews) : null;
-    state.reconnect.active = false;
-    state.reconnect.checking = false;
-    state.reconnect.affectedViews.clear();
-    const retryBtn = $('reconnectRetryBtn');
-    if (retryBtn) retryBtn.disabled = false;
-    syncReconnectOverlayVisibility();
-    if (toReload && toReload.size > 0) {
-      reloadActiveEmbeds(toReload);
-    }
-  }
-
-  async function probeServerHealth(baseUrl) {
-    try {
-      const res = await fetch(`${baseUrl}/health`, {
-        cache: 'no-store',
-        signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
-      });
-      if (res.ok) return true;
-      if (res.status === 404 || res.status === 405) {
-        const fallbackRes = await fetch(`${baseUrl}/api/updates/manifest`, {
-          cache: 'no-store',
-          signal: AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined
-        });
-        return fallbackRes.ok;
-      }
-      return false;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  async function attemptReconnect() {
-    if (!state.reconnect.active || state.reconnect.checking) return;
-    state.reconnect.checking = true;
-    const countdownEl = $('reconnectCountdownText');
-    const retryBtn = $('reconnectRetryBtn');
-    if (countdownEl) countdownEl.textContent = 'Checking server…';
-    if (retryBtn) retryBtn.disabled = true;
-
-    const candidates = getOrderedCandidates();
-    for (const candidate of candidates) {
-      const healthy = await probeServerHealth(candidate);
-      if (healthy) {
-        state.activeServerUrl = candidate;
-        dismissReconnectOverlay({ reloadAffected: true });
-        refreshServerManifest();
-        return;
-      }
-    }
-
-    state.reconnect.checking = false;
-    state.reconnect.countdownSec = 3;
-    if (retryBtn) retryBtn.disabled = false;
-    if (countdownEl) countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
-  }
-
-  function showReconnectOverlay(viewKey, reasonText) {
-    if (EMBED_VIEWS.includes(viewKey)) {
-      state.reconnect.affectedViews.add(viewKey);
-    }
-    state.reconnect.active = true;
-    const statusEl = $('reconnectStatusText');
-    const countdownEl = $('reconnectCountdownText');
-    if (statusEl && reasonText) statusEl.textContent = reasonText;
-    if (!state.reconnect.timerId) {
-      state.reconnect.countdownSec = 3;
-      if (countdownEl) countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
-      state.reconnect.timerId = setInterval(() => {
-        if (!state.reconnect.active || state.reconnect.checking) return;
-        state.reconnect.countdownSec -= 1;
-        if (state.reconnect.countdownSec <= 0) {
-          attemptReconnect();
-        } else if (countdownEl) {
-          countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
-        }
-      }, 1000);
-    }
-    syncReconnectOverlayVisibility();
+    if (rttMs <= 80) el.className = 'stat-sub latency-ok';
+    else if (rttMs <= 250) el.className = 'stat-sub latency-warn';
+    else el.className = 'stat-sub latency-bad';
   }
 
   function updateRoutePill({ online, usedFallback = false, rttMs = null }) {
@@ -592,6 +165,12 @@
     if (!btn) return;
     const hasFallback = Boolean(state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl);
     btn.disabled = !hasFallback;
+    if (!state.serverUrl) {
+      btn.textContent = 'Setup Required';
+      btn.className = 'badge badge-warn route-pill';
+      btn.title = 'Configure a MediaHub server URL';
+      return;
+    }
     if (online) {
       const routeLabel = usedFallback ? 'Fallback' : 'Primary';
       const rttSuffix = typeof rttMs === 'number' && Number.isFinite(rttMs) ? ` · ${rttMs}ms` : '';
@@ -607,95 +186,421 @@
     }
   }
 
-  async function tryFetchManifest(baseUrl) {
-    const now = () => (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now());
-    const startedAt = now();
-    const res = await fetch(`${baseUrl}/api/updates/manifest`, {
-      cache: 'no-store',
-      signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    const rttMs = Math.max(1, Math.round(now() - startedAt));
-    return { data, rttMs };
+  function sanitizeReleaseNotesText(raw) {
+    if (!raw) return '';
+    return String(raw)
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:p|li|div|h[1-6])>/gi, '\n')
+      .replace(/<li[^>]*>/gi, '• ')
+      .replace(/<[^>]+>/g, '')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
   }
 
-  async function refreshServerManifest() {
+  function renderReleaseNotes({ version = '', notes = '', source = 'Latest', ready = false } = {}) {
+    const box = $('updaterReleaseNotes');
+    const badge = $('releaseNotesVersionBadge');
+    if (!box || !badge) return;
+    const clean = sanitizeReleaseNotesText(notes);
+    if (!clean) {
+      box.innerHTML = '<p class="muted">Release notes will appear here when an update or manifest summary is available.</p>';
+      badge.textContent = version ? `v${version}` : source;
+      badge.className = 'badge';
+      return;
+    }
+    badge.textContent = version ? `v${version}` : source;
+    badge.className = ready ? 'badge badge-ok' : 'badge badge-blue';
+    box.innerHTML = `<div>${esc(clean)}</div>`;
+  }
+
+  function renderChannels(channels) {
+    const entries = [
+      { key: 'tv', label: 'Android TV / Google TV', hasApk: true, dl: 'tv' },
+      { key: 'mobile', label: 'Watchtower Mobile', hasApk: true, dl: 'mobile' },
+      { key: 'mobileCinema', label: 'MediaHub Mobile Cinema', hasApk: true, dl: 'mobile-cinema' },
+      { key: 'desktop', label: 'Desktop App', hasApk: false, dl: '' }
+    ];
+    const buildRows = (includeCopyBtn) => entries.map(({ key, label, hasApk, dl }) => {
+      const ch = channels && channels[key];
+      const badge = ch && ch.available
+        ? `<span class="badge badge-ok">v${esc(ch.versionName)} · Build ${esc(ch.buildCode)}</span>`
+        : `<span class="badge">GitHub Releases</span>`;
+      const shaText = ch && ch.sha256 ? `SHA-256 ${esc(ch.sha256.slice(0, 12))}…` : 'Auto-synced via GitHub';
+      const copyBtn = includeCopyBtn && hasApk
+        ? `<button type="button" class="btn btn-ghost btn-sm copy-apk-btn" data-apk-channel="${esc(dl)}" data-label="Copy APK Link">Copy APK Link</button>`
+        : '';
+      return `
+        <div class="channel-row">
+          <div class="channel-meta">
+            <span class="channel-title">${esc(label)}</span>
+            <span class="channel-sub">${shaText}</span>
+          </div>
+          <div class="channel-actions">
+            ${copyBtn}
+            ${badge}
+          </div>
+        </div>
+      `;
+    }).join('');
+    $('channelsList').innerHTML = buildRows(false);
+    $('updatesChannelsDetail').innerHTML = buildRows(true);
+  }
+
+  function formatQueueBadge(item) {
+    if (item && item.mediaType === 'tv') {
+      if (item.season != null && item.episode != null) {
+        return `S${String(item.season).padStart(2, '0')}E${String(item.episode).padStart(2, '0')}`;
+      }
+      return 'Series';
+    }
+    return 'Movie';
+  }
+
+  function setHubQueueFeedback(message) {
+    const el = $('hubQueueFeedback');
+    if (!el) return;
+    if (!message) {
+      el.textContent = '';
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = message;
+    el.classList.remove('hidden');
+  }
+
+  async function refreshHubQueue() {
+    const badge = $('hubQueueCountBadge');
+    const list = $('hubQueueList');
+    const playBtn = $('hubQueuePlayNextBtn');
+    if (!badge || !list || !playBtn) return;
+
+    const res = await apiRequest({ path: '/api/tv/control/queue', timeoutMs: 5000 });
+    if (res.status === 401 || res.status === 403) {
+      badge.textContent = 'Sign In';
+      badge.className = 'badge';
+      playBtn.disabled = true;
+      list.innerHTML = '<p class="muted">Sign in to manage Shared TV Queue.</p>';
+      return;
+    }
+    if (!res.ok) {
+      badge.textContent = res.status === 0 ? 'Offline' : 'Unavailable';
+      badge.className = res.status === 0 ? 'badge badge-red' : 'badge';
+      playBtn.disabled = true;
+      list.innerHTML = '<p class="muted">Server unreachable — queue will sync when online.</p>';
+      return;
+    }
+    const items = Array.isArray(res.data)
+      ? res.data
+      : (Array.isArray(res.data && res.data.queue) ? res.data.queue : []);
+    if (!items.length) {
+      badge.textContent = 'Empty';
+      badge.className = 'badge';
+      playBtn.disabled = true;
+      list.innerHTML = '<p class="muted">No titles queued.</p>';
+      return;
+    }
+    badge.textContent = `${items.length} queued`;
+    badge.className = 'badge badge-ok';
+    playBtn.disabled = false;
+    const preview = items.slice(0, 3).map((item, idx) => `
+      <div class="queue-row">
+        <div class="queue-row-main">
+          <span class="queue-index">#${idx + 1}</span>
+          <span class="queue-title">${esc(item && (item.title || (item.tmdbId ? `TMDB #${item.tmdbId}` : 'Untitled')))}</span>
+        </div>
+        <span class="badge badge-blue">${esc(formatQueueBadge(item))}</span>
+      </div>
+    `).join('');
+    const moreHtml = items.length > 3 ? `<p class="muted">+${items.length - 3} more in TV Remote</p>` : '';
+    list.innerHTML = preview + moreHtml;
+  }
+
+  function updateHubInboxTile({ status, openNeeds = 0, unansweredQuestions = 0 } = {}) {
+    const summaryEl = $('hubInboxSummary');
+    const badgeEl = $('hubInboxBadge');
+    if (!summaryEl || !badgeEl) return;
+    if (status === 'ok') {
+      if (openNeeds > 0 || unansweredQuestions > 0) {
+        const parts = [];
+        if (openNeeds > 0) parts.push(`${openNeeds} ${openNeeds === 1 ? 'need' : 'needs'}`);
+        if (unansweredQuestions > 0) parts.push(`${unansweredQuestions} ${unansweredQuestions === 1 ? 'question' : 'questions'}`);
+        summaryEl.textContent = parts.join(' · ');
+        badgeEl.textContent = `${openNeeds + unansweredQuestions} open`;
+        badgeEl.className = 'badge badge-red';
+      } else {
+        summaryEl.textContent = 'All caught up ✓';
+        badgeEl.textContent = 'Up to date';
+        badgeEl.className = 'badge badge-ok';
+      }
+    } else if (status === 'auth') {
+      summaryEl.textContent = 'Sign in to review Ops Inbox';
+      badgeEl.textContent = 'Sign In';
+      badgeEl.className = 'badge';
+    } else {
+      summaryEl.textContent = 'Server offline — syncs when online';
+      badgeEl.textContent = 'Offline';
+      badgeEl.className = 'badge badge-red';
+    }
+  }
+
+  async function refreshInboxBadge() {
+    const dot = $('railInboxDot');
+    if (!dot) return;
+    const res = await apiRequest({ path: '/api/inbox', timeoutMs: 4000 });
+    if (res.status === 401 || res.status === 403) {
+      dot.classList.add('hidden');
+      updateHubInboxTile({ status: 'auth' });
+      return;
+    }
+    if (!res.ok || !res.data) {
+      dot.classList.add('hidden');
+      updateHubInboxTile({ status: 'offline' });
+      return;
+    }
+    const summary = res.data.summary || {};
+    const openNeeds = Number(summary.openNeeds) || 0;
+    const unansweredQuestions = Number(summary.unansweredQuestions) || 0;
+    dot.classList.toggle('hidden', !(openNeeds > 0 || unansweredQuestions > 0));
+    updateHubInboxTile({ status: 'ok', openNeeds, unansweredQuestions });
+  }
+
+  /* ================= SETUP / SIGN-IN / PROFILES ================= */
+  function openSetupAuthModal(mode) {
+    const overlay = $('setupAuthOverlay');
+    if (!overlay) return;
+    $('setupServerForm').classList.toggle('hidden', mode !== 'server');
+    $('signInForm').classList.toggle('hidden', mode !== 'login');
+    $('profilePickerPane').classList.toggle('hidden', mode !== 'profiles');
+    if (mode === 'server') {
+      $('setupAuthTitle').textContent = 'Connect to MediaHub Server';
+      $('setupAuthSubtitle').textContent = 'Enter your Primary (LAN / Tailscale) and optional Fallback HTTPS URL.';
+      $('setupPrimaryUrl').value = state.serverUrl || '';
+      $('setupFallbackUrl').value = state.fallbackServerUrl || '';
+      $('setupServerMsg').textContent = '';
+    } else if (mode === 'login') {
+      $('setupAuthTitle').textContent = 'Sign In to MediaHub';
+      $('setupAuthSubtitle').textContent = `Connected to ${state.activeServerUrl || state.serverUrl}`;
+      $('loginErrorMsg').textContent = '';
+    } else if (mode === 'profiles') {
+      $('setupAuthTitle').textContent = 'Choose Profile';
+      $('setupAuthSubtitle').textContent = 'Select who is watching.';
+      $('profilePickerGrid').innerHTML = state.profiles.map((p) => `
+        <button type="button" class="profile-tile" data-pick-profile="${esc(p.id)}">${esc(p.profile_name || p.name || 'Profile')}</button>
+      `).join('');
+    }
+    overlay.classList.remove('hidden');
+  }
+
+  function closeSetupAuthModal() {
+    const overlay = $('setupAuthOverlay');
+    if (overlay) overlay.classList.add('hidden');
+  }
+
+  function updateAccountUi() {
+    const badge = $('accountStatusBadge');
+    const label = $('accountUserLabel');
+    const signOutBtn = $('signOutBtn');
+    const chip = $('profileChipBtn');
+    if (state.user) {
+      if (badge) { badge.textContent = state.user.isAdmin ? 'Admin' : 'Signed In'; badge.className = 'badge badge-ok'; }
+      if (label) label.textContent = state.user.username || '';
+      if (signOutBtn) signOutBtn.classList.remove('hidden');
+      if (chip) {
+        const activeProf = state.profiles.find((p) => Number(p.id) === Number(state.user.activeProfileId));
+        const name = (activeProf && (activeProf.profile_name || activeProf.name)) || state.user.username || 'Profile';
+        $('profileNameLabel').textContent = name;
+        $('profileAvatarDot').textContent = String(name).charAt(0).toUpperCase();
+        chip.classList.remove('hidden');
+      }
+    } else {
+      if (badge) { badge.textContent = 'Signed Out'; badge.className = 'badge'; }
+      if (label) label.textContent = '';
+      if (signOutBtn) signOutBtn.classList.add('hidden');
+      if (chip) chip.classList.add('hidden');
+    }
+  }
+
+  async function refreshAuthSession() {
+    if (!state.activeServerUrl) return;
+    const me = await apiRequest({ path: '/api/auth/me' });
+    if (me.ok && me.data && me.data.user) {
+      state.user = me.data.user;
+      const profRes = await apiRequest({ path: '/api/profiles' });
+      if (profRes.ok) {
+        state.profiles = Array.isArray(profRes.data)
+          ? profRes.data
+          : (Array.isArray(profRes.data && profRes.data.profiles) ? profRes.data.profiles : []);
+      }
+      updateAccountUi();
+    } else {
+      state.user = null;
+      state.profiles = [];
+      updateAccountUi();
+    }
+  }
+
+  /* ================= RECONNECT OVERLAY ================= */
+  function dismissReconnectOverlay() {
+    if (state.reconnect.timerId) {
+      clearInterval(state.reconnect.timerId);
+      state.reconnect.timerId = null;
+    }
+    state.reconnect.active = false;
+    state.reconnect.checking = false;
+    const retryBtn = $('reconnectRetryBtn');
+    if (retryBtn) retryBtn.disabled = false;
+    const overlay = $('reconnectOverlay');
+    if (overlay) overlay.classList.add('hidden');
+  }
+
+  async function attemptReconnect() {
+    if (!state.reconnect.active || state.reconnect.checking) return;
+    state.reconnect.checking = true;
+    const countdownEl = $('reconnectCountdownText');
+    const retryBtn = $('reconnectRetryBtn');
+    if (countdownEl) countdownEl.textContent = 'Checking server…';
+    if (retryBtn) retryBtn.disabled = true;
+
+    const ok = await refreshServerState();
+    if (ok) {
+      dismissReconnectOverlay();
+      return;
+    }
+    state.reconnect.checking = false;
+    state.reconnect.countdownSec = 3;
+    if (retryBtn) retryBtn.disabled = false;
+    if (countdownEl) countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
+  }
+
+  function showReconnectOverlay(reasonText) {
+    if (!state.serverUrl || state.activeView === 'settings') return;
+    state.reconnect.active = true;
+    const statusEl = $('reconnectStatusText');
+    const countdownEl = $('reconnectCountdownText');
+    if (statusEl && reasonText) statusEl.textContent = reasonText;
+    if (!state.reconnect.timerId) {
+      state.reconnect.countdownSec = 3;
+      if (countdownEl) countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
+      state.reconnect.timerId = setInterval(() => {
+        if (!state.reconnect.active || state.reconnect.checking) return;
+        state.reconnect.countdownSec -= 1;
+        if (state.reconnect.countdownSec <= 0) attemptReconnect();
+        else if (countdownEl) countdownEl.textContent = `Reconnecting in ${state.reconnect.countdownSec}s…`;
+      }, 1000);
+    }
+    $('reconnectOverlay').classList.remove('hidden');
+  }
+
+  /* ================= VIEW ROUTING & SERVER SYNC ================= */
+  function switchView(viewId) {
+    if (!VIEW_TITLES[viewId]) return;
+    state.activeView = viewId;
+    document.querySelectorAll('.rail-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.getAttribute('data-view') === viewId);
+    });
+    document.querySelectorAll('.view').forEach((sec) => {
+      sec.classList.toggle('active', sec.id === `view-${viewId}`);
+    });
+    $('stageTitle').textContent = VIEW_TITLES[viewId];
+    if (viewId === 'settings') $('reconnectOverlay').classList.add('hidden');
+    else if (state.reconnect.active) $('reconnectOverlay').classList.remove('hidden');
+
+    if (viewId === 'cinema' && window.MediaHubViews) {
+      window.MediaHubViews.loadCinemaHome();
+      window.MediaHubViews.loadWatchlist();
+    } else if (viewId === 'tvstudio' && window.MediaHubViews) {
+      window.MediaHubViews.loadTvDevicesAndQueue();
+    } else if (viewId === 'inbox' && window.MediaHubViews) {
+      window.MediaHubViews.loadOpsInbox();
+    }
+  }
+
+  async function refreshServerState() {
     const pill = $('serverConnPill');
     const txt = $('serverConnText');
-    const candidates = getOrderedCandidates();
-    let lastErr = null;
-    for (const candidate of candidates) {
-      try {
-        const { data, rttMs } = await tryFetchManifest(candidate);
-        const routeChanged = state.activeServerUrl !== candidate;
-        if (routeChanged) {
-          state.activeServerUrl = candidate;
-          reloadActiveEmbeds();
-        }
-        state.manifest = data;
-        state.latencyMs = rttMs;
-        const usedFallback = candidate !== state.serverUrl;
-        pill.className = 'conn-pill ok';
-        txt.textContent = usedFallback ? 'Online (Remote)' : 'Server Online';
-        updateRoutePill({ online: true, usedFallback, rttMs });
-        $('hubServerStatus').textContent = usedFallback ? 'Remote OK' : 'Online';
-        updateLatencyDisplay(rttMs);
-        updateDiagnosticsDisplay();
-        $('manifestStatusBadge').textContent = 'Live';
-        $('manifestStatusBadge').className = 'badge badge-ok';
+    if (!state.serverUrl) {
+      pill.className = 'conn-pill';
+      txt.textContent = 'Not Configured';
+      updateRoutePill({ online: false });
+      $('hubServerStatus').textContent = 'Setup';
+      updateLatencyDisplay(null);
+      updateDiagnosticsDisplay();
+      return false;
+    }
 
-        const tv = data.channels && data.channels.tv;
-        const mob = data.channels && data.channels.mobile;
-        const desk = data.channels && data.channels.desktop;
-        $('hubTvBuild').textContent = tv && tv.buildCode ? `Build ${tv.buildCode}` : 'GitHub';
-        $('hubMobileBuild').textContent = mob && mob.buildCode ? `v${mob.versionName}` : 'GitHub';
-        renderChannels(data.channels);
-        if (!state.updaterReleaseNotes) {
-          const manifestNotes = (desk && (desk.releaseNotes || desk.notes))
-            || (tv && (tv.releaseNotes || tv.notes))
-            || (mob && (mob.releaseNotes || mob.notes))
-            || data.releaseNotes
-            || [
-              desk && desk.available ? `Desktop: v${desk.versionName}` : null,
-              tv && tv.available ? `Android TV: v${tv.versionName} (Build ${tv.buildCode})` : null,
-              mob && mob.available ? `Mobile: v${mob.versionName} (Build ${mob.buildCode})` : null
-            ].filter(Boolean).join('\n');
-          if (manifestNotes) {
-            renderReleaseNotes({
-              version: (desk && desk.versionName) || state.appVersion,
-              notes: manifestNotes,
-              source: 'Live Manifest'
-            });
-          }
+    const route = api && api.resolveRoute
+      ? await api.resolveRoute({ preferredRoute: state.preferredRoute })
+      : { online: false };
+
+    if (!route || !route.online) {
+      state.latencyMs = null;
+      state.serverHealth = { ok: false, dbOk: false, text: 'Offline' };
+      pill.className = 'conn-pill err';
+      txt.textContent = 'Server Unreachable';
+      updateRoutePill({ online: false });
+      $('hubServerStatus').textContent = 'Offline';
+      updateLatencyDisplay(null);
+      updateDiagnosticsDisplay();
+      $('manifestStatusBadge').textContent = 'Offline';
+      refreshHubQueue();
+      if ($('railInboxDot')) $('railInboxDot').classList.add('hidden');
+      updateHubInboxTile({ status: 'offline' });
+      showReconnectOverlay('Server unreachable — waiting to reconnect');
+      return false;
+    }
+
+    state.activeServerUrl = route.activeServerUrl;
+    state.usedFallback = Boolean(route.usedFallback);
+    state.latencyMs = route.rttMs;
+    if (route.legacy) {
+      state.serverHealth = { ok: true, legacy: true, text: 'Online (Legacy Server)' };
+    } else if (route.health) {
+      const dbLabel = route.health.dbOk ? 'DB OK' : 'DB Degraded';
+      const upLabel = Number.isFinite(Number(route.health.uptimeSec)) ? ` · up ${formatUptime(Number(route.health.uptimeSec))}` : '';
+      state.serverHealth = { ok: true, dbOk: Boolean(route.health.dbOk), text: `Online · ${dbLabel}${upLabel}` };
+    } else {
+      state.serverHealth = { ok: true, dbOk: true, text: 'Online' };
+    }
+
+    dismissReconnectOverlay();
+    pill.className = 'conn-pill ok';
+    txt.textContent = state.usedFallback ? 'Online (Fallback)' : 'Server Online';
+    updateRoutePill({ online: true, usedFallback: state.usedFallback, rttMs: route.rttMs });
+    $('hubServerStatus').textContent = state.usedFallback ? 'Remote OK' : 'Online';
+    updateLatencyDisplay(route.rttMs);
+    updateDiagnosticsDisplay();
+
+    const manifestRes = await apiRequest({ path: '/api/updates/manifest', timeoutMs: 6000 });
+    if (manifestRes.ok && manifestRes.data) {
+      const data = manifestRes.data;
+      state.manifest = data;
+      $('manifestStatusBadge').textContent = 'Live';
+      $('manifestStatusBadge').className = 'badge badge-ok';
+      const tv = data.channels && data.channels.tv;
+      const mob = data.channels && (data.channels.mobileCinema || data.channels.mobile);
+      const desk = data.channels && data.channels.desktop;
+      $('hubTvBuild').textContent = tv && tv.buildCode ? `Build ${tv.buildCode}` : 'GitHub';
+      $('hubMobileBuild').textContent = mob && mob.versionName ? `v${mob.versionName}` : 'GitHub';
+      renderChannels(data.channels);
+      if (!state.updaterReleaseNotes) {
+        const manifestNotes = (desk && (desk.releaseNotes || desk.notes))
+          || (tv && (tv.releaseNotes || tv.notes))
+          || data.releaseNotes
+          || [
+            desk && desk.available ? `Desktop: v${desk.versionName}` : null,
+            tv && tv.available ? `Android TV: v${tv.versionName} (Build ${tv.buildCode})` : null,
+            mob && mob.available ? `Mobile: v${mob.versionName} (Build ${mob.buildCode})` : null
+          ].filter(Boolean).join('\n');
+        if (manifestNotes) {
+          renderReleaseNotes({ version: (desk && desk.versionName) || state.appVersion, notes: manifestNotes, source: 'Live Manifest' });
         }
-        refreshHubQueue();
-        refreshInboxBadge();
-        refreshServerHealth();
-        if (state.reconnect.active) {
-          dismissReconnectOverlay({ reloadAffected: true });
-        }
-        return;
-      } catch (err) {
-        lastErr = err;
       }
     }
-    state.latencyMs = null;
-    state.serverHealth = { ok: false, dbOk: false, text: 'Offline' };
-    pill.className = 'conn-pill err';
-    txt.textContent = 'Server Unreachable';
-    updateRoutePill({ online: false });
-    $('hubServerStatus').textContent = 'Offline';
-    updateLatencyDisplay(null);
-    updateDiagnosticsDisplay();
-    $('manifestStatusBadge').textContent = 'Offline';
-    $('channelsList').innerHTML = `<p class="muted">Could not reach ${esc(state.serverUrl)} (${esc(lastErr && lastErr.message || 'offline')}). Check Tailscale or Launcher Settings.</p>`;
+
+    await refreshAuthSession();
     refreshHubQueue();
-    if ($('railInboxDot')) $('railInboxDot').classList.add('hidden');
-    updateHubInboxTile({ status: 'offline' });
-    if (EMBED_VIEWS.includes(state.activeView)) {
-      showReconnectOverlay(state.activeView, 'Server unreachable — waiting to reconnect');
-    }
+    refreshInboxBadge();
+    return true;
   }
 
   function handleUpdaterEvent(ev) {
@@ -765,20 +670,21 @@
   }
 
   async function boot() {
+    let cfg = {};
     if (api) {
-      const cfg = await api.getConfig();
-      state.serverUrl = cfg.serverUrl || state.serverUrl;
+      cfg = await api.getConfig();
+      state.serverUrl = cfg.serverUrl || '';
       state.fallbackServerUrl = cfg.fallbackServerUrl || '';
-      state.activeServerUrl = state.serverUrl;
+      state.activeServerUrl = cfg.activeServerUrl || state.serverUrl;
       state.appVersion = cfg.appVersion || state.appVersion;
       state.platform = cfg.platform || '';
       state.arch = cfg.arch || '';
-      $('versionLabel').textContent = `Launcher v${state.appVersion}`;
+      state.minimizeToTray = Boolean(cfg.minimizeToTray);
+      $('versionLabel').textContent = `Desktop v${state.appVersion}`;
       $('hubDesktopVer').textContent = `v${state.appVersion}`;
       $('serverUrlInput').value = state.serverUrl;
-      if ($('fallbackUrlInput')) $('fallbackUrlInput').value = state.fallbackServerUrl;
-      state.minimizeToTray = Boolean(cfg.minimizeToTray);
-      if ($('minimizeToTrayToggle')) $('minimizeToTrayToggle').checked = state.minimizeToTray;
+      $('fallbackUrlInput').value = state.fallbackServerUrl;
+      $('minimizeToTrayToggle').checked = state.minimizeToTray;
       updatePinButton(Boolean(cfg.alwaysOnTop));
       updateDiagnosticsDisplay();
       api.onUpdateEvent(handleUpdaterEvent);
@@ -788,8 +694,8 @@
           if (!action) return;
           if (action === 'switch-route') {
             if (state.fallbackServerUrl && state.fallbackServerUrl !== state.serverUrl) {
-              state.preferredRoute = state.activeServerUrl === state.fallbackServerUrl ? 'primary' : 'fallback';
-              await refreshServerManifest();
+              state.preferredRoute = state.usedFallback ? 'primary' : 'fallback';
+              await refreshServerState();
             }
             return;
           }
@@ -801,6 +707,29 @@
       }
     }
 
+    if (window.MediaHubPlayer) {
+      window.MediaHubPlayer.init({
+        apiRequest,
+        getActiveServerUrl: () => state.activeServerUrl || state.serverUrl,
+        setKeepAwake: (on) => { if (api && api.setKeepAwake) api.setKeepAwake(on); },
+        savePlayerPrefs: (prefs) => { if (api && api.setPlayerPrefs) api.setPlayerPrefs(prefs); },
+        playMediaItem: (item) => window.MediaHubViews && window.MediaHubViews.resolveAndPlayItem(item),
+        initialSpeed: cfg.playbackSpeed || 1,
+        initialQuality: cfg.preferredQuality || 'orig'
+      });
+    }
+
+    if (window.MediaHubViews) {
+      window.MediaHubViews.init({
+        apiRequest,
+        getActiveServerUrl: () => state.activeServerUrl || state.serverUrl,
+        promptSignIn: () => openSetupAuthModal(state.serverUrl ? 'login' : 'server'),
+        onQueueChanged: refreshHubQueue,
+        onInboxChanged: refreshInboxBadge,
+        copyText: copyTextToClipboard
+      });
+    }
+
     document.querySelectorAll('.rail-item').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.getAttribute('data-view')));
     });
@@ -808,30 +737,10 @@
       btn.addEventListener('click', () => switchView(btn.getAttribute('data-jump')));
     });
     $('launchCinemaPrimaryBtn').addEventListener('click', () => switchView('cinema'));
-    $('navBackBtn').addEventListener('click', () => {
-      const wv = getActiveEmbedWebview();
-      try {
-        if (wv && typeof wv.canGoBack === 'function' && wv.canGoBack()) {
-          wv.goBack();
-        }
-      } catch (_) {
-        // Ignore if webview not ready
-      }
-    });
-    $('navForwardBtn').addEventListener('click', () => {
-      const wv = getActiveEmbedWebview();
-      try {
-        if (wv && typeof wv.canGoForward === 'function' && wv.canGoForward()) {
-          wv.goForward();
-        }
-      } catch (_) {
-        // Ignore if webview not ready
-      }
-    });
     $('serverRouteBtn').addEventListener('click', async () => {
       if (!state.fallbackServerUrl || state.fallbackServerUrl === state.serverUrl) return;
-      state.preferredRoute = state.activeServerUrl === state.fallbackServerUrl ? 'primary' : 'fallback';
-      await refreshServerManifest();
+      state.preferredRoute = state.usedFallback ? 'primary' : 'fallback';
+      await refreshServerState();
     });
     $('pinWindowBtn').addEventListener('click', () => toggleAlwaysOnTop());
     $('shortcutsBtn').addEventListener('click', () => setShortcutsModalOpen(!state.shortcutsOpen));
@@ -841,121 +750,73 @@
     });
     $('reconnectRetryBtn').addEventListener('click', () => attemptReconnect());
     $('reconnectSettingsBtn').addEventListener('click', () => switchView('settings'));
+    $('refreshHubBtn').addEventListener('click', async () => {
+      await refreshServerState();
+      if (state.activeView === 'cinema' && window.MediaHubViews) window.MediaHubViews.loadCinemaHome();
+      else if (state.activeView === 'tvstudio' && window.MediaHubViews) window.MediaHubViews.loadTvDevicesAndQueue();
+      else if (state.activeView === 'inbox' && window.MediaHubViews) window.MediaHubViews.loadOpsInbox();
+    });
+
     $('hubQueuePlayNextBtn').addEventListener('click', async () => {
       const btn = $('hubQueuePlayNextBtn');
       let refreshed = false;
       btn.disabled = true;
       setHubQueueFeedback('Sending Play Next to TVs…');
       try {
-        const res = await fetch(`${state.activeServerUrl}/api/tv/control/devices/all/command`, {
+        const res = await apiRequest({
           method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ command: 'playNextQueued' }),
-          signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined
+          path: '/api/tv/control/devices/all/command',
+          body: { command: 'playNextQueued' }
         });
         if (res.status === 401 || res.status === 403) {
-          setHubQueueFeedback('Sign in via TV Studio to manage queue.');
+          setHubQueueFeedback('Sign in to manage queue.');
           return;
         }
         if (!res.ok) {
-          let detail = `HTTP ${res.status}`;
-          try {
-            const errJson = await res.json();
-            if (errJson && errJson.error) detail = errJson.error;
-          } catch (_) {
-            // ignore non-JSON body
-          }
-          setHubQueueFeedback(`Could not play next (${detail}).`);
+          setHubQueueFeedback(`Could not play next (${res.error || `HTTP ${res.status}`}).`);
           return;
         }
         setHubQueueFeedback('Sent Play Next to TVs.');
         await refreshHubQueue();
         refreshed = true;
-      } catch (_) {
-        setHubQueueFeedback('Could not reach server to play next.');
       } finally {
         if (!refreshed) btn.disabled = false;
       }
     });
-    EMBED_VIEWS.forEach((viewKey) => {
-      const wv = $(`webview-${viewKey}`);
-      if (!wv) return;
-      wv.addEventListener('did-fail-load', (e) => {
-        if (e && (e.errorCode === -3 || e.isMainFrame === false)) return;
-        showReconnectOverlay(viewKey, 'Connection lost — waiting for server');
-      });
-      wv.addEventListener('render-process-gone', (e) => {
-        if (e && e.details && e.details.reason === 'clean-exit') return;
-        showReconnectOverlay(viewKey, `${VIEW_TITLES[viewKey] || 'View'} crashed — recovering…`);
-      });
-      wv.addEventListener('unresponsive', () => {
-        showReconnectOverlay(viewKey, `${VIEW_TITLES[viewKey] || 'View'} unresponsive — recovering…`);
-      });
-      wv.addEventListener('responsive', () => {
-        state.reconnect.affectedViews.delete(viewKey);
-        if (state.reconnect.affectedViews.size === 0 && state.reconnect.active) {
-          dismissReconnectOverlay();
-        }
-      });
-      wv.addEventListener('did-finish-load', () => {
-        state.reconnect.affectedViews.delete(viewKey);
-        if (state.reconnect.affectedViews.size === 0 && state.reconnect.active) {
-          dismissReconnectOverlay();
-        }
-        if (state.activeView === viewKey) updateWebviewNavButtons();
-      });
-      wv.addEventListener('dom-ready', () => {
-        if (state.activeView === viewKey) updateWebviewNavButtons();
-      });
-      wv.addEventListener('did-navigate', () => {
-        if (state.activeView === viewKey) updateWebviewNavButtons();
-      });
-      wv.addEventListener('did-navigate-in-page', () => {
-        if (state.activeView === viewKey) updateWebviewNavButtons();
-      });
-    });
-    $('refreshHubBtn').addEventListener('click', () => {
-      refreshServerManifest();
-      if (state.activeView === 'cinema' && $('webview-cinema').reload) $('webview-cinema').reload();
-      if (state.activeView === 'tvstudio' && $('webview-tvstudio').reload) $('webview-tvstudio').reload();
-      if (state.activeView === 'admin' && $('webview-admin').reload) $('webview-admin').reload();
-      if (state.activeView === 'inbox' && $('webview-inbox').reload) $('webview-inbox').reload();
-    });
+
     $('openExternalBtn').addEventListener('click', () => {
-      if (api) api.openExternal(state.serverUrl);
+      if (api && (state.activeServerUrl || state.serverUrl)) {
+        api.openExternal(state.activeServerUrl || state.serverUrl);
+      }
     });
     $('openAppsHubBtn').addEventListener('click', () => {
-      if (api && api.openExternal) {
-        api.openExternal(`${state.activeServerUrl}/apps`);
+      if (api && api.openExternal && (state.activeServerUrl || state.serverUrl)) {
+        api.openExternal(`${state.activeServerUrl || state.serverUrl}/apps`);
       }
     });
     $('updatesChannelsDetail').addEventListener('click', async (e) => {
       const btn = e.target && e.target.closest ? e.target.closest('.copy-apk-btn') : null;
       if (!btn) return;
       const ch = btn.getAttribute('data-apk-channel');
-      if (ch !== 'tv' && ch !== 'mobile') return;
-      const url = `${state.activeServerUrl}/api/updates/download/${ch}`;
-      const ok = await copyTextToClipboard(url);
+      if (!['tv', 'mobile', 'mobile-cinema'].includes(ch)) return;
+      const base = state.activeServerUrl || state.serverUrl;
+      if (!base) return;
+      const ok = await copyTextToClipboard(`${base}/api/updates/download/${ch}`);
       const orig = btn.getAttribute('data-label') || 'Copy APK Link';
       btn.textContent = ok ? 'Copied ✓' : 'Copy Failed';
       clearTimeout(btn._resetTimer);
       btn._resetTimer = setTimeout(() => { btn.textContent = orig; }, 2200);
     });
+
     $('checkUpdatesBtn').addEventListener('click', async () => {
       if (!api) return;
       const res = await api.checkUpdates();
-      if (res && res.status === 'dev-mode') {
-        $('updaterStateText').textContent = res.message;
-      }
+      if (res && res.status === 'dev-mode') $('updaterStateText').textContent = res.message;
     });
     const runUpdateAction = async () => {
       if (!api) return;
-      if (state.updaterStatus === 'downloaded') {
-        await api.installUpdate();
-      } else {
-        await api.downloadUpdate();
-      }
+      if (state.updaterStatus === 'downloaded') await api.installUpdate();
+      else await api.downloadUpdate();
     };
     $('updaterActionBtn').addEventListener('click', runUpdateAction);
     $('topUpdateBtn').addEventListener('click', () => {
@@ -964,29 +825,97 @@
         return;
       }
       switchView('updates');
-      if (state.updaterStatus === 'available') {
-        runUpdateAction();
-      }
+      if (state.updaterStatus === 'available') runUpdateAction();
     });
 
+    /* Setup / Sign-In / Profile listeners */
+    $('closeSetupAuthBtn').addEventListener('click', closeSetupAuthModal);
+    $('openSignInBtn').addEventListener('click', () => {
+      if (!state.serverUrl) openSetupAuthModal('server');
+      else if (state.user && state.profiles.length > 1) openSetupAuthModal('profiles');
+      else openSetupAuthModal('login');
+    });
+    $('profileChipBtn').addEventListener('click', () => {
+      if (state.profiles.length) openSetupAuthModal('profiles');
+      else openSetupAuthModal('login');
+    });
+    $('changeServerLinkBtn').addEventListener('click', () => openSetupAuthModal('server'));
+    $('setupServerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const primary = $('setupPrimaryUrl').value.trim();
+      const fallback = $('setupFallbackUrl').value.trim();
+      try {
+        const updated = await api.setServerUrls({ serverUrl: primary, fallbackServerUrl: fallback });
+        state.serverUrl = updated.serverUrl;
+        state.fallbackServerUrl = updated.fallbackServerUrl;
+        state.preferredRoute = 'auto';
+        $('serverUrlInput').value = state.serverUrl;
+        $('fallbackUrlInput').value = state.fallbackServerUrl;
+        $('setupServerMsg').textContent = 'Connecting…';
+        const online = await refreshServerState();
+        if (online) {
+          if (state.user) closeSetupAuthModal();
+          else openSetupAuthModal('login');
+        } else {
+          $('setupServerMsg').textContent = 'Could not reach server. Check URL.';
+        }
+      } catch (err) {
+        $('setupServerMsg').textContent = err.message;
+      }
+    });
+    $('signInForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = $('loginUsername').value.trim();
+      const password = $('loginPassword').value;
+      $('loginErrorMsg').textContent = 'Signing in…';
+      const res = await apiRequest({ method: 'POST', path: '/api/auth/login', body: { username, password } });
+      if (!res.ok) {
+        $('loginErrorMsg').textContent = res.error || 'Sign in failed';
+        return;
+      }
+      $('loginPassword').value = '';
+      await refreshAuthSession();
+      refreshHubQueue();
+      refreshInboxBadge();
+      if (state.profiles.length > 1) openSetupAuthModal('profiles');
+      else {
+        closeSetupAuthModal();
+        if (state.activeView === 'cinema' && window.MediaHubViews) window.MediaHubViews.loadCinemaHome();
+      }
+    });
+    $('profilePickerGrid').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-pick-profile]');
+      if (!btn) return;
+      const profileId = Number(btn.getAttribute('data-pick-profile'));
+      const res = await apiRequest({ method: 'POST', path: '/api/profiles/switch', body: { profileId } });
+      if (res.ok) {
+        await refreshAuthSession();
+        closeSetupAuthModal();
+        if (state.activeView === 'cinema' && window.MediaHubViews) {
+          window.MediaHubViews.loadCinemaHome();
+          window.MediaHubViews.loadWatchlist();
+        }
+      }
+    });
+    $('signOutBtn').addEventListener('click', async () => {
+      await apiRequest({ method: 'POST', path: '/api/auth/logout' });
+      if (api && api.clearSession) await api.clearSession();
+      state.user = null;
+      state.profiles = [];
+      updateAccountUi();
+      refreshHubQueue();
+      refreshInboxBadge();
+    });
+
+    /* Settings listeners */
     $('clearCacheBtn').addEventListener('click', async () => {
       const btn = $('clearCacheBtn');
       const msg = $('clearCacheMsg');
       btn.disabled = true;
       msg.textContent = 'Clearing cache…';
       try {
-        if (api && api.clearCache) {
-          await api.clearCache();
-        }
-        ['webview-cinema', 'webview-tvstudio', 'webview-admin', 'webview-inbox'].forEach((id) => {
-          const wv = $(id);
-          if (wv && wv.src && typeof wv.reloadIgnoringCache === 'function') {
-            wv.reloadIgnoringCache();
-          } else if (wv && wv.src && typeof wv.reload === 'function') {
-            wv.reload();
-          }
-        });
-        await refreshServerManifest();
+        if (api && api.clearCache) await api.clearCache();
+        await refreshServerState();
         msg.textContent = 'Cache cleared & reloaded.';
       } catch (err) {
         msg.textContent = err && err.message ? err.message : 'Failed to clear cache.';
@@ -994,14 +923,11 @@
         btn.disabled = false;
       }
     });
-
     $('copyDiagBtn').addEventListener('click', async () => {
       const msg = $('clearCacheMsg');
-      const payload = JSON.stringify(buildDiagnosticsSnapshot(), null, 2);
-      const ok = await copyTextToClipboard(payload);
+      const ok = await copyTextToClipboard(JSON.stringify(buildDiagnosticsSnapshot(), null, 2));
       msg.textContent = ok ? 'Copied ✓' : 'Copy failed.';
     });
-
     $('minimizeToTrayToggle').addEventListener('change', async (e) => {
       const enabled = Boolean(e.target.checked);
       const msg = $('behaviorSaveMsg');
@@ -1017,33 +943,45 @@
         msg.textContent = err && err.message ? err.message : 'Failed to save behavior setting.';
       }
     });
-
     $('serverSettingsForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!api) return;
       const nextUrl = $('serverUrlInput').value.trim();
-      const nextFb = $('fallbackUrlInput') ? $('fallbackUrlInput').value.trim() : '';
+      const nextFb = $('fallbackUrlInput').value.trim();
       try {
-        const updated = api.setServerUrls
-          ? await api.setServerUrls({ serverUrl: nextUrl, fallbackServerUrl: nextFb })
-          : await api.setServerUrl(nextUrl);
+        const updated = await api.setServerUrls({ serverUrl: nextUrl, fallbackServerUrl: nextFb });
         state.serverUrl = updated.serverUrl;
         state.fallbackServerUrl = updated.fallbackServerUrl || '';
         state.preferredRoute = 'auto';
         state.activeServerUrl = state.serverUrl;
-        state.loadedEmbeds = { cinema: false, tvstudio: false, admin: false, inbox: false };
         $('settingsSaveMsg').textContent = 'Saved! Reconnecting…';
-        await refreshServerManifest();
+        await refreshServerState();
       } catch (err) {
         $('settingsSaveMsg').textContent = err.message;
       }
     });
 
+    /* Global Keyboard Shortcuts */
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && state.shortcutsOpen) {
-        e.preventDefault();
-        setShortcutsModalOpen(false);
-        return;
+      if (window.MediaHubPlayer && window.MediaHubPlayer.isOpen()) {
+        if (window.MediaHubPlayer.handleKeydown(e)) return;
+      }
+      if (e.key === 'Escape') {
+        if (state.shortcutsOpen) {
+          e.preventDefault();
+          setShortcutsModalOpen(false);
+          return;
+        }
+        if (window.MediaHubViews && window.MediaHubViews.isDetailOpen()) {
+          e.preventDefault();
+          window.MediaHubViews.closeDetailModal();
+          return;
+        }
+        if (!$('setupAuthOverlay').classList.contains('hidden') && state.serverUrl) {
+          e.preventDefault();
+          closeSetupAuthModal();
+          return;
+        }
       }
       if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTypingTarget(e.target)) {
         e.preventDefault();
@@ -1059,18 +997,6 @@
         e.preventDefault();
         $('refreshHubBtn').click();
         return;
-      }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        if (e.key === 'ArrowLeft') {
-          e.preventDefault();
-          $('navBackBtn').click();
-          return;
-        }
-        if (e.key === 'ArrowRight') {
-          e.preventDefault();
-          $('navForwardBtn').click();
-          return;
-        }
       }
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
@@ -1095,7 +1021,7 @@
         }
       }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
-        const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'admin', '5': 'updates', '6': 'settings', '7': 'inbox' };
+        const map = { '1': 'hub', '2': 'cinema', '3': 'tvstudio', '4': 'inbox', '5': 'updates', '6': 'settings' };
         if (map[e.key]) {
           e.preventDefault();
           setShortcutsModalOpen(false);
@@ -1109,15 +1035,23 @@
 
     document.addEventListener('visibilitychange', () => {
       if (api && api.setKeepAwake) {
-        api.setKeepAwake(!document.hidden && state.activeView === 'cinema');
+        const playing = Boolean(window.MediaHubPlayer && window.MediaHubPlayer.isOpen());
+        api.setKeepAwake(!document.hidden && playing);
       }
     });
     window.addEventListener('beforeunload', () => {
       if (api && api.setKeepAwake) api.setKeepAwake(false);
     });
 
-    refreshServerManifest();
-    setInterval(refreshServerManifest, 30000);
+    if (!state.serverUrl) {
+      openSetupAuthModal('server');
+    } else {
+      const online = await refreshServerState();
+      if (online && !state.user) {
+        openSetupAuthModal('login');
+      }
+    }
+    setInterval(refreshServerState, 30000);
   }
 
   boot();

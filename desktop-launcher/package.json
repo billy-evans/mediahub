@@ -1,13 +1,13 @@
 {
   "name": "mediahub-launcher",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "author": "MediaHub Contributors",
   "description": "MediaHub Desktop Launcher — Steam/Epic-grade self-updating cinema hub for Windows, macOS, and Linux",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
     "test": "node --test test/integrity.test.js",
-    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer/app.js && node --test test/integrity.test.js",
+    "check": "node --check src/main.js && node --check src/preload.js && node --check src/renderer/player.js && node --check src/renderer/views.js && node --check src/renderer/app.js && node --test test/integrity.test.js",
     "build:linux": "electron-builder --linux AppImage deb",
     "build:win": "electron-builder --win nsis",
     "build:mac": "electron-builder --mac dmg"

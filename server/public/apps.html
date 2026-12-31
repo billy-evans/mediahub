@@ -248,6 +248,23 @@
         </div>
       </article>
 
+      <!-- ANDROID PHONE / MOBILE CINEMA -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">MediaHub Mobile Cinema (Android Phone)</h2>
+            <p class="card-desc">Dedicated touch-first Kotlin + Compose + Media3 ExoPlayer cinema app with Smart Auto-Route &amp; 1-click OTA updates.</p>
+          </div>
+          <span id="mobileCinemaBadge" class="badge">Checking…</span>
+        </div>
+        <div id="mobileCinemaMeta" class="meta-box">Loading latest Mobile Cinema build…</div>
+        <div class="actions">
+          <a id="mobileCinemaDirectBtn" href="/api/updates/download/mobile-cinema" class="btn btn-primary">Download Mobile Cinema APK</a>
+          <button type="button" id="mobileCinemaCopyBtn" class="btn btn-sm">Copy Direct Link</button>
+          <button type="button" id="mobileCinemaShaBtn" class="btn btn-sm">Copy SHA-256</button>
+        </div>
+      </article>
+
       <!-- ANDROID PHONE / WATCHTOWER -->
       <article class="card">
         <div class="card-head">
@@ -280,6 +297,25 @@
         </div>
       </article>
 
+      <!-- WINDOWS 1-CLICK ANDROID EMULATOR -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h2 class="card-title">Windows 1-Click Android Emulator</h2>
+            <p class="card-desc">Test &amp; run MediaHub TV, Mobile Cinema, and Watchtower right on Windows with automatic AVD setup &amp; SHA-256 verified APK installs.</p>
+          </div>
+          <span class="badge badge-blue">PowerShell · Win 10/11</span>
+        </div>
+        <div class="meta-box">
+          <span><strong>Script:</strong> <code>MediaHub-Emulator.ps1</code> (works on LAN, Tailscale, or Public HTTPS)</span>
+          <span id="emulatorCmdPreview" class="sha-line">irm …/downloads/MediaHub-Emulator.ps1 | iex</span>
+        </div>
+        <div class="actions">
+          <a href="/downloads/MediaHub-Emulator.ps1" download="MediaHub-Emulator.ps1" class="btn btn-blue">Download .ps1</a>
+          <button type="button" id="emulatorCopyCmdBtn" class="btn btn-sm">Copy 1-Line PowerShell Command</button>
+        </div>
+      </article>
+
       <!-- IPHONE / IPAD / BROWSER PWA -->
       <article class="card">
         <div class="card-head">
@@ -307,7 +343,7 @@
     (function () {
       'use strict';
       const $ = (id) => document.getElementById(id);
-      const state = { tvSha: '', mobileSha: '' };
+      const state = { tvSha: '', mobileSha: '', mobileCinemaSha: '' };
 
       function showToast(msg) {
         const t = $('toast');
@@ -352,7 +388,20 @@
             ? `<span><strong>File:</strong> ${tv.fileName} (${fmtBytes(tv.sizeBytes)})</span><span class="sha-line">SHA-256: ${tv.sha256 || 'n/a'}</span>`
             : '<span>No local TV APK published yet.</span>';
 
-          // Mobile
+          // Mobile Cinema
+          const mc = ch.mobileCinema || {};
+          state.mobileCinemaSha = mc.sha256 || '';
+          $('mobileCinemaBadge').textContent = mc.available ? `v${mc.versionName} · Build ${mc.buildCode}` : 'Coming Soon';
+          $('mobileCinemaBadge').className = mc.available ? 'badge badge-ok' : 'badge';
+          $('mobileCinemaMeta').innerHTML = mc.available
+            ? `<span><strong>File:</strong> ${mc.fileName} (${fmtBytes(mc.sizeBytes)})</span><span>${mc.notes || ''}</span><span class="sha-line">SHA-256: ${mc.sha256 || 'n/a'}</span>`
+            : '<span>First Mobile Cinema APK build is preparing — check back shortly.</span>';
+          if ($('mobileCinemaDirectBtn')) {
+            $('mobileCinemaDirectBtn').classList.toggle('btn-primary', Boolean(mc.available));
+            $('mobileCinemaDirectBtn').setAttribute('aria-disabled', mc.available ? 'false' : 'true');
+          }
+
+          // Mobile (Watchtower)
           const mob = ch.mobile || {};
           state.mobileSha = mob.sha256 || '';
           $('mobileBadge').textContent = mob.available ? `v${mob.versionName} · Build ${mob.buildCode}` : 'Not Published';
@@ -424,11 +473,17 @@
         }
       }
 
+      const emulatorCmd = `irm "${location.origin}/downloads/MediaHub-Emulator.ps1" | iex`;
+      if ($('emulatorCmdPreview')) $('emulatorCmdPreview').textContent = emulatorCmd;
+
       $('refreshBtn').addEventListener('click', () => { loadManifest(); loadServerHealth(); });
       $('tvCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/tv`, 'TV APK link'));
       $('tvShaBtn').addEventListener('click', () => copyText(state.tvSha, 'TV SHA-256'));
+      $('mobileCinemaCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/mobile-cinema`, 'Mobile Cinema APK link'));
+      $('mobileCinemaShaBtn').addEventListener('click', () => copyText(state.mobileCinemaSha, 'Mobile Cinema SHA-256'));
       $('mobileCopyBtn').addEventListener('click', () => copyText(`${location.origin}/api/updates/download/mobile`, 'Mobile APK link'));
       $('mobileShaBtn').addEventListener('click', () => copyText(state.mobileSha, 'Mobile SHA-256'));
+      $('emulatorCopyCmdBtn').addEventListener('click', () => copyText(emulatorCmd, 'PowerShell emulator command'));
 
       loadManifest();
       loadServerHealth();

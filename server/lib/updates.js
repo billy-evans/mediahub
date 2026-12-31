@@ -138,6 +138,46 @@ function createUpdatesRouter(options = {}) {
     };
   }
 
+  async function resolveMobileCinemaRelease() {
+    const mcDir = path.join(distDir, 'mobile-cinema');
+    const info = safeReadJson(path.join(mcDir, 'update.json'));
+    let filePath = null;
+    let fileName = 'mediahub-mobile-cinema-latest.apk';
+
+    if (info && info.apk) {
+      const candidate = path.join(mcDir, path.basename(String(info.apk)));
+      if (fs.existsSync(candidate)) {
+        filePath = candidate;
+        fileName = path.basename(candidate);
+      }
+    }
+    if (!filePath && fs.existsSync(mcDir)) {
+      const apks = fs.readdirSync(mcDir)
+        .filter((f) => f.endsWith('-release.apk') || f.endsWith('.apk'))
+        .sort((a, b) => (a.includes('release') ? -1 : 1) - (b.includes('release') ? -1 : 1));
+      if (apks.length > 0) {
+        filePath = path.join(mcDir, apks[0]);
+        fileName = apks[0];
+      }
+    }
+
+    const meta = filePath ? await computeSha256Cached(filePath) : null;
+    return {
+      channel: 'mobile-cinema',
+      available: Boolean(filePath && meta),
+      versionName: String(info?.versionName || info?.version || '1.0.0'),
+      buildCode: Number(info?.versionCode || info?.code) || 1,
+      notes: String(info?.notes || info?.changelog || 'Latest MediaHub Mobile Cinema release'),
+      publishedAt: String(info?.builtAt || info?.releasedAt || meta?.mtimeIso || ''),
+      fileName,
+      filePath,
+      sizeBytes: meta?.sizeBytes || Number(info?.sizeBytes) || 0,
+      sha256: meta?.sha256 || String(info?.sha256 || ''),
+      downloadPath: '/api/updates/download/mobile-cinema',
+      githubReleasesUrl: `https://github.com/${githubRepo}/releases/latest`
+    };
+  }
+
   async function resolveDesktopRelease() {
     const desktopDir = path.join(distDir, 'desktop');
     const info = safeReadJson(path.join(desktopDir, 'update.json'));
@@ -173,9 +213,10 @@ function createUpdatesRouter(options = {}) {
   }
 
   router.get('/api/updates/manifest', async (_req, res) => {
-    const [tv, mobile, desktop] = await Promise.all([
+    const [tv, mobile, mobileCinema, desktop] = await Promise.all([
       resolveTvRelease(),
       resolveMobileRelease(),
+      resolveMobileCinemaRelease(),
       resolveDesktopRelease()
     ]);
     res.setHeader('Cache-Control', 'no-store');
@@ -186,6 +227,7 @@ function createUpdatesRouter(options = {}) {
       channels: {
         tv: stripInternal(tv),
         mobile: stripInternal(mobile),
+        mobileCinema: stripInternal(mobileCinema),
         desktop: stripInternal(desktop)
       }
     });
@@ -197,12 +239,14 @@ function createUpdatesRouter(options = {}) {
       ? await resolveTvRelease()
       : channel === 'mobile'
         ? await resolveMobileRelease()
-        : channel === 'desktop'
-          ? await resolveDesktopRelease()
-          : null;
+        : (channel === 'mobile-cinema' || channel === 'mobilecinema')
+          ? await resolveMobileCinemaRelease()
+          : channel === 'desktop'
+            ? await resolveDesktopRelease()
+            : null;
 
     if (!entry) {
-      return res.status(400).json({ error: 'Unknown update channel. Expected tv, mobile, or desktop.' });
+      return res.status(400).json({ error: 'Unknown update channel. Expected tv, mobile, mobile-cinema, or desktop.' });
     }
     if (!entry.available || !entry.filePath || !fs.existsSync(entry.filePath)) {
       return res.status(404).json({
@@ -227,7 +271,7 @@ function createUpdatesRouter(options = {}) {
     stream.pipe(res);
   });
 
-  return { router, resolveTvRelease, resolveMobileRelease, resolveDesktopRelease };
+  return { router, resolveTvRelease, resolveMobileRelease, resolveMobileCinemaRelease, resolveDesktopRelease };
 }
 
 module.exports = { createUpdatesRouter };

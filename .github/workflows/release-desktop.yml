@@ -35,6 +35,11 @@ jobs:
         run: npm install
       - name: Syntax check launcher
         run: npm run check
+      - name: Inject build-time Smart Auto-Route defaults
+        env:
+          MEDIAHUB_DEFAULT_PRIMARY_URL: ${{ secrets.MEDIAHUB_DEFAULT_PRIMARY_URL }}
+          MEDIAHUB_DEFAULT_FALLBACK_URL: ${{ secrets.MEDIAHUB_DEFAULT_FALLBACK_URL }}
+        run: node -e "const fs=require('fs');fs.writeFileSync('src/build-defaults.json',JSON.stringify({primaryServerUrl:(process.env.MEDIAHUB_DEFAULT_PRIMARY_URL||'').trim(),fallbackServerUrl:(process.env.MEDIAHUB_DEFAULT_FALLBACK_URL||'').trim()},null,2)+'\n');"
       - name: Build & publish installers to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -63,6 +68,11 @@ jobs:
           node-version: '22'
       - name: Install dependencies
         run: npm install
+      - name: Inject build-time Smart Auto-Route defaults
+        env:
+          MEDIAHUB_DEFAULT_PRIMARY_URL: ${{ secrets.MEDIAHUB_DEFAULT_PRIMARY_URL }}
+          MEDIAHUB_DEFAULT_FALLBACK_URL: ${{ secrets.MEDIAHUB_DEFAULT_FALLBACK_URL }}
+        run: node -e "const fs=require('fs');fs.writeFileSync('src/build-defaults.json',JSON.stringify({primaryServerUrl:(process.env.MEDIAHUB_DEFAULT_PRIMARY_URL||'').trim(),fallbackServerUrl:(process.env.MEDIAHUB_DEFAULT_FALLBACK_URL||'').trim()},null,2)+'\n');"
       - name: Build & publish macOS installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

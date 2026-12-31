@@ -1,6 +1,17 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, Tray, Menu, nativeImage, session, powerSaveBlocker, screen } = require('electron');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  shell,
+  Tray,
+  Menu,
+  nativeImage,
+  session,
+  powerSaveBlocker,
+  screen
+} = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -11,13 +22,46 @@ try {
   // Running in dev/check environment without electron-updater installed
 }
 
+function loadBuildDefaults() {
+  let fileDefaults = {};
+  try {
+    const raw = fs.readFileSync(path.join(__dirname, 'build-defaults.json'), 'utf8');
+    fileDefaults = JSON.parse(raw) || {};
+  } catch (_) {
+    // Optional local build-defaults.json not present in public source
+  }
+  const cleanUrl = (v) => {
+    const s = String(v || '').trim().replace(/\/+$/, '');
+    return /^https?:\/\/.+/i.test(s) ? s : '';
+  };
+  return {
+    primaryUrl: cleanUrl(
+      process.env.MEDIAHUB_DEFAULT_PRIMARY_URL
+      || process.env.MEDIAHUB_SERVER_URL
+      || fileDefaults.primaryServerUrl
+      || fileDefaults.primaryUrl
+    ),
+    fallbackUrl: cleanUrl(
+      process.env.MEDIAHUB_DEFAULT_FALLBACK_URL
+      || process.env.MEDIAHUB_FALLBACK_SERVER_URL
+      || fileDefaults.fallbackServerUrl
+      || fileDefaults.fallbackUrl
+    )
+  };
+}
+
+const BUILD_DEFAULTS = loadBuildDefaults();
+
 const DEFAULT_CONFIG = {
-  serverUrl: process.env.MEDIAHUB_SERVER_URL || 'http://localhost:3000',
-  fallbackServerUrl: process.env.MEDIAHUB_FALLBACK_SERVER_URL || '',
+  serverUrl: BUILD_DEFAULTS.primaryUrl,
+  fallbackServerUrl: BUILD_DEFAULTS.fallbackUrl,
+  sessionToken: '',
   windowBounds: { width: 1380, height: 860, x: null, y: null, isMaximized: false },
   maximized: false,
   zoomFactor: 1,
-  minimizeToTray: false
+  minimizeToTray: false,
+  playbackSpeed: 1,
+  preferredQuality: 'orig'
 };
 
 function clampZoomFactor(raw) {
@@ -26,11 +70,23 @@ function clampZoomFactor(raw) {
   return Math.min(1.5, Math.max(0.7, Math.round(n * 10) / 10));
 }
 
+function clampPlaybackSpeed(raw) {
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 1;
+  return Math.min(2.0, Math.max(0.75, Math.round(n * 100) / 100));
+}
+
+function sanitizeQuality(raw) {
+  const q = String(raw || 'orig').toLowerCase();
+  return ['orig', '1080', '720', '480'].includes(q) ? q : 'orig';
+}
+
 let mainWindow = null;
 let tray = null;
 let cachedConfig = null;
 let powerBlockerId = null;
 let isQuitting = false;
+let activeServerUrl = '';
 
 function setKeepAwake(enable) {
   const shouldBlock = Boolean(enable);
@@ -96,6 +152,9 @@ function loadConfig() {
   } catch (_) {
     cachedConfig = { ...DEFAULT_CONFIG };
   }
+  if (!activeServerUrl && cachedConfig.serverUrl) {
+    activeServerUrl = cachedConfig.serverUrl;
+  }
   return cachedConfig;
 }
 
@@ -116,6 +175,154 @@ function saveConfig(patch, { debounceMs = 0 } = {}) {
     writeNow();
   }
   return next;
+}
+
+function publicConfigView() {
+  const cfg = loadConfig();
+  return {
+    serverUrl: cfg.serverUrl || '',
+    fallbackServerUrl: cfg.fallbackServerUrl || '',
+    activeServerUrl: activeServerUrl || cfg.serverUrl || '',
+    hasSession: Boolean(cfg.sessionToken),
+    minimizeToTray: Boolean(cfg.minimizeToTray),
+    zoomFactor: clampZoomFactor(cfg.zoomFactor),
+    playbackSpeed: clampPlaybackSpeed(cfg.playbackSpeed),
+    preferredQuality: sanitizeQuality(cfg.preferredQuality),
+    appVersion: app.getVersion(),
+    platform: process.platform,
+    arch: process.arch,
+    isPackaged: app.isPackaged,
+    alwaysOnTop: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isAlwaysOnTop())
+  };
+}
+
+function getAllowedServerOrigins() {
+  const cfg = loadConfig();
+  const origins = new Set();
+  [cfg.serverUrl, cfg.fallbackServerUrl, activeServerUrl].forEach((u) => {
+    if (!u) return;
+    try {
+      origins.add(new URL(u).origin);
+    } catch (_) {
+      // ignore invalid URL
+    }
+  });
+  return origins;
+}
+
+function setupMediaAuthHeaders() {
+  session.defaultSession.webRequest.onBeforeSendHeaders((details, callback) => {
+    const cfg = loadConfig();
+    const token = cfg.sessionToken;
+    if (token && details.url) {
+      try {
+        const origin = new URL(details.url).origin;
+        if (getAllowedServerOrigins().has(origin)) {
+          const existing = details.requestHeaders.Cookie || details.requestHeaders.cookie || '';
+          const cleaned = String(existing)
+            .replace(/(?:^|;\s*)mh_session=[^;]*/g, '')
+            .replace(/^;\s*/, '');
+          details.requestHeaders.Cookie = cleaned
+            ? `${cleaned}; mh_session=${token}`
+            : `mh_session=${token}`;
+        }
+      } catch (_) {
+        // ignore malformed URL
+      }
+    }
+    callback({ requestHeaders: details.requestHeaders });
+  });
+}
+
+function extractSessionCookie(headers) {
+  let rawCookies = [];
+  if (headers && typeof headers.getSetCookie === 'function') {
+    rawCookies = headers.getSetCookie();
+  } else if (headers && typeof headers.get === 'function') {
+    const single = headers.get('set-cookie');
+    if (single) rawCookies = [single];
+  }
+  for (const cookieStr of rawCookies) {
+    const match = String(cookieStr).match(/(?:^|,\s*)mh_session=([^;]*)/i);
+    if (match) {
+      const value = match[1].trim();
+      const cleared = !value || /max-age=0/i.test(cookieStr);
+      return { found: true, token: cleared ? '' : value };
+    }
+  }
+  return { found: false, token: '' };
+}
+
+async function probeCandidateHealth(baseUrl, timeoutMs = 1200) {
+  const startedAt = Date.now();
+  try {
+    const res = await fetch(`${baseUrl}/health`, {
+      cache: 'no-store',
+      signal: AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined
+    });
+    const rttMs = Math.max(1, Date.now() - startedAt);
+    if (res.ok) {
+      let data = null;
+      try { data = await res.json(); } catch (_) {}
+      return { online: true, rttMs, health: data, legacy: false };
+    }
+    if (res.status === 404 || res.status === 405) {
+      const fbStart = Date.now();
+      const fbRes = await fetch(`${baseUrl}/api/updates/manifest`, {
+        cache: 'no-store',
+        signal: AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined
+      });
+      if (fbRes.ok) {
+        return { online: true, rttMs: Math.max(1, Date.now() - fbStart), health: null, legacy: true };
+      }
+    }
+    return { online: false, rttMs: null, health: null, status: res.status };
+  } catch (err) {
+    return { online: false, rttMs: null, health: null, error: err && err.message || 'unreachable' };
+  }
+}
+
+async function resolveActiveRoute({ preferredRoute = 'auto' } = {}) {
+  const cfg = loadConfig();
+  const primary = cfg.serverUrl || '';
+  const fallback = cfg.fallbackServerUrl && cfg.fallbackServerUrl !== primary ? cfg.fallbackServerUrl : '';
+  const candidates = [];
+  if (preferredRoute === 'fallback' && fallback) {
+    candidates.push({ url: fallback, usedFallback: true, timeoutMs: 2500 });
+    if (primary) candidates.push({ url: primary, usedFallback: false, timeoutMs: 1200 });
+  } else {
+    if (primary) candidates.push({ url: primary, usedFallback: false, timeoutMs: fallback ? 1200 : 3000 });
+    if (fallback) candidates.push({ url: fallback, usedFallback: true, timeoutMs: 2500 });
+  }
+  if (candidates.length === 0) {
+    return { configured: false, online: false, activeServerUrl: '', usedFallback: false, rttMs: null, health: null };
+  }
+  let lastError = 'Server unreachable';
+  for (const cand of candidates) {
+    const probe = await probeCandidateHealth(cand.url, cand.timeoutMs);
+    if (probe.online) {
+      activeServerUrl = cand.url;
+      return {
+        configured: true,
+        online: true,
+        activeServerUrl: cand.url,
+        usedFallback: cand.usedFallback,
+        rttMs: probe.rttMs,
+        health: probe.health,
+        legacy: Boolean(probe.legacy)
+      };
+    }
+    if (probe.error) lastError = probe.error;
+  }
+  return {
+    configured: true,
+    online: false,
+    activeServerUrl: activeServerUrl || primary,
+    usedFallback: false,
+    rttMs: null,
+    health: null,
+    error: lastError
+  };
 }
 
 function sendUpdaterEvent(payload) {
@@ -168,13 +375,13 @@ function createWindow() {
     minWidth: 1024,
     minHeight: 640,
     backgroundColor: '#07080C',
-    title: 'MediaHub Launcher',
+    title: 'MediaHub Desktop',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      webviewTag: true,
+      webviewTag: false,
       sandbox: false
     }
   });
@@ -268,7 +475,7 @@ function updateTrayMenu() {
   const cfg = loadConfig();
   const hasFallback = Boolean(cfg.fallbackServerUrl && cfg.fallbackServerUrl !== cfg.serverUrl);
   const template = [
-    { label: 'Open MediaHub Launcher', click: () => focusOrCreateWindow() },
+    { label: 'Open MediaHub Desktop', click: () => focusOrCreateWindow() },
     { type: 'separator' },
     { label: 'Launch Cinema', click: () => sendTrayNavigate('cinema') },
     { label: 'TV Control Studio', click: () => sendTrayNavigate('tvstudio') },
@@ -290,21 +497,14 @@ function setupTray() {
   try {
     const icon = nativeImage.createFromDataURL(TRAY_ICON_DATA_URL);
     tray = new Tray(icon);
-    tray.setToolTip('MediaHub Launcher');
+    tray.setToolTip('MediaHub Desktop');
     updateTrayMenu();
   } catch (_) {
     // Headless Linux without tray support is fine
   }
 }
 
-ipcMain.handle('config:get', () => ({
-  ...loadConfig(),
-  appVersion: app.getVersion(),
-  platform: process.platform,
-  arch: process.arch,
-  isPackaged: app.isPackaged,
-  alwaysOnTop: Boolean(mainWindow && !mainWindow.isDestroyed() && mainWindow.isAlwaysOnTop())
-}));
+ipcMain.handle('config:get', () => publicConfigView());
 
 ipcMain.handle('config:setServerUrls', (_ev, { serverUrl, fallbackServerUrl } = {}) => {
   const clean = String(serverUrl || '').trim().replace(/\/+$/, '');
@@ -315,9 +515,99 @@ ipcMain.handle('config:setServerUrls', (_ev, { serverUrl, fallbackServerUrl } = 
   if (cleanFb && !/^https?:\/\/.+/i.test(cleanFb)) {
     throw new Error('Fallback Server URL must start with http:// or https://');
   }
-  const saved = saveConfig({ serverUrl: clean, fallbackServerUrl: cleanFb });
+  activeServerUrl = clean;
+  saveConfig({ serverUrl: clean, fallbackServerUrl: cleanFb });
   updateTrayMenu();
-  return saved;
+  return publicConfigView();
+});
+
+ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
+  const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
+  if (!/^https?:\/\/.+/i.test(clean)) {
+    throw new Error('Server URL must start with http:// or https://');
+  }
+  activeServerUrl = clean;
+  saveConfig({ serverUrl: clean });
+  updateTrayMenu();
+  return publicConfigView();
+});
+
+ipcMain.handle('config:setBehavior', (_ev, { minimizeToTray } = {}) => {
+  saveConfig({ minimizeToTray: Boolean(minimizeToTray) });
+  return publicConfigView();
+});
+
+ipcMain.handle('config:setPlayerPrefs', (_ev, { playbackSpeed, preferredQuality } = {}) => {
+  const patch = {};
+  if (playbackSpeed !== undefined) patch.playbackSpeed = clampPlaybackSpeed(playbackSpeed);
+  if (preferredQuality !== undefined) patch.preferredQuality = sanitizeQuality(preferredQuality);
+  saveConfig(patch);
+  return publicConfigView();
+});
+
+ipcMain.handle('auth:clearSession', () => {
+  saveConfig({ sessionToken: '' });
+  return { ok: true };
+});
+
+ipcMain.handle('api:resolveRoute', (_ev, opts) => resolveActiveRoute(opts || {}));
+
+ipcMain.handle('api:request', async (_ev, opts = {}) => {
+  const cfg = loadConfig();
+  const reqPath = String(opts.path || '');
+  if (!reqPath.startsWith('/')) {
+    return { ok: false, status: 400, data: null, error: 'API path must start with /' };
+  }
+  const targetBase = String(opts.baseUrl || activeServerUrl || cfg.serverUrl || '').replace(/\/+$/, '');
+  if (!/^https?:\/\/.+/i.test(targetBase)) {
+    return { ok: false, status: 0, data: null, error: 'Server URL is not configured' };
+  }
+  const method = String(opts.method || 'GET').toUpperCase();
+  const headers = { Accept: 'application/json' };
+  if (cfg.sessionToken) {
+    headers.Cookie = `mh_session=${cfg.sessionToken}`;
+  }
+  let body;
+  if (opts.body !== undefined && opts.body !== null && method !== 'GET' && method !== 'HEAD') {
+    headers['Content-Type'] = 'application/json';
+    body = JSON.stringify(opts.body);
+  }
+  const timeoutMs = Math.min(30000, Math.max(1000, Number(opts.timeoutMs) || 10000));
+  try {
+    const res = await fetch(`${targetBase}${reqPath}`, {
+      method,
+      headers,
+      body,
+      cache: 'no-store',
+      signal: AbortSignal.timeout ? AbortSignal.timeout(timeoutMs) : undefined
+    });
+    const cookieInfo = extractSessionCookie(res.headers);
+    if (cookieInfo.found) {
+      saveConfig({ sessionToken: cookieInfo.token });
+    } else if (reqPath === '/api/auth/logout') {
+      saveConfig({ sessionToken: '' });
+    }
+    const contentType = String(res.headers.get('content-type') || '');
+    let data = null;
+    if (contentType.includes('application/json')) {
+      try { data = await res.json(); } catch (_) { data = null; }
+    } else {
+      try { data = await res.text(); } catch (_) { data = null; }
+    }
+    return {
+      ok: res.ok,
+      status: res.status,
+      data,
+      error: res.ok ? null : ((data && data.error) || `HTTP ${res.status}`)
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      error: err && err.message ? err.message : 'Network error'
+    };
+  }
 });
 
 ipcMain.handle('window:toggleFullscreen', () => {
@@ -346,20 +636,6 @@ ipcMain.handle('window:zoom', (_ev, action) => {
 });
 
 ipcMain.handle('power:setKeepAwake', (_ev, enable) => setKeepAwake(enable));
-
-ipcMain.handle('config:setServerUrl', (_ev, rawUrl) => {
-  const clean = String(rawUrl || '').trim().replace(/\/+$/, '');
-  if (!/^https?:\/\/.+/i.test(clean)) {
-    throw new Error('Server URL must start with http:// or https://');
-  }
-  const saved = saveConfig({ serverUrl: clean });
-  updateTrayMenu();
-  return saved;
-});
-
-ipcMain.handle('config:setBehavior', (_ev, { minimizeToTray } = {}) => {
-  return saveConfig({ minimizeToTray: Boolean(minimizeToTray) });
-});
 
 ipcMain.handle('updater:check', async () => {
   if (!autoUpdater || !app.isPackaged) {
@@ -394,6 +670,7 @@ ipcMain.handle('session:clearCache', async () => {
 });
 
 app.whenReady().then(() => {
+  setupMediaAuthHeaders();
   createWindow();
   setupTray();
   setupAutoUpdater();
